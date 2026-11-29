@@ -449,7 +449,10 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
     if (cat.contains('proyektor') || cat.contains('projector')) return Icons.videocam_rounded;
     if (cat.contains('game') || cat.contains('konsol') || cat.contains('playstation')) return Icons.sports_esports_rounded;
     if (cat.contains('tablet') || cat.contains('ipad')) return Icons.tablet_mac_rounded;
-    return Icons.phone_iphone_rounded;
+    if (cat.contains('kendaraan') || cat.contains('motor') || cat.contains('mobil')) return Icons.directions_car_filled_outlined;
+    if (cat.contains('outdoor') || cat.contains('camping') || cat.contains('tenda')) return Icons.terrain_rounded;
+    if (cat.contains('phone') || cat.contains('iphone') || cat.contains('smartphone') || cat.contains('hp')) return Icons.phone_iphone_rounded;
+    return Icons.inventory_2_outlined;
   }
 
   List<RentalTierOption> _getAvailableTiers(Map<String, dynamic>? asset) {
@@ -2071,7 +2074,7 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
                 child: _buildStepItem(
                   step: 0,
                   label: '1. Unit',
-                  icon: Icons.phone_iphone_rounded,
+                  icon: Icons.inventory_2_outlined,
                 ),
               ),
               _buildStepDivider(0),
@@ -2368,7 +2371,7 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
           ],
 
           const Text(
-            'MODEL PERANGKAT',
+            'JENIS / MODEL BARANG',
             style: TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.w600,

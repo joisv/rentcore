@@ -488,7 +488,7 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
                   ),
                   alignment: Alignment.center,
                   child: const Icon(
-                    Icons.smartphone_rounded,
+                    Icons.inventory_2_outlined,
                     size: 20,
                     color: Color(0xFF0F172A),
                   ),
@@ -499,7 +499,7 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        model?['name']?.toString() ?? 'Perangkat Elektronik',
+                        model?['name']?.toString() ?? 'Unit Inventaris',
                         style: const TextStyle(
                           fontWeight: FontWeight.w600,
                           fontSize: 14,

@@ -448,8 +448,8 @@ class ReceiptDocumentData {
       isReprint: isReprint,
       items: const [
         ReceiptDocumentItem(
-          name: 'iPhone 15 Pro Max 256GB Natural',
-          variantOrCode: 'IMEI358999001122',
+          name: 'Kamera Sony A7 III Fullset',
+          variantOrCode: 'CAM-A73-01',
           quantity: 1,
           unitPrice: 325000,
           totalPrice: 325000,
@@ -457,8 +457,8 @@ class ReceiptDocumentData {
           durationLabel: '24 Jam',
         ),
         ReceiptDocumentItem(
-          name: 'Powerbank MagSafe 10.000mAh',
-          variantOrCode: 'ACC-PB-04',
+          name: 'Baterai Cadangan NP-FZ100',
+          variantOrCode: 'ACC-BAT-04',
           quantity: 1,
           unitPrice: 25000,
           totalPrice: 25000,
@@ -881,6 +881,8 @@ class ReceiptDocumentData {
         return 'STRUK PEMBAYARAN DENDA';
       case PaymentTransactionType.extension:
         return 'STRUK PERPANJANGAN SEWA';
+      case PaymentTransactionType.exchange:
+        return 'BUKTI PENGGANTIAN UNIT';
     }
   }
 

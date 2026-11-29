@@ -4,12 +4,16 @@ class FloatingCapsuleDock extends StatelessWidget {
   final int currentIndex;
   final ValueChanged<int> onTabSelected;
   final VoidCallback? onAddTap;
+  final GlobalKey? centerAddButtonKey;
+  final GlobalKey? inventoryTabKey;
 
   const FloatingCapsuleDock({
     super.key,
     required this.currentIndex,
     required this.onTabSelected,
     this.onAddTap,
+    this.centerAddButtonKey,
+    this.inventoryTabKey,
   });
 
   @override
@@ -57,7 +61,7 @@ class FloatingCapsuleDock extends StatelessWidget {
   }
 
   Widget _buildCenterActionButton() {
-    return Material(
+    final button = Material(
       color: Colors.transparent,
       child: InkWell(
         key: const Key('nav_center_add_button'),
@@ -79,6 +83,14 @@ class FloatingCapsuleDock extends StatelessWidget {
         ),
       ),
     );
+
+    if (centerAddButtonKey != null) {
+      return KeyedSubtree(
+        key: centerAddButtonKey,
+        child: button,
+      );
+    }
+    return button;
   }
 
   Widget _buildDockItem({
@@ -88,7 +100,8 @@ class FloatingCapsuleDock extends StatelessWidget {
   }) {
     final isSelected = currentIndex == index;
 
-    return GestureDetector(
+    final item = GestureDetector(
+      key: index == 2 ? const Key('nav_inventory_tab') : null,
       onTap: () => onTabSelected(index),
       behavior: HitTestBehavior.opaque,
       child: Padding(
@@ -105,5 +118,13 @@ class FloatingCapsuleDock extends StatelessWidget {
         ),
       ),
     );
+
+    if (index == 2 && inventoryTabKey != null) {
+      return KeyedSubtree(
+        key: inventoryTabKey,
+        child: item,
+      );
+    }
+    return item;
   }
 }

@@ -306,7 +306,7 @@ void main() {
       expect(echoDoc.lines.any((l) => l.text == 'STRUK SEWA PERANGKAT'), isTrue);
       expect(echoDoc.lines.any((l) => l.leftText == 'No. Booking'), isTrue);
       expect(echoDoc.lines.any((l) => l.leftText == 'Pelanggan'), isTrue);
-      expect(echoDoc.lines.any((l) => l.text == 'iPhone 15 Pro Max 256GB Natural'), isTrue);
+      expect(echoDoc.lines.any((l) => l.text == 'Kamera Sony A7 III Fullset'), isTrue);
       expect(echoDoc.lines.any((l) => l.leftText == 'Biaya Sewa'), isTrue);
       expect(echoDoc.lines.any((l) => l.leftText == 'TOTAL AKHIR'), isTrue);
       expect(echoDoc.lines.any((l) => l.leftText == 'Uang Diterima'), isTrue);

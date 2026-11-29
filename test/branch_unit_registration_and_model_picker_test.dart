@@ -489,11 +489,11 @@ void main() {
         expect(find.text('Registrasi Unit Baru'), findsOneWidget);
         expect(find.byKey(const Key('register_unit_model_selector')), findsOneWidget);
 
-        // Tap model selector to open Pilih Model Perangkat picker
+        // Tap model selector to open Pilih Jenis / Model Barang picker
         await tester.tap(find.byKey(const Key('register_unit_model_selector')));
         await tester.pumpAndSettle();
 
-        expect(find.text('Pilih Model Perangkat'), findsOneWidget);
+        expect(find.text('Pilih Jenis / Model Barang'), findsOneWidget);
         expect(find.byKey(const Key('model_picker_search_field')), findsOneWidget);
         expect(find.byKey(const Key('model_picker_results_list')), findsOneWidget);
 
@@ -541,7 +541,7 @@ void main() {
         await tester.pumpAndSettle();
 
         // Picker closed & selected model updated inside Registrasi Unit Baru
-        expect(find.text('Pilih Model Perangkat'), findsNothing);
+        expect(find.text('Pilih Jenis / Model Barang'), findsNothing);
         expect(
           find.descendant(
             of: find.byKey(const Key('register_unit_model_selector')),

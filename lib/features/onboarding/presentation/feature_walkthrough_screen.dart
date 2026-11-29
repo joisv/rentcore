@@ -541,7 +541,7 @@ class _FeatureWalkthroughScreenState
           ),
           const SizedBox(height: 8),
           const Text(
-            'iPhone 15 Pro 128GB Black Titanium',
+            'Kamera Sony A7 III + Lensa FE 24-70mm',
             style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w700,

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -6,6 +8,7 @@ import '../../../core/services/thermal_printer_service.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/date_formatter.dart';
 import '../../../core/widgets/skeleton_loading.dart';
+import '../../../core/widgets/spotlight_tour_overlay.dart';
 import '../../../shared/widgets/dock_aware_scaffold.dart';
 import '../../../shared/widgets/thermal_receipt_preview_dialog.dart';
 import '../../auth/providers/auth_provider.dart';
@@ -61,16 +64,151 @@ class _CashierShiftViewState extends ConsumerState<CashierShiftView>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
 
+  final GlobalKey _shiftStatusSpotlightKey =
+      GlobalKey(debugLabel: 'cashier_shift_status_spotlight');
+  final GlobalKey _expenseActionSpotlightKey =
+      GlobalKey(debugLabel: 'cashier_expense_action_spotlight');
+  final GlobalKey _closeShiftActionSpotlightKey =
+      GlobalKey(debugLabel: 'cashier_close_shift_action_spotlight');
+
+  Timer? _spotlightSettleTimer;
+  bool _spotlightCheckScheduled = false;
+
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
+    ScreenTourManager.addVisibilityListener(_handleCashierVisibilityTick);
+  }
+
+  void _handleCashierVisibilityTick() {
+    if (!mounted) return;
+    final visible = ScreenTourManager.isContextVisible(
+      context,
+      screenKey: ScreenTourManager.cashierKey,
+    );
+    if (!visible) {
+      if (_spotlightSettleTimer?.isActive ?? false) {
+        _spotlightSettleTimer?.cancel();
+        _spotlightCheckScheduled = false;
+        ScreenTourManager.nextGeneration();
+      }
+      if (ScreenTourManager.activeScreenKey == ScreenTourManager.cashierKey ||
+          ScreenTourManager.controller.hostContext == context) {
+        ScreenTourManager.dismissActiveTour();
+      }
+    } else if (!_spotlightCheckScheduled) {
+      final closingAsync = ref.read(closingSummaryProvider);
+      _maybeScheduleCashierSpotlightTour(hasData: closingAsync.hasValue);
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final tickerEnabled = TickerMode.valuesOf(context).enabled;
+    if (!tickerEnabled) {
+      if (_spotlightSettleTimer?.isActive ?? false) {
+        _spotlightSettleTimer?.cancel();
+        _spotlightCheckScheduled = false;
+      }
+      if (ScreenTourManager.activeScreenKey == ScreenTourManager.cashierKey ||
+          ScreenTourManager.controller.hostContext == context) {
+        ScreenTourManager.dismissActiveTour();
+      }
+    }
   }
 
   @override
   void dispose() {
+    ScreenTourManager.removeVisibilityListener(_handleCashierVisibilityTick);
+    _spotlightSettleTimer?.cancel();
+    if (ScreenTourManager.activeScreenKey == ScreenTourManager.cashierKey ||
+        ScreenTourManager.controller.hostContext == context) {
+      ScreenTourManager.dismissActiveTour();
+    }
     _tabController.dispose();
     super.dispose();
+  }
+
+  List<SpotlightStep> _buildCashierSpotlightSteps() {
+    return [
+      SpotlightStep(
+        targetKey: _shiftStatusSpotlightKey,
+        title: 'Buka & Pantau Saldo Shift',
+        description:
+            'Mulai shift kasir dengan mencatat modal kas awal di laci dan pantau saldo tunai maupun non-tunai secara real-time.',
+      ),
+      SpotlightStep(
+        targetKey: _expenseActionSpotlightKey,
+        title: 'Catat Pengeluaran Operasional',
+        description:
+            'Ambil uang dari laci kasir untuk biaya operasional cabang? Catat di sini agar perhitungan kas akhir shift tetap akurat.',
+      ),
+      SpotlightStep(
+        targetKey: _closeShiftActionSpotlightKey,
+        title: 'Tutup Shift & Cocokkan Laci Kas',
+        description:
+            'Hitung fisik uang tunai di laci saat pergantian shift dan cetak struk rekapitulasi kasir sebagai bukti serah terima.',
+      ),
+    ];
+  }
+
+  void _startCashierSpotlightTour({bool force = false, int? expectedGen}) {
+    if (!mounted) return;
+    if (force) {
+      ScreenTourManager.startTour(
+        context,
+        screenKey: ScreenTourManager.cashierKey,
+        steps: _buildCashierSpotlightSteps(),
+        force: true,
+      );
+      return;
+    }
+    ScreenTourManager.maybeStartTour(
+      context,
+      screenKey: ScreenTourManager.cashierKey,
+      expectedGenerationId: expectedGen,
+      steps: _buildCashierSpotlightSteps(),
+    ).then((started) async {
+      if (!started && mounted) {
+        final seen =
+            await ScreenTourManager.hasSeenTour(ScreenTourManager.cashierKey);
+        if (!seen) {
+          _spotlightCheckScheduled = false;
+        }
+      }
+    });
+  }
+
+  void _maybeScheduleCashierSpotlightTour({required bool hasData}) {
+    if (!ScreenTourManager.isContextVisible(
+      context,
+      screenKey: ScreenTourManager.cashierKey,
+    )) {
+      if (_spotlightSettleTimer?.isActive ?? false) {
+        _spotlightSettleTimer?.cancel();
+        _spotlightCheckScheduled = false;
+      }
+      return;
+    }
+    if (_spotlightCheckScheduled || !hasData) return;
+
+    _spotlightCheckScheduled = true;
+    final scheduledGen = ScreenTourManager.tourGenerationId;
+    _spotlightSettleTimer?.cancel();
+    _spotlightSettleTimer = Timer(const Duration(milliseconds: 450), () {
+      if (!mounted) return;
+      if (scheduledGen != ScreenTourManager.tourGenerationId ||
+          !ScreenTourManager.isContextVisible(
+            context,
+            screenKey: ScreenTourManager.cashierKey,
+          )) {
+        _spotlightCheckScheduled = false;
+        return;
+      }
+      _startCashierSpotlightTour(force: false, expectedGen: scheduledGen);
+    });
   }
 
   @override
@@ -365,6 +503,8 @@ class _CashierShiftViewState extends ConsumerState<CashierShiftView>
         ? (posBranchFilter ?? bizState.activeBranchId)
         : bizState.activeBranchId;
 
+    _maybeScheduleCashierSpotlightTour(hasData: closingAsync.hasValue);
+
     return RefreshIndicator(
       onRefresh: () async {
         ref.invalidate(closingSummaryProvider);
@@ -499,6 +639,7 @@ class _CashierShiftViewState extends ConsumerState<CashierShiftView>
                   children: [
                     // 1. ACTIVE SESSION INFO (Flat Hairline Section)
                     Padding(
+                      key: _shiftStatusSpotlightKey,
                       padding: const EdgeInsets.symmetric(horizontal: 20),
                       child: Row(
                         children: [
@@ -519,6 +660,12 @@ class _CashierShiftViewState extends ConsumerState<CashierShiftView>
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
+                          ),
+                          ScreenTourManager.buildHelpActionButton(
+                            key: const Key('cashier_tour_help_button'),
+                            tooltip: 'Panduan Kasir & Shift',
+                            onPressed: () =>
+                                _startCashierSpotlightTour(force: true),
                           ),
                         ],
                       ),
@@ -915,6 +1062,7 @@ class _CashierShiftViewState extends ConsumerState<CashierShiftView>
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 20),
                       child: SizedBox(
+                        key: _expenseActionSpotlightKey,
                         height: 44,
                         width: double.infinity,
                         child: OutlinedButton.icon(
@@ -962,13 +1110,16 @@ class _CashierShiftViewState extends ConsumerState<CashierShiftView>
                       ),
 
                     const SizedBox(height: 16),
-                    _buildShiftClosingActionButtons(
-                      context: context,
-                      data: data,
-                      effectiveShift: effectiveShift,
-                      hasActiveShift: hasActiveShift,
-                      expectedCash: expectedCash,
-                      branchId: effBranch,
+                    KeyedSubtree(
+                      key: _closeShiftActionSpotlightKey,
+                      child: _buildShiftClosingActionButtons(
+                        context: context,
+                        data: data,
+                        effectiveShift: effectiveShift,
+                        hasActiveShift: hasActiveShift,
+                        expectedCash: expectedCash,
+                        branchId: effBranch,
+                      ),
                     ),
                   ],
                 );

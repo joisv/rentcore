@@ -336,7 +336,7 @@ void main() {
         expect(find.byType(UnifiedThermalReceiptPreview), findsOneWidget);
         expect(find.byKey(const Key('unified_thermal_receipt_paper_58mm')), findsOneWidget);
         expect(find.text('SewaKasir Pro Studio'), findsOneWidget);
-        expect(find.text('iPhone 15 Pro Max 256GB Natural'), findsOneWidget);
+        expect(find.text('Kamera Sony A7 III Fullset'), findsOneWidget);
 
         // Switching to 80mm updates UnifiedThermalReceiptPreview reactively
         await tester.tap(find.text('80mm POS'));

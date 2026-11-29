@@ -5,6 +5,7 @@ enum PaymentTransactionType {
   settlement,
   penalty,
   extension,
+  exchange,
 }
 
 enum PaymentStatus {
@@ -102,6 +103,8 @@ class PaymentContext {
         return 'Pelunasan Denda Keterlambatan';
       case PaymentTransactionType.extension:
         return 'Pembayaran Perpanjangan Sewa (${additionalHours ?? 0} Jam)';
+      case PaymentTransactionType.exchange:
+        return 'Pembayaran Selisih Tukar Unit';
     }
   }
 
@@ -114,6 +117,8 @@ class PaymentContext {
         return 'Pembayaran Denda';
       case PaymentTransactionType.extension:
         return 'Pembayaran Perpanjangan';
+      case PaymentTransactionType.exchange:
+        return 'Pembayaran Tukar Unit';
     }
   }
 
@@ -126,6 +131,8 @@ class PaymentContext {
     switch (transactionType) {
       case PaymentTransactionType.penalty:
         return 'Tagihan Denda';
+      case PaymentTransactionType.exchange:
+        return 'Tambahan Biaya Tukar';
       default:
         return 'Total Tagihan';
     }
@@ -135,6 +142,8 @@ class PaymentContext {
     switch (transactionType) {
       case PaymentTransactionType.penalty:
         return 'Detail Denda';
+      case PaymentTransactionType.exchange:
+        return 'Detail Tukar Unit';
       default:
         return 'Detail Sewa';
     }
@@ -150,6 +159,8 @@ class PaymentContext {
         return 'DENDA KETERLAMBATAN';
       case PaymentTransactionType.extension:
         return 'PERPANJANGAN';
+      case PaymentTransactionType.exchange:
+        return 'TUKAR UNIT';
     }
   }
 
@@ -545,6 +556,8 @@ class PaymentContext {
         type = PaymentTransactionType.penalty;
       } else if (s.contains('extend') || s.contains('perpanjang')) {
         type = PaymentTransactionType.extension;
+      } else if (s.contains('exchange') || s.contains('tukar')) {
+        type = PaymentTransactionType.exchange;
       } else if (s.contains('settle') || s.contains('lunas')) {
         type = PaymentTransactionType.settlement;
       } else {
@@ -600,6 +613,66 @@ class PaymentContext {
       discountAmount: discountAmount,
       voucherCode: voucherCode,
       depositFee: depositFee,
+      idempotencyKey: idempotencyKey,
+    );
+  }
+
+  factory PaymentContext.exchange({
+    required Map<String, dynamic> booking,
+    required double additionalCost,
+    required String oldUnitSummary,
+    required String newUnitSummary,
+    required Map<String, dynamic> exchangePayload,
+    int? branchId,
+    String? branchName,
+    bool isCentral = false,
+    String? idempotencyKey,
+  }) {
+    final rawId = booking['id'] ?? booking['booking_id'];
+    final bId = rawId is num ? rawId.toInt() : int.tryParse(rawId?.toString() ?? '');
+    final bCode = booking['booking_code']?.toString();
+    final customer = (booking['customer'] as Map?) ?? {};
+    final cName = customer['name']?.toString() ?? 'Pelanggan';
+    final cPhone = customer['phone']?.toString();
+    final cAddress = customer['address']?.toString();
+    final affiliate = (booking['affiliate'] as Map?) ?? {};
+    final durVal = booking['duration_value'] ?? booking['duration_hours'];
+    final durUnit = booking['duration_unit']?.toString() ?? 'Jam';
+    final durText = durVal != null ? '$durVal $durUnit' : 'Selisih Upgrade';
+    final swapSummary = '$oldUnitSummary → $newUnitSummary';
+
+    final exchangeItems = <PaymentItem>[
+      PaymentItem(
+        name: swapSummary,
+        isAddon: false,
+        durationText: durText,
+        price: additionalCost,
+      ),
+    ];
+
+    return PaymentContext(
+      transactionType: PaymentTransactionType.exchange,
+      bookingId: bId,
+      bookingCode: bCode,
+      customerName: cName,
+      customerPhone: cPhone,
+      customerAddress: cAddress,
+      deviceName: swapSummary,
+      totalAmountDue: additionalCost,
+      previouslyPaidAmount: 0.0,
+      remainingDue: additionalCost,
+      branchId: branchId ?? affiliate['id'] ?? booking['affiliate_id'],
+      branchName: branchName ?? affiliate['name']?.toString(),
+      isCentral: isCentral || affiliate['is_central'] == true,
+      extraPayload: {
+        ...booking,
+        'is_exchange_workflow': true,
+        'exchange_payload': exchangePayload,
+        'old_unit_summary': oldUnitSummary,
+        'new_unit_summary': newUnitSummary,
+      },
+      items: exchangeItems,
+      primarySubtotal: additionalCost,
       idempotencyKey: idempotencyKey,
     );
   }

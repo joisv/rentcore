@@ -103,7 +103,6 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
   bool _isDynamicQrisEnabled = false;
   String? _qrisRawPayload;
   String _selectedEwallet = 'ShopeePay';
-  bool _nonCashConfirmed = true;
   bool _isProcessing = false;
   bool _methodInitialized = false;
   PaymentResult? _completedResult;
@@ -434,6 +433,33 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
                           letterSpacing: -0.5,
                         ),
                       ),
+                      if (ctx.transactionType == PaymentTransactionType.exchange) ...[
+                        const SizedBox(height: 8),
+                        if (ctx.bookingCode != null && ctx.bookingCode!.isNotEmpty)
+                          Text(
+                            ctx.bookingCode!,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF64748B),
+                            ),
+                          ),
+                        if (ctx.deviceName != null && ctx.deviceName!.isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 20),
+                            child: Text(
+                              ctx.deviceName!,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF0F172A),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                       const SizedBox(height: 10),
                       InkWell(
                         onTap: () => _showDetailSewaSheet(context, ctx, amountDue),
@@ -1900,29 +1926,6 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
     );
   }
 
-  Widget _buildLainyaBadge() {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        SvgPicture.asset(
-          'assets/logos/option-svgrepo-com.svg',
-          height: 14,
-          width: 14,
-          fit: BoxFit.contain,
-        ),
-        const SizedBox(width: 4),
-        const Text(
-          'Lainnya',
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-            color: Color(0xFF374151),
-            fontSize: 11,
-          ),
-        ),
-      ],
-    );
-  }
-
   Widget _buildOvoBadge() {
     return SvgPicture.asset(
       'assets/logos/OVO Logo - Colored - zonalogo.com.svg',
@@ -2061,6 +2064,11 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
       widget.onPaymentSuccess?.call();
 
       if (!mounted) return;
+
+      if (widget.paymentContext.transactionType == PaymentTransactionType.exchange) {
+        Navigator.pop(context, result);
+        return;
+      }
 
       setState(() {
         _isProcessing = false;

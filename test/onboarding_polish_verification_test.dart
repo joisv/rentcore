@@ -133,9 +133,9 @@ void main() {
         await tester.pumpAndSettle();
 
         // 1. Check subtle subtitle beneath heading
-        expect(find.text('Kategori Bisnis Rental'), findsOneWidget);
+        expect(find.text('Pilih Bidang Usaha Rental'), findsOneWidget);
         expect(
-          find.textContaining('Pilih preset usaha rental'),
+          find.textContaining('Kategori awal akan disesuaikan otomatis'),
           findsOneWidget,
         );
 

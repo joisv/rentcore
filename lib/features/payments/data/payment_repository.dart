@@ -97,6 +97,10 @@ class PaymentRepository {
       case PaymentTransactionType.extension:
         final extra = context.extraPayload ?? {};
         final bookingItemId = (extra['booking_item_id'] as num?)?.toInt();
+        final extensionSubtotal =
+            (extra['extension_subtotal'] as num?)?.toDouble();
+        final voucherCode = extra['voucher_code']?.toString();
+        final voucherId = (extra['voucher_id'] as num?)?.toInt();
         final data = bookingItemId != null
             ? await _bookingRepo.adjustDuration(
                 bookingId: context.bookingId ?? 0,
@@ -104,6 +108,9 @@ class PaymentRepository {
                 direction: 'increase',
                 hoursDelta: context.additionalHours ?? 6,
                 additionalFee: amountToPay,
+                extensionSubtotal: extensionSubtotal,
+                voucherCode: voucherCode,
+                voucherId: voucherId,
                 paymentMethodId: paymentMethodId,
                 paymentMethodCode: paymentMethodCode,
                 cashReceived: isCash ? cashReceived : amountToPay,
@@ -114,6 +121,9 @@ class PaymentRepository {
                 context.bookingId ?? 0,
                 context.additionalHours ?? 6,
                 fee: amountToPay,
+                extensionSubtotal: extensionSubtotal,
+                voucherCode: voucherCode,
+                voucherId: voucherId,
                 paymentMethodId: paymentMethodId,
                 paymentMethodCode: paymentMethodCode,
                 cashReceived: isCash ? cashReceived : amountToPay,
@@ -132,6 +142,61 @@ class PaymentRepository {
           receiptNumber: payment?['receipt_number'] ?? data['receipt_number'],
           amountPaid: amountToPay,
           cashReceived: isCash ? cashReceived : amountToPay,
+          cashChange: change,
+          paymentMethodCode: paymentMethodCode,
+          paymentMethodName: paymentMethodName,
+          responseData: data,
+        );
+
+      case PaymentTransactionType.exchange:
+        final exchangePayload = Map<String, dynamic>.from(
+          (context.extraPayload?['exchange_payload'] as Map?) ?? {},
+        );
+        if (paymentMethodId != null) {
+          exchangePayload['payment_method_id'] = paymentMethodId;
+        }
+        if (normalizedCode.isNotEmpty) {
+          exchangePayload['payment_method'] = normalizedCode;
+          exchangePayload['payment_channel'] = normalizedCode;
+        }
+        final effectiveCashReceived = isCash ? cashReceived : amountToPay;
+        exchangePayload['cash_received'] = effectiveCashReceived;
+        exchangePayload['paid_amount'] = amountToPay;
+        exchangePayload['amount_paid'] = amountToPay;
+        if (!isCash &&
+            externalReference != null &&
+            externalReference.trim().isNotEmpty) {
+          exchangePayload['payment_reference'] = externalReference.trim();
+          exchangePayload['external_reference'] = externalReference.trim();
+        }
+        if (notes != null && notes.trim().isNotEmpty) {
+          exchangePayload['notes'] = notes.trim();
+        }
+        exchangePayload['idempotency_key'] = effectiveIdempotencyKey;
+
+        final data = await _bookingRepo.exchangeRentalUnit(
+          context.bookingId ?? 0,
+          exchangePayload,
+        );
+
+        final payment = data['payment'] as Map?;
+        final receiptData = data['receipt_data'] as Map?;
+        final change = (payment?['cash_change'] != null)
+            ? CurrencyFormatter.parse(payment!['cash_change'])
+            : ((receiptData?['cash_change'] != null)
+                ? CurrencyFormatter.parse(receiptData!['cash_change'])
+                : (isCash
+                    ? (cashReceived - amountToPay).clamp(0.0, double.infinity)
+                    : 0.0));
+
+        return PaymentResult(
+          status: PaymentStatus.completed,
+          transactionCode: payment?['transaction_code']?.toString() ??
+              data['exchange']?['exchange_reference']?.toString(),
+          receiptNumber: receiptData?['receipt_number']?.toString() ??
+              payment?['receipt_number']?.toString(),
+          amountPaid: amountToPay,
+          cashReceived: effectiveCashReceived,
           cashChange: change,
           paymentMethodCode: paymentMethodCode,
           paymentMethodName: paymentMethodName,

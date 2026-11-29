@@ -74,6 +74,8 @@ class ApiConstants {
   // Assets & Catalog
   static const String assets = '/assets';
   static const String assetModels = '/assets/models';
+  static const String inventoryBulkImport = '/inventory/bulk-import';
+  static const String inventoryImportTemplate = '/inventory/import-template';
   static const String categories = '/categories';
   static const String products = '/products';
   static String productDetail(dynamic id) => '/products/$id';

@@ -108,31 +108,31 @@ void main() {
         await tester.pumpWidget(createTestWidget(repo: repo));
         await tester.pumpAndSettle();
 
-        // 1. Unified tab-free view & concise empty state copy (search bar hidden)
+        // 1. Unified tab-free view & concise empty state copy (search bar and AppBar actions hidden)
         expect(find.byKey(const Key('inventory_tab_units')), findsNothing);
         expect(find.byKey(const Key('inventory_tab_catalog')), findsNothing);
         expect(find.byKey(const Key('inventory_unified_search_field')), findsNothing);
         expect(find.byKey(const Key('inventory_filter_button')), findsNothing);
-        expect(find.text('Belum Ada Inventaris'), findsOneWidget);
+        expect(find.byKey(const Key('inventory_import_button')), findsNothing);
+        expect(find.byKey(const Key('inventory_add_model_button')), findsNothing);
+        expect(find.text('Belum Ada Barang Sewa'), findsOneWidget);
         expect(
-          find.text('Buat model katalog terlebih dahulu sebelum mendaftarkan unit fisik.'),
+          find.text(
+            'Buat jenis barang & tarif sewa terlebih dahulu, atau pindahkan daftar stok dari WhatsApp / Excel.',
+          ),
           findsOneWidget,
         );
 
-        // 2. Single-numbered hierarchy step cards
-        expect(find.text('Model & Tarif'), findsOneWidget);
-        expect(
-          find.textContaining('Tipe barang dan harga sewa'),
-          findsOneWidget,
-        );
+        // 2. Compact inline 2-step strip
+        expect(find.text('1. Model & Tarif'), findsOneWidget);
+        expect(find.text('→'), findsOneWidget);
         expect(find.byKey(const Key('inventory_empty_step_2_title')), findsOneWidget);
-        expect(
-          find.textContaining('Stok nyata siap sewa lengkap'),
-          findsOneWidget,
-        );
+        expect(find.text('2. Unit Fisik'), findsOneWidget);
 
-        // 3. Full-width Primary CTA shows + Buat Model Pertama
-        expect(find.text('+ Buat Model Pertama'), findsOneWidget);
+        // 3. Full-width Primary CTA shows + Buat Jenis / Model Barang and Secondary CTA shows Impor dari WhatsApp / Excel
+        expect(find.text('+ Buat Jenis / Model Barang'), findsOneWidget);
+        expect(find.text('Impor dari WhatsApp / Excel'), findsOneWidget);
+        expect(find.byType(ElevatedButton), findsOneWidget);
 
         // 4. Secondary button ('Registrasi Unit Baru') & Floating Action Button (+) are HIDDEN
         expect(find.text('Registrasi Unit Baru'), findsNothing);
@@ -142,7 +142,7 @@ void main() {
         expect(find.byIcon(Icons.inventory_2_outlined), findsOneWidget);
 
         // 6. Tapping primary CTA opens AddProductSheet
-        await tester.tap(find.text('+ Buat Model Pertama'));
+        await tester.tap(find.text('+ Buat Jenis / Model Barang'));
         await tester.pumpAndSettle();
         expect(find.byType(AddProductSheet), findsOneWidget);
       },

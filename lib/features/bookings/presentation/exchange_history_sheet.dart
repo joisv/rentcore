@@ -10,6 +10,13 @@ import '../../auth/providers/business_provider.dart';
 import '../../printer/providers/printer_provider.dart';
 
 class ExchangeHistorySheet extends ConsumerWidget {
+  static const Color _kCanvasColor = Color(0xFFFFFFFF);
+  static const Color _kSurfaceColor = Color(0xFFF8FAFC);
+  static const Color _kBorderColor = Color(0xFFE2E8F0);
+  static const Color _kPrimaryInk = Color(0xFF0F172A);
+  static const Color _kSecondaryInk = Color(0xFF64748B);
+  static const Color _kDangerColor = Color(0xFFDC2626);
+
   final Map<String, dynamic> booking;
 
   const ExchangeHistorySheet({
@@ -27,24 +34,76 @@ class ExchangeHistorySheet extends ConsumerWidget {
   }
 
   static const Map<String, String> _categoryLabels = {
-    'camera': 'Kamera / Lensa',
-    'screen': 'Layar / Sentuh',
-    'battery': 'Baterai / Power',
-    'network': 'Sinyal / Wi-Fi',
-    'audio': 'Speaker / Mic',
-    'system': 'Sistem / OS',
+    'function_performance': 'Fungsi / Performa',
+    'physical_body': 'Fisik / Bodi',
+    'accessories_completeness': 'Kelengkapan / Aksesoris',
+    'power_battery': 'Daya / Baterai',
+    'wrong_type_size': 'Salah Tipe / Ukuran',
     'other': 'Lainnya',
+    // Short & legacy key fallbacks
+    'function': 'Fungsi / Performa',
+    'physical': 'Fisik / Bodi',
+    'accessories': 'Kelengkapan / Aksesoris',
+    'battery': 'Daya / Baterai',
+    'wrong_type': 'Salah Tipe / Ukuran',
+    'camera': 'Fungsi / Performa',
+    'camera_lens': 'Fungsi / Performa',
+    'screen': 'Fisik / Bodi',
+    'screen_touch': 'Fisik / Bodi',
+    'network': 'Fungsi / Performa',
+    'signal_wifi': 'Fungsi / Performa',
+    'audio': 'Fungsi / Performa',
+    'speaker_mic': 'Fungsi / Performa',
+    'system': 'Fungsi / Performa',
+    'system_os': 'Fungsi / Performa',
   };
 
-  static const Map<String, IconData> _categoryIcons = {
-    'camera': Icons.camera_alt_outlined,
-    'screen': Icons.screen_lock_portrait_outlined,
-    'battery': Icons.battery_alert_outlined,
-    'network': Icons.signal_cellular_alt_rounded,
-    'audio': Icons.volume_up_outlined,
-    'system': Icons.settings_system_daydream_outlined,
-    'other': Icons.build_circle_outlined,
-  };
+  static bool hasIcloudCheckForItem({
+    required Map<String, dynamic> exchange,
+    required Map<String, dynamic> oldAsset,
+    required Map<String, dynamic> oldModel,
+  }) {
+    final bool hasExplicitFlag = exchange['hasIcloudCheck'] == true ||
+        exchange['has_icloud_check'] == true ||
+        oldAsset['hasIcloudCheck'] == true ||
+        oldAsset['has_icloud_check'] == true ||
+        oldModel['hasIcloudCheck'] == true ||
+        oldModel['has_icloud_check'] == true ||
+        oldModel['requires_frp_check'] == true;
+    if (hasExplicitFlag) {
+      return exchange['icloud_signout_verified'] != false;
+    }
+    return false;
+  }
+
+  static String formatAssetIdentity(Map<String, dynamic> asset) {
+    final rawCode = (asset['asset_code'] ?? asset['code'] ?? '-').toString().trim();
+    final code = rawCode.isEmpty ? '-' : rawCode;
+    final rawSerial = (asset['serial_number'] ?? asset['identifier'] ?? '').toString().trim();
+    final hasSerial = rawSerial.isNotEmpty &&
+        rawSerial != '-' &&
+        rawSerial.toLowerCase() != 'null';
+    final serialDisplay = hasSerial ? rawSerial : '-';
+    return 'Kode: $code  •  No. Seri / Identitas: $serialDisplay';
+  }
+
+  static String formatDisposition(dynamic raw) {
+    final val = (raw ?? 'maintenance').toString().trim().toLowerCase();
+    switch (val) {
+      case 'maintenance':
+      case 'quarantine':
+      case 'service':
+        return 'Karantina / Servis';
+      case 'ready':
+      case 'available':
+        return 'Siap Sewa';
+      case 'retired':
+      case 'lost':
+        return 'Nonaktif / Hilang';
+      default:
+        return raw?.toString() ?? 'Karantina / Servis';
+    }
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -60,7 +119,7 @@ class ExchangeHistorySheet extends ConsumerWidget {
       builder: (context, scrollController) {
         return Container(
           decoration: const BoxDecoration(
-            color: AppColors.background,
+            color: _kCanvasColor,
             borderRadius: BorderRadius.vertical(top: Radius.circular(14)),
           ),
           child: Column(
@@ -71,7 +130,7 @@ class ExchangeHistorySheet extends ConsumerWidget {
                 width: 40,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: AppColors.border,
+                  color: _kBorderColor,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
@@ -99,7 +158,7 @@ class ExchangeHistorySheet extends ConsumerWidget {
                             style: TextStyle(
                               fontSize: 17,
                               fontWeight: FontWeight.w800,
-                              color: AppColors.obsidian,
+                              color: _kPrimaryInk,
                             ),
                           ),
                           const SizedBox(height: 2),
@@ -107,20 +166,20 @@ class ExchangeHistorySheet extends ConsumerWidget {
                             '$bookingCode • ${customer['name'] ?? 'Pelanggan'}',
                             style: const TextStyle(
                               fontSize: 12,
-                              color: AppColors.textSecondary,
+                              color: _kSecondaryInk,
                             ),
                           ),
                         ],
                       ),
                     ),
                     IconButton(
-                      icon: const Icon(Icons.close_rounded),
+                      icon: const Icon(Icons.close_rounded, color: _kPrimaryInk),
                       onPressed: () => Navigator.pop(context),
                     ),
                   ],
                 ),
               ),
-              const Divider(height: 1, color: AppColors.borderSubtle),
+              const Divider(height: 1, thickness: 1, color: _kBorderColor),
 
               // Content Area
               Expanded(
@@ -130,7 +189,7 @@ class ExchangeHistorySheet extends ConsumerWidget {
                         controller: scrollController,
                         padding: const EdgeInsets.all(20),
                         itemCount: exchanges.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: 16),
+                        separatorBuilder: (_, _) => const SizedBox(height: 16),
                         itemBuilder: (context, index) {
                           // Display in chronological or reverse order with clear sequence
                           final exc = exchanges[index];
@@ -156,21 +215,22 @@ class ExchangeHistorySheet extends ConsumerWidget {
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: AppColors.surfaceMuted,
+                color: _kSurfaceColor,
                 borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: _kBorderColor, width: 1),
               ),
-              child: const Icon(Icons.phonelink_erase_rounded, size: 40, color: AppColors.textMuted),
+              child: const Icon(Icons.swap_horiz_rounded, size: 40, color: _kSecondaryInk),
             ),
             const SizedBox(height: 16),
             const Text(
               'Belum Ada Riwayat Pertukaran',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: _kPrimaryInk),
             ),
             const SizedBox(height: 6),
             const Text(
-              'Sewa ini masih menggunakan unit asli pertama dan belum pernah mengalami pergantian perangkat akibat kendala teknis.',
+              'Sewa ini masih menggunakan unit asli pertama dan belum pernah mengalami pergantian unit.',
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+              style: TextStyle(fontSize: 13, color: _kSecondaryInk),
             ),
           ],
         ),
@@ -198,9 +258,14 @@ class ExchangeHistorySheet extends ConsumerWidget {
 
     final exchangedAt = exc['exchanged_at'] ?? exc['created_at'];
     final timeElapsedHours = exc['time_elapsed_hours'];
-    final category = exc['reported_issue_category'] ?? 'other';
+    final category = (exc['reported_issue_category'] ?? 'other').toString();
     final categoryLabel = _categoryLabels[category] ?? category;
-    final categoryIcon = _categoryIcons[category] ?? Icons.build_circle_outlined;
+    final hasIcloudCheck = hasIcloudCheckForItem(
+      exchange: exc,
+      oldAsset: oldAsset,
+      oldModel: oldModel,
+    );
+    final dispositionLabel = formatDisposition(exc['old_asset_disposition']);
 
     final priceDiff = CurrencyFormatter.parse(exc['price_differential']);
     final feeWaived = exc['fee_waived'] == true;
@@ -208,9 +273,9 @@ class ExchangeHistorySheet extends ConsumerWidget {
 
     return Container(
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: _kCanvasColor,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: _kBorderColor, width: 1),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -219,8 +284,9 @@ class ExchangeHistorySheet extends ConsumerWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             decoration: const BoxDecoration(
-              color: AppColors.surfaceMuted,
+              color: _kSurfaceColor,
               borderRadius: BorderRadius.vertical(top: Radius.circular(9)),
+              border: Border(bottom: BorderSide(color: _kBorderColor, width: 1)),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -230,7 +296,7 @@ class ExchangeHistorySheet extends ConsumerWidget {
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                       decoration: BoxDecoration(
-                        color: AppColors.obsidian,
+                        color: _kPrimaryInk,
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: Text(
@@ -244,18 +310,18 @@ class ExchangeHistorySheet extends ConsumerWidget {
                     ),
                     const SizedBox(width: 8),
                     Text(
-                      refCode,
+                      refCode.toString(),
                       style: const TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
-                        color: AppColors.textSecondary,
+                        color: _kSecondaryInk,
                       ),
                     ),
                   ],
                 ),
                 Text(
                   DateFormatter.formatFull(exchangedAt),
-                  style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
+                  style: const TextStyle(fontSize: 11, color: _kSecondaryInk),
                 ),
               ],
             ),
@@ -270,11 +336,11 @@ class ExchangeHistorySheet extends ConsumerWidget {
                 if (timeElapsedHours != null) ...[
                   Row(
                     children: [
-                      const Icon(Icons.timer_outlined, size: 14, color: AppColors.textSecondary),
+                      const Icon(Icons.timer_outlined, size: 14, color: _kSecondaryInk),
                       const SizedBox(width: 6),
                       Text(
                         'Dilakukan $timeElapsedHours jam setelah sewa berlangsung',
-                        style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                        style: const TextStyle(fontSize: 11, color: _kSecondaryInk),
                       ),
                     ],
                   ),
@@ -285,9 +351,9 @@ class ExchangeHistorySheet extends ConsumerWidget {
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: AppColors.dangerLight.withOpacity(0.5),
+                    color: AppColors.dangerLight.withValues(alpha: 0.5),
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppColors.danger.withOpacity(0.2)),
+                    border: Border.all(color: _kDangerColor.withValues(alpha: 0.2)),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -297,7 +363,7 @@ class ExchangeHistorySheet extends ConsumerWidget {
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                             decoration: BoxDecoration(
-                              color: AppColors.danger,
+                              color: _kDangerColor,
                               borderRadius: BorderRadius.circular(4),
                             ),
                             child: const Text(
@@ -312,29 +378,29 @@ class ExchangeHistorySheet extends ConsumerWidget {
                           const Spacer(),
                           Text(
                             'Kondisi: Grade ${exc['old_unit_condition_grade'] ?? oldAsset['condition_grade'] ?? '-'}',
-                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.danger),
+                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: _kDangerColor),
                           ),
                         ],
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        oldModel['name'] ?? 'Perangkat Lama',
-                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                        (oldModel['name'] ?? 'Unit Lama').toString(),
+                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: _kPrimaryInk),
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        'Kode: ${oldAsset['asset_code'] ?? '-'}  •  SN: ${oldAsset['serial_number'] ?? '-'}  •  IMEI: ${oldAsset['imei_1'] ?? '-'}',
-                        style: const TextStyle(fontSize: 11, fontFamily: 'monospace', color: AppColors.textSecondary),
+                        formatAssetIdentity(oldAsset),
+                        style: const TextStyle(fontSize: 11, fontFamily: 'monospace', color: _kSecondaryInk),
                       ),
                       const SizedBox(height: 10),
-                      const Divider(height: 1, color: AppColors.borderSubtle),
+                      const Divider(height: 1, thickness: 1, color: _kBorderColor),
                       const SizedBox(height: 10),
 
                       // Issue category & complaint
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(categoryIcon, size: 16, color: AppColors.danger),
+                          const Icon(Icons.report_problem_outlined, size: 16, color: _kDangerColor),
                           const SizedBox(width: 6),
                           Expanded(
                             child: Column(
@@ -342,18 +408,18 @@ class ExchangeHistorySheet extends ConsumerWidget {
                               children: [
                                 Text(
                                   'Keluhan: $categoryLabel',
-                                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: _kPrimaryInk),
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  '"${exc['customer_complaint'] ?? 'Keluhan teknis pada unit.'}"',
-                                  style: const TextStyle(fontSize: 12, fontStyle: FontStyle.italic, color: AppColors.textSecondary),
+                                  '"${exc['customer_complaint'] ?? 'Kendala pada unit.'}"',
+                                  style: const TextStyle(fontSize: 12, fontStyle: FontStyle.italic, color: _kSecondaryInk),
                                 ),
                                 if (exc['staff_diagnosis'] != null && exc['staff_diagnosis'].toString().trim().isNotEmpty) ...[
                                   const SizedBox(height: 4),
                                   Text(
                                     'Diagnosa Staff: ${exc['staff_diagnosis']}',
-                                    style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                                    style: const TextStyle(fontSize: 11, color: _kSecondaryInk),
                                   ),
                                 ],
                               ],
@@ -363,32 +429,34 @@ class ExchangeHistorySheet extends ConsumerWidget {
                       ),
 
                       const SizedBox(height: 8),
-                      // iCloud verification & disposition tag
+                      // Optional iCloud verification & disposition tag
                       Wrap(
                         spacing: 8,
                         runSpacing: 4,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          const Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(Icons.check_circle_rounded, size: 14, color: AppColors.success),
-                              SizedBox(width: 4),
-                              Text(
-                                'iCloud Sign Out Terverifikasi',
-                                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.success),
-                              ),
-                            ],
-                          ),
+                          if (hasIcloudCheck)
+                            const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.check_circle_rounded, size: 14, color: AppColors.success),
+                                SizedBox(width: 4),
+                                Text(
+                                  'iCloud Sign Out Terverifikasi',
+                                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.success),
+                                ),
+                              ],
+                            ),
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                             decoration: BoxDecoration(
-                              color: AppColors.surfaceMuted,
+                              color: _kSurfaceColor,
                               borderRadius: BorderRadius.circular(4),
+                              border: Border.all(color: _kBorderColor, width: 1),
                             ),
                             child: Text(
-                              'Disposisi: ${exc['old_asset_disposition'] ?? 'maintenance'}',
-                              style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
+                              'Disposisi: $dispositionLabel',
+                              style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: _kSecondaryInk),
                             ),
                           ),
                         ],
@@ -402,13 +470,13 @@ class ExchangeHistorySheet extends ConsumerWidget {
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   child: Row(
                     children: [
-                      const Expanded(child: Divider(color: AppColors.borderSubtle)),
+                      const Expanded(child: Divider(height: 1, thickness: 1, color: _kBorderColor)),
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                         decoration: BoxDecoration(
-                          color: AppColors.surfaceMuted,
+                          color: _kSurfaceColor,
                           borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: AppColors.border),
+                          border: Border.all(color: _kBorderColor, width: 1),
                         ),
                         child: const Row(
                           mainAxisSize: MainAxisSize.min,
@@ -422,7 +490,7 @@ class ExchangeHistorySheet extends ConsumerWidget {
                           ],
                         ),
                       ),
-                      const Expanded(child: Divider(color: AppColors.borderSubtle)),
+                      const Expanded(child: Divider(height: 1, thickness: 1, color: _kBorderColor)),
                     ],
                   ),
                 ),
@@ -431,9 +499,9 @@ class ExchangeHistorySheet extends ConsumerWidget {
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: AppColors.successLight.withOpacity(0.4),
+                    color: AppColors.successLight.withValues(alpha: 0.4),
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppColors.success.withOpacity(0.2)),
+                    border: Border.all(color: AppColors.success.withValues(alpha: 0.2)),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -464,13 +532,13 @@ class ExchangeHistorySheet extends ConsumerWidget {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        newModel['name'] ?? 'Perangkat Pengganti',
-                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                        (newModel['name'] ?? 'Unit Pengganti').toString(),
+                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: _kPrimaryInk),
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        'Kode: ${newAsset['asset_code'] ?? '-'}  •  SN: ${newAsset['serial_number'] ?? '-'}  •  IMEI: ${newAsset['imei_1'] ?? '-'}',
-                        style: const TextStyle(fontSize: 11, fontFamily: 'monospace', color: AppColors.textSecondary),
+                        formatAssetIdentity(newAsset),
+                        style: const TextStyle(fontSize: 11, fontFamily: 'monospace', color: _kSecondaryInk),
                       ),
                     ],
                   ),
@@ -481,16 +549,16 @@ class ExchangeHistorySheet extends ConsumerWidget {
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: AppColors.surfaceMuted,
+                    color: _kSurfaceColor,
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppColors.borderSubtle),
+                    border: Border.all(color: _kBorderColor, width: 1),
                   ),
                   child: Column(
                     children: [
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          const Text('Penyesuaian Biaya:', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                          const Text('Penyesuaian Biaya:', style: TextStyle(fontSize: 12, color: _kSecondaryInk)),
                           if (feeWaived)
                             const StatusBadge(
                               label: 'BEBAS BIAYA (WAIVED)',
@@ -518,12 +586,12 @@ class ExchangeHistorySheet extends ConsumerWidget {
                         const SizedBox(height: 4),
                         Row(
                           children: [
-                            const Text('Alasan:', style: TextStyle(fontSize: 11, color: AppColors.textMuted)),
+                            const Text('Alasan:', style: TextStyle(fontSize: 11, color: _kSecondaryInk)),
                             const SizedBox(width: 4),
                             Expanded(
                               child: Text(
                                 exc['waiver_reason'].toString(),
-                                style: const TextStyle(fontSize: 11, fontStyle: FontStyle.italic),
+                                style: const TextStyle(fontSize: 11, fontStyle: FontStyle.italic, color: _kPrimaryInk),
                               ),
                             ),
                           ],
@@ -534,23 +602,23 @@ class ExchangeHistorySheet extends ConsumerWidget {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            const Text('Metode Pembayaran:', style: TextStyle(fontSize: 11, color: AppColors.textSecondary)),
-                            Text(paymentMethod.toString(), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+                            const Text('Metode Pembayaran:', style: TextStyle(fontSize: 11, color: _kSecondaryInk)),
+                            Text(paymentMethod.toString(), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: _kPrimaryInk)),
                           ],
                         ),
                       ],
-                      const Divider(height: 12),
+                      const Divider(height: 16, thickness: 1, color: _kBorderColor),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
                             'Ditangani: ${handler['name'] ?? 'Staff'}',
-                            style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                            style: const TextStyle(fontSize: 11, color: _kSecondaryInk),
                           ),
                           if (manager['name'] != null)
                             Text(
                               'Disetujui: ${manager['name']}',
-                              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.obsidian),
+                              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: _kPrimaryInk),
                             ),
                         ],
                       ),
@@ -562,8 +630,9 @@ class ExchangeHistorySheet extends ConsumerWidget {
                 // 4. Action: Reprint / Preview Exchange Slip
                 OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(
+                    foregroundColor: _kPrimaryInk,
                     minimumSize: const Size.fromHeight(36),
-                    side: const BorderSide(color: AppColors.border),
+                    side: const BorderSide(color: _kBorderColor, width: 1),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                   ),
                   icon: const Icon(Icons.receipt_long_rounded, size: 16),
@@ -653,16 +722,16 @@ class ExchangeHistorySheet extends ConsumerWidget {
             Text('No: ${doc.receiptNumber}', style: const TextStyle(fontSize: 11)),
             Text('Booking: ${doc.bookingCode}', style: const TextStyle(fontSize: 11)),
             Text('Pelanggan: ${doc.customerName}', style: const TextStyle(fontSize: 11)),
-            const Divider(height: 16),
+            const Divider(height: 16, thickness: 1, color: _kBorderColor),
             const Text('UNIT LAMA (DIKEMBALIKAN):', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11)),
             Text('${doc.oldUnitName}', style: const TextStyle(fontSize: 12)),
-            Text('SN: ${doc.oldUnitSerial}', style: const TextStyle(fontSize: 11, fontFamily: 'monospace')),
+            Text('No. Seri / Identitas: ${doc.oldUnitSerial}', style: const TextStyle(fontSize: 11, fontFamily: 'monospace')),
             Text('Kendala: ${doc.exchangeReason}', style: const TextStyle(fontSize: 11, fontStyle: FontStyle.italic)),
             const SizedBox(height: 8),
             const Text('UNIT BARU (PENGGANTI):', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11)),
             Text('${doc.unitName}', style: const TextStyle(fontSize: 12)),
-            Text('SN: ${doc.unitSerial}', style: const TextStyle(fontSize: 11, fontFamily: 'monospace')),
-            const Divider(height: 16),
+            Text('No. Seri / Identitas: ${doc.unitSerial}', style: const TextStyle(fontSize: 11, fontFamily: 'monospace')),
+            const Divider(height: 16, thickness: 1, color: _kBorderColor),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -678,12 +747,12 @@ class ExchangeHistorySheet extends ConsumerWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text('Metode:', style: TextStyle(fontSize: 11, color: AppColors.textSecondary)),
+                const Text('Metode:', style: TextStyle(fontSize: 11, color: _kSecondaryInk)),
                 Text('${doc.paymentMethod}', style: const TextStyle(fontSize: 11)),
               ],
             ),
-            const Divider(height: 16),
-            Text('Petugas: ${doc.cashierName}', style: const TextStyle(fontSize: 10, color: AppColors.textMuted)),
+            const Divider(height: 16, thickness: 1, color: _kBorderColor),
+            Text('Petugas: ${doc.cashierName}', style: const TextStyle(fontSize: 10, color: _kSecondaryInk)),
           ],
         ),
       ),

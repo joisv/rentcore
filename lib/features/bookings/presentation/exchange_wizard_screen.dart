@@ -8,6 +8,8 @@ import '../../../core/utils/date_formatter.dart';
 import '../../../shared/widgets/thermal_receipt_preview_dialog.dart';
 import '../../auth/providers/business_provider.dart';
 import '../../cashier/providers/cashier_provider.dart';
+import '../../payments/models/payment_context.dart';
+import '../../payments/presentation/payment_page.dart';
 import '../../printer/providers/printer_provider.dart';
 import '../providers/booking_provider.dart';
 
@@ -21,10 +23,18 @@ class ExchangeWizardScreen extends ConsumerStatefulWidget {
 }
 
 class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
+  static const Color _kCanvasColor = Color(0xFFFFFFFF);
+  static const Color _kSurfaceColor = Color(0xFFF8FAFC);
+  static const Color _kBorderColor = Color(0xFFE2E8F0);
+  static const Color _kPrimaryInk = Color(0xFF0F172A);
+  static const Color _kSecondaryInk = Color(0xFF64748B);
+  static const Color _kDisabledColor = Color(0xFFCBD5E1);
+  static const Color _kDangerColor = Color(0xFFDC2626);
+
   int _currentStep = 0; // 0: Diagnosa, 1: Pilih Unit, 2: Biaya & PIN, 3: Selesai
 
   // Step 1: Diagnostic State
-  String _reportedCategory = 'camera';
+  String _reportedCategory = 'function_performance';
   final TextEditingController _complaintController = TextEditingController();
   final TextEditingController _diagnosisController = TextEditingController();
   String _oldConditionGrade = 'B';
@@ -39,10 +49,6 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
   bool _feeWaived = false;
   final TextEditingController _waiverReasonController = TextEditingController();
   final TextEditingController _managerPinController = TextEditingController();
-  String? _selectedPaymentMethodCode;
-  int? _selectedPaymentMethodId;
-  double _cashReceived = 0.0;
-  final TextEditingController _cashReceivedController = TextEditingController();
 
   // Execution State
   bool _isLoadingCandidates = true;
@@ -51,34 +57,54 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
   Map<String, dynamic>? _currentAssetInfo;
   bool _isSubmitting = false;
   Map<String, dynamic>? _exchangeResult;
+  PaymentResult? _lastPaymentResult;
 
   final Map<String, String> _categoryLabels = {
-    'camera': 'Kamera / Lensa',
-    'screen': 'Layar / Sentuh',
-    'battery': 'Baterai / Power',
-    'network': 'Sinyal / Wi-Fi',
-    'audio': 'Speaker / Mic',
-    'system': 'Sistem / OS',
+    'function_performance': 'Fungsi / Performa',
+    'physical_body': 'Fisik / Bodi',
+    'accessories_completeness': 'Kelengkapan / Aksesoris',
+    'power_battery': 'Daya / Baterai',
+    'wrong_type_size': 'Salah Tipe / Ukuran',
     'other': 'Lainnya',
   };
 
+  bool _modelRequiresFrpCheck(Map? model) {
+    if (model == null) return false;
+    if (model['requires_frp_check'] == true ||
+        model['has_icloud_check'] == true ||
+        model['hasIcloudCheck'] == true) {
+      return true;
+    }
+    final brand = (model['brand']?.toString() ?? '').toLowerCase();
+    final name = (model['name']?.toString() ?? '').toLowerCase();
+    if (brand == 'apple' ||
+        brand == 'samsung' ||
+        brand == 'google' ||
+        brand == 'xiaomi' ||
+        brand == 'oppo' ||
+        brand == 'vivo') {
+      return true;
+    }
+    if (name.contains('iphone') ||
+        name.contains('ipad') ||
+        name.contains('galaxy') ||
+        name.contains('pixel')) {
+      return true;
+    }
+    return false;
+  }
+
   bool get _requiresFrpCheck {
     final items = (widget.booking['items'] as List?) ?? [];
-    if (items.isEmpty) return true;
     for (final it in items) {
-      final model = it['asset']?['model'];
-      if (model != null) {
-        if (model['requires_frp_check'] == true) return true;
-        final brand = (model['brand']?.toString() ?? '').toLowerCase();
-        final name = (model['name']?.toString() ?? '').toLowerCase();
-        if (brand == 'apple' || brand == 'samsung' || brand == 'google' || brand == 'xiaomi' || brand == 'oppo' || brand == 'vivo') {
-          return true;
-        }
-        if (name.contains('iphone') || name.contains('ipad') || name.contains('galaxy') || name.contains('pixel')) {
-          return true;
-        }
+      if (it is Map) {
+        final model = it['asset']?['model'] as Map?;
+        if (_modelRequiresFrpCheck(model)) return true;
       }
     }
+    final activeAssetModel =
+        (widget.booking['active_asset'] as Map?)?['model'] as Map?;
+    if (_modelRequiresFrpCheck(activeAssetModel)) return true;
     return false;
   }
 
@@ -107,7 +133,6 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
     _diagnosisController.dispose();
     _waiverReasonController.dispose();
     _managerPinController.dispose();
-    _cashReceivedController.dispose();
     super.dispose();
   }
 
@@ -156,19 +181,84 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
     return _calculatedDifferential;
   }
 
+  List<Map<String, dynamic>> get _filteredCandidates {
+    return _candidates.where((c) {
+      if (_candidateFilter == 'same_tier') return c['tier_category'] == 'same_tier';
+      if (_candidateFilter == 'upgrade') return c['tier_category'] == 'upgrade';
+      if (_candidateFilter == 'downgrade') return c['tier_category'] == 'downgrade';
+      return true;
+    }).toList();
+  }
+
+  bool get _isStep2NextDisabled {
+    if (_isLoadingCandidates) return true;
+    final availableReplacementUnits = _filteredCandidates;
+    if (availableReplacementUnits.isEmpty || _selectedCandidate == null) {
+      return true;
+    }
+    return !availableReplacementUnits.any(
+      (c) => c['asset_id'] == _selectedCandidate?['asset_id'],
+    );
+  }
+
+  String _resolveOldUnitName() {
+    final activeItem = _resolveActiveItem();
+    final activeAsset = (widget.booking['active_asset'] as Map?)?.cast<String, dynamic>() ??
+        (activeItem?['asset'] as Map?)?.cast<String, dynamic>();
+    final model = (activeAsset?['model'] as Map?)?.cast<String, dynamic>();
+    return (_currentAssetInfo?['model_name'] ??
+            (model != null ? model['name'] : 'Unit Sewa'))
+        .toString();
+  }
+
+  String _resolveOldAssetCode() {
+    final activeItem = _resolveActiveItem();
+    final activeAsset = (widget.booking['active_asset'] as Map?)?.cast<String, dynamic>() ??
+        (activeItem?['asset'] as Map?)?.cast<String, dynamic>();
+    return (_currentAssetInfo?['asset_code'] ??
+            (activeAsset != null
+                ? (activeAsset['asset_code'] ?? activeAsset['code'])
+                : '-'))
+        .toString();
+  }
+
   @override
   Widget build(BuildContext context) {
     final booking = widget.booking;
     final customer = (booking['customer'] as Map?) ?? {};
-    final bookingCode = booking['booking_code'] ?? 'Sewa';
+    final bookingCode = (booking['booking_code'] ?? 'Sewa').toString();
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: _kCanvasColor,
       appBar: RentCoreAppBar(
-        title: 'Tukar Unit: $bookingCode',
+        backgroundColor: _kCanvasColor,
+        showBottomBorder: false,
+        titleWidget: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'Tukar Unit',
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.3,
+                color: _kPrimaryInk,
+              ),
+            ),
+            Text(
+              bookingCode,
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: _kSecondaryInk,
+              ),
+            ),
+          ],
+        ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.refresh_rounded),
+            icon: const Icon(Icons.refresh_rounded, color: _kPrimaryInk),
             tooltip: 'Muat Ulang Stok',
             onPressed: _loadAvailableReplacements,
           ),
@@ -187,9 +277,11 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // Top Info Card: Customer & Current Active Unit
-                    _buildCurrentUnitHeader(customer),
-                    const SizedBox(height: 16),
+                    // Top Info Card: Customer & Current Active Unit (Hidden on Step 4 to avoid duplicating old unit)
+                    if (_currentStep < 3) ...[
+                      _buildCurrentUnitHeader(customer),
+                      const SizedBox(height: 16),
+                    ],
 
                     // Active Step Content
                     if (_currentStep == 0) _buildStep1Diagnostic(),
@@ -213,8 +305,8 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: const BoxDecoration(
-        color: AppColors.surface,
-        border: Border(bottom: BorderSide(color: AppColors.border)),
+        color: _kCanvasColor,
+        border: Border(bottom: BorderSide(color: _kBorderColor, width: 1)),
       ),
       child: Row(
         children: [
@@ -245,9 +337,9 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
         padding: const EdgeInsets.symmetric(vertical: 6),
         decoration: BoxDecoration(
           color: isActive
-              ? AppColors.obsidian
+              ? _kPrimaryInk
               : isDone
-                  ? AppColors.surfaceMuted
+                  ? _kSurfaceColor
                   : Colors.transparent,
           borderRadius: BorderRadius.circular(10),
         ),
@@ -260,8 +352,8 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
             color: isActive
                 ? Colors.white
                 : isDone
-                    ? AppColors.textPrimary
-                    : AppColors.textMuted,
+                    ? _kPrimaryInk
+                    : _kSecondaryInk,
           ),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
@@ -274,27 +366,21 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
     return Container(
       width: 10,
       height: 1,
-      color: AppColors.border,
+      color: _kBorderColor,
     );
   }
 
   Widget _buildCurrentUnitHeader(Map customer) {
-    final activeItem = _resolveActiveItem();
-    final activeAsset = (widget.booking['active_asset'] as Map?)?.cast<String, dynamic>() ??
-        (activeItem?['asset'] as Map?)?.cast<String, dynamic>();
-    final model = (activeAsset?['model'] as Map?)?.cast<String, dynamic>();
     final endAt = widget.booking['end_at'] != null ? DateTime.tryParse(widget.booking['end_at']) : null;
-
-    final unitName = _currentAssetInfo?['model_name'] ?? (model != null ? model['name'] : 'Perangkat Sewa');
-    final assetCode = _currentAssetInfo?['asset_code'] ??
-        (activeAsset != null ? (activeAsset['asset_code'] ?? activeAsset['code']) : '-');
+    final unitName = _resolveOldUnitName();
+    final assetCode = _resolveOldAssetCode();
 
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: _kSurfaceColor,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: _kBorderColor, width: 1),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -307,7 +393,7 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
                   color: AppColors.dangerLight,
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: const Icon(Icons.phonelink_erase_rounded, size: 20, color: AppColors.danger),
+                child: const Icon(Icons.report_problem_outlined, size: 20, color: _kDangerColor),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -316,12 +402,12 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
                   children: [
                     const Text(
                       'Unit Bermasalah',
-                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.danger),
+                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: _kDangerColor),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       '$unitName ($assetCode)',
-                      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+                      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14, color: _kPrimaryInk),
                     ),
                   ],
                 ),
@@ -329,14 +415,14 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
             ],
           ),
           const SizedBox(height: 10),
-          const Divider(height: 1, color: AppColors.borderSubtle),
+          const Divider(height: 1, thickness: 1, color: _kBorderColor),
           const SizedBox(height: 10),
           Row(
             children: [
               Expanded(
                 child: Text(
                   '${customer['name'] ?? 'Pelanggan'} • ${DateFormatter.formatRelative(endAt)}',
-                  style: const TextStyle(fontSize: 12, color: AppColors.textSecondary, fontWeight: FontWeight.w500),
+                  style: const TextStyle(fontSize: 12, color: _kSecondaryInk, fontWeight: FontWeight.w500),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -357,7 +443,7 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
       children: [
         const Text(
           'Pilih Kendala',
-          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14, color: _kPrimaryInk),
         ),
         const SizedBox(height: 8),
         Wrap(
@@ -369,17 +455,34 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
               visualDensity: VisualDensity.compact,
               materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              label: Text(e.value),
+              showCheckmark: false,
+              checkmarkColor: Colors.white,
+              label: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (isSelected) ...[
+                    const Icon(Icons.check_rounded, size: 14, color: Colors.white),
+                    const SizedBox(width: 6),
+                  ],
+                  Flexible(
+                    child: Text(
+                      e.value,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
               selected: isSelected,
               onSelected: (_) => setState(() => _reportedCategory = e.key),
-              selectedColor: AppColors.obsidian,
-              backgroundColor: AppColors.surface,
+              selectedColor: _kPrimaryInk,
+              backgroundColor: _kSurfaceColor,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(8),
-                side: BorderSide(color: isSelected ? AppColors.obsidian : AppColors.border),
+                side: BorderSide(color: isSelected ? _kPrimaryInk : _kBorderColor, width: 1),
               ),
               labelStyle: TextStyle(
-                color: isSelected ? Colors.white : AppColors.textPrimary,
+                color: isSelected ? Colors.white : _kPrimaryInk,
                 fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
                 fontSize: 12,
               ),
@@ -391,18 +494,25 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
         // Customer Complaint Input
         const Text(
           'Keluhan Pelanggan',
-          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14, color: _kPrimaryInk),
         ),
         const SizedBox(height: 6),
         TextField(
           controller: _complaintController,
           maxLines: 2,
           decoration: InputDecoration(
-            hintText: 'Contoh: Kamera belakang bergetar saat zoom 1x dan tidak fokus...',
-            fillColor: AppColors.surface,
+            hintText: 'Contoh: Jelaskan kendala barang atau alasan penukaran unit...',
+            fillColor: _kSurfaceColor,
             filled: true,
             contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: AppColors.border)),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(8),
+              borderSide: const BorderSide(color: _kBorderColor, width: 1),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(8),
+              borderSide: const BorderSide(color: _kBorderColor, width: 1),
+            ),
           ),
         ),
         const SizedBox(height: 16),
@@ -410,7 +520,7 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
         // Staff Diagnostic Notes
         const Text(
           'Catatan Fisik (Opsional)',
-          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14, color: _kPrimaryInk),
         ),
         const SizedBox(height: 6),
         TextField(
@@ -418,28 +528,35 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
           maxLines: 2,
           decoration: InputDecoration(
             hintText: 'Hasil pemeriksaan fisik staf (opsional)...',
-            fillColor: AppColors.surface,
+            fillColor: _kSurfaceColor,
             filled: true,
             contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: AppColors.border)),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(8),
+              borderSide: const BorderSide(color: _kBorderColor, width: 1),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(8),
+              borderSide: const BorderSide(color: _kBorderColor, width: 1),
+            ),
           ),
         ),
         const SizedBox(height: 16),
 
         // Old Unit Physical Grade & Disposition
         Container(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
           decoration: BoxDecoration(
-            color: AppColors.surface,
+            color: _kSurfaceColor,
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: AppColors.border),
+            border: Border.all(color: _kBorderColor, width: 1),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
                 'Kondisi Fisik Saat Diterima',
-                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: _kPrimaryInk),
               ),
               const SizedBox(height: 10),
               Row(
@@ -452,35 +569,51 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
                         visualDensity: VisualDensity.compact,
                         materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         padding: const EdgeInsets.symmetric(vertical: 4),
+                        showCheckmark: false,
+                        checkmarkColor: Colors.white,
                         label: Center(
-                          child: Text(
-                            'Grade $grade',
-                            style: TextStyle(
-                              color: isSel ? Colors.white : AppColors.textPrimary,
-                              fontWeight: isSel ? FontWeight.w700 : FontWeight.w500,
-                              fontSize: 12,
-                            ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              if (isSel) ...[
+                                const Icon(Icons.check_rounded, size: 14, color: Colors.white),
+                                const SizedBox(width: 4),
+                              ],
+                              Flexible(
+                                child: Text(
+                                  'Grade $grade',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: isSel ? Colors.white : _kPrimaryInk,
+                                    fontWeight: isSel ? FontWeight.w700 : FontWeight.w500,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                         selected: isSel,
                         onSelected: (_) => setState(() => _oldConditionGrade = grade),
-                        selectedColor: AppColors.obsidian,
-                        backgroundColor: AppColors.surfaceMuted,
+                        selectedColor: _kPrimaryInk,
+                        backgroundColor: _kCanvasColor,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(8),
-                          side: BorderSide(color: isSel ? AppColors.obsidian : AppColors.borderSubtle),
+                          side: BorderSide(color: isSel ? _kPrimaryInk : _kBorderColor, width: 1),
                         ),
                       ),
                     ),
                   );
                 }).toList(),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
               Row(
                 children: [
                   Flexible(
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                       decoration: BoxDecoration(
                         color: AppColors.warningLight,
                         borderRadius: BorderRadius.circular(6),
@@ -503,6 +636,7 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
                   ),
                 ],
               ),
+              const SizedBox(height: 2),
             ],
           ),
         ),
@@ -513,16 +647,16 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: _icloudSignedOut ? AppColors.surface : AppColors.dangerLight.withOpacity(0.4),
+              color: _icloudSignedOut ? _kSurfaceColor : AppColors.dangerLight.withValues(alpha: 0.4),
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: _icloudSignedOut ? AppColors.border : AppColors.danger),
+              border: Border.all(color: _icloudSignedOut ? _kBorderColor : _kDangerColor, width: 1),
             ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Icon(
                   _icloudSignedOut ? Icons.check_circle_rounded : Icons.lock_person_rounded,
-                  color: _icloudSignedOut ? AppColors.success : AppColors.danger,
+                  color: _icloudSignedOut ? AppColors.success : _kDangerColor,
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -531,12 +665,12 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
                     children: [
                       const Text(
                         'Pemeriksaan Akun iCloud / FRP (Wajib)',
-                        style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+                        style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14, color: _kPrimaryInk),
                       ),
                       const SizedBox(height: 4),
                       const Text(
                         'Pastikan pelanggan telah melakukan Sign Out / Hapus Akun Apple ID / Google FRP dari unit lama sebelum unit pengganti diserahkan.',
-                        style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                        style: TextStyle(fontSize: 12, color: _kSecondaryInk),
                       ),
                       const SizedBox(height: 8),
                       Material(
@@ -545,7 +679,7 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
                           contentPadding: EdgeInsets.zero,
                           title: const Text(
                             'Akun sudah dikeluarkan (Sign Out)',
-                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: _kPrimaryInk),
                           ),
                           value: _icloudSignedOut,
                           onChanged: (val) => setState(() => _icloudSignedOut = val),
@@ -600,20 +734,14 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
       );
     }
 
-    // Filter candidate list
-    final filtered = _candidates.where((c) {
-      if (_candidateFilter == 'same_tier') return c['tier_category'] == 'same_tier';
-      if (_candidateFilter == 'upgrade') return c['tier_category'] == 'upgrade';
-      if (_candidateFilter == 'downgrade') return c['tier_category'] == 'downgrade';
-      return true;
-    }).toList();
+    final filtered = _filteredCandidates;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Text(
           'Pilih Unit Pengganti',
-          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: _kPrimaryInk),
         ),
         const SizedBox(height: 12),
 
@@ -648,102 +776,127 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
             padding: const EdgeInsets.all(24),
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: AppColors.surface,
+              color: _kSurfaceColor,
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: AppColors.border),
+              border: Border.all(color: _kBorderColor, width: 1),
             ),
-            child: Column(
+            child: const Column(
               children: [
-                const Icon(Icons.inventory_2_outlined, size: 40, color: AppColors.textMuted),
-                const SizedBox(height: 10),
-                const Text(
+                Icon(Icons.inventory_2_outlined, size: 40, color: _kSecondaryInk),
+                SizedBox(height: 10),
+                Text(
                   'Tidak ada unit siap sewa untuk kategori filter ini.',
-                  style: TextStyle(fontWeight: FontWeight.w600),
+                  style: TextStyle(fontWeight: FontWeight.w600, color: _kPrimaryInk),
                 ),
-                const SizedBox(height: 4),
-                const Text(
+                SizedBox(height: 4),
+                Text(
                   'Coba pilih filter lain atau lakukan mutasi stok antar-cabang.',
-                  style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                  style: TextStyle(fontSize: 12, color: _kSecondaryInk),
                 ),
               ],
             ),
           )
         else
-          ListView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: filtered.length,
-            itemBuilder: (context, index) {
-              final c = filtered[index];
-              final isSelected = _selectedCandidate?['asset_id'] == c['asset_id'];
-              final model = c['model'] ?? {};
-              final diff = (c['price_differential'] as num?)?.toDouble() ?? 0.0;
-              final tierCat = c['tier_category'] ?? 'same_tier';
+          RadioGroup<int>(
+            groupValue: _selectedCandidate?['asset_id'] as int?,
+            onChanged: (selectedId) {
+              if (selectedId == null) return;
+              final picked = filtered
+                  .where((item) => item['asset_id'] == selectedId)
+                  .firstOrNull;
+              if (picked != null) {
+                setState(() => _selectedCandidate = picked);
+              }
+            },
+            child: ListView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: filtered.length,
+              itemBuilder: (context, index) {
+                final c = filtered[index];
+                final isSelected = _selectedCandidate?['asset_id'] == c['asset_id'];
+                final model = c['model'] ?? {};
+                final diff = (c['price_differential'] as num?)?.toDouble() ?? 0.0;
+                final tierCat = c['tier_category'] ?? 'same_tier';
 
-              return GestureDetector(
-                onTap: () => setState(() => _selectedCandidate = c),
-                child: Container(
-                  margin: const EdgeInsets.only(bottom: 12),
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: isSelected ? AppColors.surfaceMuted : AppColors.surface,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: isSelected ? AppColors.obsidian : AppColors.border,
-                      width: isSelected ? 2 : 1,
+                return GestureDetector(
+                  onTap: () => setState(() => _selectedCandidate = c),
+                  child: Container(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: isSelected ? _kSurfaceColor : _kCanvasColor,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: isSelected ? _kPrimaryInk : _kBorderColor,
+                        width: isSelected ? 1.5 : 1,
+                      ),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Radio<int>(
+                          visualDensity: VisualDensity.compact,
+                          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          value: c['asset_id'] as int,
+                          activeColor: _kPrimaryInk,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      model['name'] ?? 'Unit',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 14,
+                                        color: _kPrimaryInk,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  _buildTierBadge(tierCat, diff),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      '${c['asset_code'] ?? '-'} • Grade ${c['condition_grade'] ?? 'A'}',
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w500,
+                                        color: _kSecondaryInk,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Text(
+                                    CurrencyFormatter.format(c['calculated_rate']),
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 13,
+                                      color: _kPrimaryInk,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Radio<int>(
-                        value: c['asset_id'],
-                        groupValue: _selectedCandidate?['asset_id'],
-                        onChanged: (_) => setState(() => _selectedCandidate = c),
-                        activeColor: AppColors.obsidian,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    model['name'] ?? 'Perangkat',
-                                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
-                                  ),
-                                ),
-                                _buildTierBadge(tierCat, diff),
-                              ],
-                            ),
-                            const SizedBox(height: 6),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    '${c['asset_code']} • Grade ${c['condition_grade']} • Bat: ${c['battery_health'] ?? 100}%',
-                                    style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Text(
-                                  CurrencyFormatter.format(c['calculated_rate']),
-                                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
       ],
     );
@@ -755,17 +908,46 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
       visualDensity: VisualDensity.compact,
       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      label: Text(label),
+      showCheckmark: false,
+      checkmarkColor: Colors.white,
+      label: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (isSel) ...[
+            const Icon(Icons.check_rounded, size: 14, color: Colors.white),
+            const SizedBox(width: 6),
+          ],
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
       selected: isSel,
-      onSelected: (_) => setState(() => _candidateFilter = value),
-      selectedColor: AppColors.obsidian,
-      backgroundColor: AppColors.surface,
+      onSelected: (_) {
+        setState(() {
+          _candidateFilter = value;
+          if (_selectedCandidate != null) {
+            final stillVisible = _filteredCandidates.any(
+              (c) => c['asset_id'] == _selectedCandidate?['asset_id'],
+            );
+            if (!stillVisible) {
+              _selectedCandidate = null;
+            }
+          }
+        });
+      },
+      selectedColor: _kPrimaryInk,
+      backgroundColor: _kSurfaceColor,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(8),
-        side: BorderSide(color: isSel ? AppColors.obsidian : AppColors.border),
+        side: BorderSide(color: isSel ? _kPrimaryInk : _kBorderColor, width: 1),
       ),
       labelStyle: TextStyle(
-        color: isSel ? Colors.white : AppColors.textPrimary,
+        color: isSel ? Colors.white : _kPrimaryInk,
         fontWeight: isSel ? FontWeight.w700 : FontWeight.w500,
         fontSize: 12,
       ),
@@ -821,14 +1003,88 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
     final diff = _calculatedDifferential;
     final payable = _payableDifferential;
 
-    final paymentMethodsAsync = ref.watch(paymentMethodsProvider);
+    final oldUnitName = _resolveOldUnitName();
+    final oldAssetCode = _resolveOldAssetCode();
+    final newModel = (_selectedCandidate?['model'] as Map?)?.cast<String, dynamic>() ?? {};
+    final newUnitName = (newModel['name'] ?? _selectedCandidate?['model_name'] ?? 'Unit Pengganti').toString();
+    final newAssetCode = (_selectedCandidate?['asset_code'] ?? _selectedCandidate?['code'] ?? '-').toString();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        // Before-vs-After Unit Swap Summary Card
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: _kSurfaceColor,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: _kBorderColor, width: 1),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'Unit Lama',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: _kSecondaryInk,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Flexible(
+                    child: Text(
+                      '$oldUnitName • $oldAssetCode',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: _kPrimaryInk,
+                      ),
+                      textAlign: TextAlign.end,
+                    ),
+                  ),
+                ],
+              ),
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 10),
+                child: Divider(height: 1, thickness: 1, color: _kBorderColor),
+              ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'Unit Pengganti',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: _kSecondaryInk,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Flexible(
+                    child: Text(
+                      '$newUnitName • $newAssetCode',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.success,
+                      ),
+                      textAlign: TextAlign.end,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+
         const Text(
           'Rincian Biaya Penggantian Unit',
-          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: _kPrimaryInk),
         ),
         const SizedBox(height: 12),
 
@@ -836,9 +1092,9 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: AppColors.surface,
+            color: _kSurfaceColor,
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: AppColors.border),
+            border: Border.all(color: _kBorderColor, width: 1),
           ),
           child: Column(
             children: [
@@ -853,13 +1109,13 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
                 _buildBillingRow('Pembebasan Biaya', '-${CurrencyFormatter.format(diff)}', textColor: AppColors.success),
               ],
               const SizedBox(height: 10),
-              const Divider(height: 1, color: AppColors.borderSubtle),
+              const Divider(height: 1, thickness: 1, color: _kBorderColor),
               const SizedBox(height: 10),
               _buildBillingRow(
                 'Total Biaya Tukar',
                 payable > 0 ? CurrencyFormatter.format(payable) : 'Rp 0 (Setara)',
                 isBold: true,
-                textColor: payable > 0 ? AppColors.obsidian : AppColors.success,
+                textColor: payable > 0 ? _kPrimaryInk : AppColors.success,
               ),
             ],
           ),
@@ -871,9 +1127,9 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: AppColors.surface,
+              color: _kSurfaceColor,
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: AppColors.border),
+              border: Border.all(color: _kBorderColor, width: 1),
             ),
             child: Material(
               color: Colors.transparent,
@@ -881,11 +1137,11 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
                 contentPadding: EdgeInsets.zero,
                 title: const Text(
                   'Bebaskan Biaya Selisih (Kompensasi / Kebijakan Toko)',
-                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: _kPrimaryInk),
                 ),
                 subtitle: const Text(
                   'Memerlukan otorisasi PIN Manager Toko.',
-                  style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                  style: TextStyle(fontSize: 11, color: _kSecondaryInk),
                 ),
                 value: _feeWaived,
                 onChanged: (val) => setState(() => _feeWaived = val ?? false),
@@ -900,7 +1156,7 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: AppColors.warningLight.withOpacity(0.3),
+              color: AppColors.warningLight.withValues(alpha: 0.3),
               borderRadius: BorderRadius.circular(10),
               border: Border.all(color: AppColors.warning),
             ),
@@ -913,7 +1169,7 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
                     SizedBox(width: 8),
                     Text(
                       'Otorisasi Manager Diperlukan',
-                      style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                      style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: _kPrimaryInk),
                     ),
                   ],
                 ),
@@ -923,7 +1179,7 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
                   decoration: InputDecoration(
                     labelText: 'Alasan Pembebasan Biaya',
                     hintText: 'Contoh: Kompensasi stok unit sama habis...',
-                    fillColor: AppColors.surface,
+                    fillColor: _kCanvasColor,
                     filled: true,
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                   ),
@@ -936,7 +1192,7 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
                   decoration: InputDecoration(
                     labelText: 'PIN Manager Override',
                     hintText: 'Masukkan 6 digit PIN Manager',
-                    fillColor: AppColors.surface,
+                    fillColor: _kCanvasColor,
                     filled: true,
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                   ),
@@ -945,169 +1201,6 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
             ),
           ),
           const SizedBox(height: 20),
-        ],
-
-        // Payment Method & Cash Calculator (if payable > 0)
-        if (payable > 0) ...[
-          const Text(
-            'Metode Pembayaran Kasir',
-            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
-          ),
-          const SizedBox(height: 8),
-          paymentMethodsAsync.when(
-            loading: () => const LinearProgressIndicator(),
-            error: (e, _) => Text('Gagal memuat metode pembayaran: $e'),
-            data: (methods) {
-              if (methods.isEmpty) {
-                return const Text('Tidak ada metode pembayaran aktif.');
-              }
-              final bizState = ref.watch(businessProvider);
-              final settingsAsync = ref.watch(
-                paymentSettingsProvider(bizState.activeBranchId),
-              );
-              final cfg = (settingsAsync.value?['config'] as Map?) ??
-                  (settingsAsync.value?['data']?['config'] as Map?);
-
-              bool isMethodSelectable(Map<String, dynamic> m) {
-                final code = (m['code'] ?? '').toString().toUpperCase();
-                if (code != 'QRIS') return m['is_active'] != false;
-                final qUrl =
-                    (cfg?['qris_image_url'] ?? m['qris_image_url'] ?? '')
-                        .toString()
-                        .trim();
-                final qPath = (cfg?['qris_image_path'] ?? '').toString().trim();
-                final qPayload =
-                    (cfg?['qris_raw_payload'] ?? m['qris_raw_payload'] ?? '')
-                        .toString()
-                        .trim();
-                final hasImg = qUrl.isNotEmpty ||
-                    qPath.isNotEmpty ||
-                    cfg?['has_qris_image'] == true ||
-                    qPayload.isNotEmpty ||
-                    bizState.hasQrisImage;
-                final qEnabled = cfg != null
-                    ? (cfg['qris_statis_enabled'] != false &&
-                          cfg['is_qris_enabled'] != false)
-                    : (m['is_active'] != false || bizState.isQrisEnabled);
-                return qEnabled && hasImg;
-              }
-
-              final selectable = methods.where(isMethodSelectable).toList();
-              final currentStillSelectable = selectable.any(
-                (m) => m['id'] == _selectedPaymentMethodId,
-              );
-              if ((_selectedPaymentMethodId == null || !currentStillSelectable) &&
-                  selectable.isNotEmpty) {
-                WidgetsBinding.instance.addPostFrameCallback((_) {
-                  if (!mounted) return;
-                  final firstSelectable = selectable.first;
-                  setState(() {
-                    _selectedPaymentMethodId = firstSelectable['id'] as int?;
-                    _selectedPaymentMethodCode =
-                        firstSelectable['code']?.toString();
-                  });
-                });
-              }
-
-              return Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                decoration: BoxDecoration(
-                  color: AppColors.surface,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: AppColors.border),
-                ),
-                child: DropdownButtonHideUnderline(
-                  child: DropdownButton<int>(
-                    value: currentStillSelectable
-                        ? _selectedPaymentMethodId
-                        : null,
-                    isExpanded: true,
-                    items: methods.map((m) {
-                      final enabled = isMethodSelectable(m);
-                      final code = (m['code'] ?? '').toString().toUpperCase();
-                      final displayName = code == 'QRIS'
-                          ? (enabled
-                                ? 'QRIS'
-                                : 'QRIS — QRIS belum diunggah')
-                          : '${m['name']} (${m['code']})';
-                      return DropdownMenuItem<int>(
-                        value: m['id'] as int?,
-                        enabled: enabled,
-                        child: Text(
-                          displayName,
-                          style: TextStyle(
-                            color: enabled
-                                ? const Color(0xFF0F172A)
-                                : const Color(0xFF94A3B8),
-                          ),
-                        ),
-                      );
-                    }).toList(),
-                    onChanged: (id) {
-                      if (id == null) return;
-                      final picked = methods
-                          .where((m) => m['id'] == id)
-                          .firstOrNull;
-                      setState(() {
-                        _selectedPaymentMethodId = id;
-                        _selectedPaymentMethodCode = picked?['code']
-                            ?.toString();
-                      });
-                    },
-                  ),
-                ),
-              );
-            },
-          ),
-          const SizedBox(height: 16),
-
-          // Quick Cash Received Input
-          TextField(
-            controller: _cashReceivedController,
-            keyboardType: TextInputType.number,
-            decoration: InputDecoration(
-              labelText: 'Uang Tunai Diterima (Rp)',
-              hintText: '0',
-              fillColor: AppColors.surface,
-              filled: true,
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-            ),
-            onChanged: (val) {
-              setState(() {
-                _cashReceived = double.tryParse(val) ?? 0.0;
-              });
-            },
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              _buildCashChip('Pas (${CurrencyFormatter.format(payable)})', payable),
-              _buildCashChip('Rp 50.000', 50000.0),
-              _buildCashChip('Rp 100.000', 100000.0),
-            ],
-          ),
-          if (_cashReceived >= payable && payable > 0) ...[
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: AppColors.successLight,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text('Kembalian Tunai:', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-                  Text(
-                    CurrencyFormatter.format(_cashReceived - payable),
-                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: AppColors.success),
-                  ),
-                ],
-              ),
-            ),
-          ],
         ],
       ],
     );
@@ -1123,7 +1216,7 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
             style: TextStyle(
               fontSize: 13,
               fontWeight: isBold ? FontWeight.w700 : FontWeight.w500,
-              color: textColor ?? AppColors.textPrimary,
+              color: textColor ?? _kPrimaryInk,
             ),
           ),
         ),
@@ -1132,23 +1225,10 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
           style: TextStyle(
             fontSize: 13,
             fontWeight: isBold ? FontWeight.w800 : FontWeight.w600,
-            color: textColor ?? AppColors.textPrimary,
+            color: textColor ?? _kPrimaryInk,
           ),
         ),
       ],
-    );
-  }
-
-  Widget _buildCashChip(String label, double amount) {
-    return ActionChip(
-      label: Text(label, style: const TextStyle(fontSize: 11)),
-      onPressed: () {
-        setState(() {
-          _cashReceived = amount;
-          _cashReceivedController.text = amount.toInt().toString();
-        });
-      },
-      backgroundColor: AppColors.surfaceMuted,
     );
   }
 
@@ -1157,6 +1237,12 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
   // ==========================================
   Widget _buildStep4HandoverAndReceipt() {
     final receiptData = _exchangeResult?['receipt_data'] as Map<String, dynamic>?;
+    final paidDifferential =
+        (receiptData?['price_differential'] as num?)?.toDouble() ??
+            (_lastPaymentResult?.amountPaid ?? 0.0);
+    final paymentMethodLabel =
+        receiptData?['payment_method']?.toString() ??
+            _lastPaymentResult?.paymentMethodName;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1168,19 +1254,19 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
             color: AppColors.successLight,
             borderRadius: BorderRadius.circular(10),
           ),
-          child: Column(
+          child: const Column(
             children: [
-              const Icon(Icons.check_circle_rounded, size: 48, color: AppColors.success),
-              const SizedBox(height: 10),
-              const Text(
+              Icon(Icons.check_circle_rounded, size: 48, color: AppColors.success),
+              SizedBox(height: 10),
+              Text(
                 'Tukar Unit Berhasil',
-                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
+                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18, color: _kPrimaryInk),
               ),
-              const SizedBox(height: 4),
-              const Text(
+              SizedBox(height: 4),
+              Text(
                 'Unit lama dialihkan ke servis.',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                style: TextStyle(fontSize: 12, color: _kSecondaryInk),
               ),
             ],
           ),
@@ -1191,23 +1277,40 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: AppColors.surface,
+            color: _kSurfaceColor,
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: AppColors.border),
+            border: Border.all(color: _kBorderColor, width: 1),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                'Rincian Transisi Perangkat:',
-                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                'Rincian Penukaran Unit:',
+                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: _kPrimaryInk),
               ),
               const SizedBox(height: 12),
-              _buildHandoverRow('Unit Lama', receiptData?['old_asset_name'] ?? '-', 'Masuk Karantina', AppColors.danger),
+              _buildHandoverRow('Unit Lama', receiptData?['old_asset_name'] ?? '-', 'Masuk Karantina', _kDangerColor),
               const SizedBox(height: 10),
               _buildHandoverRow('Unit Baru', receiptData?['new_asset_name'] ?? '-', 'Aktif Disewa', AppColors.success),
               const SizedBox(height: 10),
               _buildHandoverRow('Batas Sewa Tetap', receiptData?['end_at'] ?? '-', 'Jadwal Normal', AppColors.info),
+              if (paidDifferential > 0 || paymentMethodLabel != null) ...[
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 12),
+                  child: Divider(height: 1, thickness: 1, color: _kBorderColor),
+                ),
+                _buildBillingRow(
+                  'Total Biaya Tukar',
+                  paidDifferential > 0
+                      ? CurrencyFormatter.format(paidDifferential)
+                      : 'Rp 0 (Setara)',
+                  isBold: true,
+                ),
+                if (paymentMethodLabel != null && paymentMethodLabel.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  _buildBillingRow('Metode Pembayaran', paymentMethodLabel),
+                ],
+              ],
             ],
           ),
         ),
@@ -1216,7 +1319,7 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
         // Print Thermal Receipt Button
         ElevatedButton.icon(
           style: ElevatedButton.styleFrom(
-            backgroundColor: AppColors.obsidian,
+            backgroundColor: _kPrimaryInk,
             padding: const EdgeInsets.symmetric(vertical: 14),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
           ),
@@ -1232,6 +1335,8 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
         // Finish & Return to Bookings Button
         OutlinedButton(
           style: OutlinedButton.styleFrom(
+            foregroundColor: _kPrimaryInk,
+            side: const BorderSide(color: _kBorderColor, width: 1),
             padding: const EdgeInsets.symmetric(vertical: 14),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
           ),
@@ -1252,15 +1357,15 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(label, style: const TextStyle(fontSize: 11, color: AppColors.textSecondary)),
-              Text(value, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+              Text(label, style: const TextStyle(fontSize: 11, color: _kSecondaryInk)),
+              Text(value, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: _kPrimaryInk)),
             ],
           ),
         ),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
           decoration: BoxDecoration(
-            color: tagColor.withOpacity(0.12),
+            color: tagColor.withValues(alpha: 0.12),
             borderRadius: BorderRadius.circular(8),
           ),
           child: Text(
@@ -1276,11 +1381,18 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
   // Bottom Action Bar
   // ==========================================
   Widget _buildBottomNavigationBar() {
+    final bool isNextDisabled = _isSubmitting ||
+        (_currentStep == 1 && _isStep2NextDisabled);
+    final bool isStep3Surcharge = _currentStep == 2 && _payableDifferential > 0;
+    final String primaryCtaLabel = _currentStep == 2
+        ? (isStep3Surcharge ? 'Lanjut ke Pembayaran' : 'Konfirmasi Tukar Unit')
+        : 'Lanjut ➔';
+
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: const BoxDecoration(
-        color: AppColors.surface,
-        border: Border(top: BorderSide(color: AppColors.border)),
+        color: _kCanvasColor,
+        border: Border(top: BorderSide(color: _kBorderColor, width: 1)),
       ),
       child: Row(
         children: [
@@ -1288,8 +1400,10 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
             Expanded(
               child: OutlinedButton(
                 style: OutlinedButton.styleFrom(
+                  foregroundColor: _kPrimaryInk,
+                  side: const BorderSide(color: _kBorderColor, width: 1),
                   minimumSize: const Size.fromHeight(48),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 ),
                 onPressed: () => setState(() => _currentStep--),
                 child: const Text('Kembali'),
@@ -1301,15 +1415,18 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
             child: ElevatedButton(
               style: ElevatedButton.styleFrom(
                 minimumSize: const Size.fromHeight(48),
-                backgroundColor: AppColors.obsidian,
+                backgroundColor: _kPrimaryInk,
                 foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                disabledBackgroundColor: _kDisabledColor,
+                disabledForegroundColor: Colors.white,
+                elevation: 0,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               ),
-              onPressed: _isSubmitting ? null : _handleNextStep,
+              onPressed: isNextDisabled ? null : _handleNextStep,
               child: _isSubmitting
                   ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
                   : Text(
-                      _currentStep == 2 ? 'Konfirmasi Tukar Unit' : 'Lanjut ➔',
+                      primaryCtaLabel,
                       style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
             ),
@@ -1317,6 +1434,30 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
         ],
       ),
     );
+  }
+
+  Map<String, dynamic> _buildBaseExchangePayload() {
+    final activeItem = _resolveActiveItem();
+    final activeAssetId = widget.booking['active_asset']?['id'] ??
+        activeItem?['asset_id'] ??
+        activeItem?['asset']?['id'];
+    final oldAssetId = _currentAssetInfo?['asset_id'] ?? activeAssetId;
+
+    return {
+      'old_asset_id': oldAssetId,
+      'new_asset_id': _selectedCandidate!['asset_id'],
+      'reported_issue_category': _reportedCategory,
+      'customer_complaint': _complaintController.text.trim(),
+      'staff_diagnosis': _diagnosisController.text.trim().isNotEmpty
+          ? _diagnosisController.text.trim()
+          : null,
+      'old_unit_condition_grade': _oldConditionGrade,
+      'icloud_signout_verified': _icloudSignedOut,
+      'old_asset_disposition': _oldDisposition,
+      'fee_waived': _feeWaived,
+      'waiver_reason': _feeWaived ? _waiverReasonController.text.trim() : null,
+      'manager_pin': _feeWaived ? _managerPinController.text.trim() : null,
+    };
   }
 
   void _handleNextStep() {
@@ -1343,18 +1484,61 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
       }
       setState(() => _currentStep = 2);
     } else if (_currentStep == 2) {
-      _executeExchangeSubmission();
+      if (_payableDifferential > 0) {
+        _launchPaymentScreenForExchange();
+      } else {
+        _executeExchangeSubmission();
+      }
+    }
+  }
+
+  Future<void> _launchPaymentScreenForExchange() async {
+    final payable = _payableDifferential;
+    if (payable <= 0) {
+      await _executeExchangeSubmission();
+      return;
+    }
+
+    final oldUnitName = _resolveOldUnitName();
+    final oldAssetCode = _resolveOldAssetCode();
+    final newModel = (_selectedCandidate?['model'] as Map?)?.cast<String, dynamic>() ?? {};
+    final newUnitName = (newModel['name'] ?? _selectedCandidate?['model_name'] ?? 'Unit Pengganti').toString();
+    final newAssetCode = (_selectedCandidate?['asset_code'] ?? _selectedCandidate?['code'] ?? '-').toString();
+
+    final paymentContext = PaymentContext.exchange(
+      booking: widget.booking,
+      additionalCost: payable,
+      oldUnitSummary: '$oldUnitName • $oldAssetCode',
+      newUnitSummary: '$newUnitName • $newAssetCode',
+      exchangePayload: _buildBaseExchangePayload(),
+    );
+
+    final result = await Navigator.push<PaymentResult>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => PaymentPage(
+          paymentContext: paymentContext,
+        ),
+      ),
+    );
+
+    if (result == null || !result.isSuccess) {
+      return;
+    }
+
+    ref.invalidate(bookingsListProvider);
+    ref.invalidate(closingSummaryProvider);
+
+    if (mounted) {
+      setState(() {
+        _lastPaymentResult = result;
+        _exchangeResult = result.responseData;
+        _currentStep = 3;
+      });
     }
   }
 
   Future<void> _executeExchangeSubmission() async {
-    final payable = _payableDifferential;
-    if (payable > 0 && _selectedPaymentMethodId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Harap pilih metode pembayaran selisih tukar unit.')),
-      );
-      return;
-    }
     if (_feeWaived && _managerPinController.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Harap masukkan PIN Manager untuk pembebasan biaya.')),
@@ -1367,33 +1551,7 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
     try {
       final repo = ref.read(bookingRepositoryProvider);
       final bookingId = widget.booking['id'] ?? widget.booking['booking_id'];
-
-      final activeItem = _resolveActiveItem();
-      final activeAssetId = widget.booking['active_asset']?['id'] ??
-          activeItem?['asset_id'] ??
-          activeItem?['asset']?['id'];
-
-      final oldAssetId = _currentAssetInfo?['asset_id'] ?? activeAssetId;
-
-      final payload = {
-        'old_asset_id': oldAssetId,
-        'new_asset_id': _selectedCandidate!['asset_id'],
-        'reported_issue_category': _reportedCategory,
-        'customer_complaint': _complaintController.text.trim(),
-        'staff_diagnosis': _diagnosisController.text.trim().isNotEmpty ? _diagnosisController.text.trim() : null,
-        'old_unit_condition_grade': _oldConditionGrade,
-        'icloud_signout_verified': _icloudSignedOut,
-        'old_asset_disposition': _oldDisposition,
-        'fee_waived': _feeWaived,
-        'waiver_reason': _feeWaived ? _waiverReasonController.text.trim() : null,
-        'manager_pin': _feeWaived ? _managerPinController.text.trim() : null,
-        'payment_method_id': payable > 0 ? _selectedPaymentMethodId : null,
-        if (payable > 0 && _selectedPaymentMethodCode != null) ...{
-          'payment_method': _selectedPaymentMethodCode!.toLowerCase(),
-          'payment_channel': _selectedPaymentMethodCode!.toLowerCase(),
-        },
-        'cash_received': payable > 0 ? _cashReceived : null,
-      };
+      final payload = _buildBaseExchangePayload();
 
       final result = await repo.exchangeRentalUnit(bookingId, payload);
 

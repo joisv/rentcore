@@ -17,6 +17,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'core/network/api_client.dart';
 import 'core/constants/app_colors.dart';
 import 'core/network/network_status_provider.dart';
+import 'core/widgets/spotlight_tour_overlay.dart';
 import 'shared/widgets/app_gate_overlay.dart';
 import 'shared/widgets/floating_capsule_dock.dart';
 
@@ -34,6 +35,7 @@ class RentCoreApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return MaterialApp(
       navigatorKey: rootNavigatorKey,
+      navigatorObservers: [ScreenTourManager.routeObserver],
       title: 'SewaKasir',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
@@ -97,6 +99,33 @@ class MainShellScreen extends ConsumerStatefulWidget {
 
 class _MainShellScreenState extends ConsumerState<MainShellScreen> {
   int _currentTabIndex = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    ScreenTourManager.setActiveTabIndex(_currentTabIndex);
+    HomeSpotlightTour.onSwitchToHomeTab = (index) {
+      if (mounted) {
+        _selectTab(index);
+      }
+    };
+  }
+
+  void _selectTab(int index) {
+    ScreenTourManager.setActiveTabIndex(index);
+    if (_currentTabIndex != index && mounted) {
+      setState(() => _currentTabIndex = index);
+    }
+  }
+
+  @override
+  void dispose() {
+    ScreenTourManager.setActiveTabIndex(null);
+    if (HomeSpotlightTour.onSwitchToHomeTab != null) {
+      HomeSpotlightTour.onSwitchToHomeTab = null;
+    }
+    super.dispose();
+  }
 
   void _openNewBookingSheet(BuildContext context) {
     showModalBottomSheet<void>(
@@ -196,12 +225,24 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
             child: IndexedStack(
               index: _currentTabIndex,
               children: [
-                HomeScreen(
-                  onNavigateTab: (index) => setState(() => _currentTabIndex = index),
+                TickerMode(
+                  enabled: _currentTabIndex == 0,
+                  child: HomeScreen(
+                    onNavigateTab: _selectTab,
+                  ),
                 ),
-                const FinancialHubScreen(),
-                const InventoryScreen(),
-                const StoreSettingsScreen(),
+                TickerMode(
+                  enabled: _currentTabIndex == 1,
+                  child: const FinancialHubScreen(),
+                ),
+                TickerMode(
+                  enabled: _currentTabIndex == 2,
+                  child: const InventoryScreen(),
+                ),
+                TickerMode(
+                  enabled: _currentTabIndex == 3,
+                  child: const StoreSettingsScreen(),
+                ),
               ],
             ),
           ),
@@ -209,8 +250,10 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
       ),
       bottomNavigationBar: FloatingCapsuleDock(
         currentIndex: _currentTabIndex,
-        onTabSelected: (index) => setState(() => _currentTabIndex = index),
+        onTabSelected: _selectTab,
         onAddTap: () => _openNewBookingSheet(context),
+        centerAddButtonKey: HomeSpotlightTour.centerAddButtonKey,
+        inventoryTabKey: HomeSpotlightTour.inventoryTabKey,
       ),
     );
   }

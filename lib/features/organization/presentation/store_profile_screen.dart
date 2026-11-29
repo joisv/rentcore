@@ -225,7 +225,7 @@ class _StoreProfileScreenState extends ConsumerState<StoreProfileScreen> {
                       ),
                       decoration: airyInputDecoration(
                         hintText:
-                            'Contoh: Sewa iPhone & Gadget Terpercaya Sejak 2020',
+                            'Contoh: Solusi Sewa Alat, Kamera & Kendaraan Terpercaya',
                         enabled: isOwnerOrAdmin,
                       ),
                     ),

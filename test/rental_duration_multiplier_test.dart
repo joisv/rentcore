@@ -32,6 +32,9 @@ class _FakeDurationMultiplierBookingRepository extends BookingRepository {
     required String direction,
     required int hoursDelta,
     double? additionalFee,
+    double? extensionSubtotal,
+    String? voucherCode,
+    int? voucherId,
     int? paymentMethodId,
     String? paymentMethodCode,
     double? cashReceived,
@@ -195,7 +198,7 @@ void main() {
           '48 Jam',
         );
         expect(find.text('Biaya Tambahan (48 Jam)'), findsOneWidget);
-        expect(find.text('Rp 560.000'), findsOneWidget);
+        expect(find.text('+ Rp 560.000'), findsOneWidget);
         expect(find.text('Rp 840.000'), findsOneWidget);
 
         final expectedDeadline = DateFormatter.formatFull(
@@ -205,7 +208,7 @@ void main() {
 
         // Submit without direct payment (scroll button into view if needed)
         final submitFinder = find.text(
-          'Perpanjang Tanpa Bayar Langsung (Catat ke Tagihan)',
+          'Catat ke Tagihan (Bayar Nanti)',
         );
         await tester.ensureVisible(submitFinder);
         await tester.tap(submitFinder);
@@ -255,7 +258,7 @@ void main() {
         );
         expect(find.text('Biaya Tambahan (24 Jam)'), findsOneWidget);
 
-        // Increment back to 2x then toggle to '- Kurangi Jam' -> resets to 1x
+        // Increment back to 2x then toggle to 'Kurangi (-)' -> resets to 1x
         await tester.tap(find.byKey(const Key('duration_multiplier_increment')));
         await tester.pumpAndSettle();
         expect(
@@ -263,7 +266,7 @@ void main() {
           '2x',
         );
 
-        await tester.tap(find.text('- Kurangi Jam'));
+        await tester.tap(find.text('Kurangi (-)'));
         await tester.pumpAndSettle();
         expect(
           tester.widget<Text>(find.byKey(const Key('duration_multiplier_value'))).data,
@@ -274,7 +277,7 @@ void main() {
     );
 
     testWidgets(
-      'Clamps increment in - Kurangi Jam mode so reduced hours cannot exceed remaining active rental duration',
+      'Clamps increment in Kurangi (-) mode so reduced hours cannot exceed remaining active rental duration',
       (tester) async {
         // 72h booking: remaining ~71h -> with 24h option, max multiplier in decrease mode is 2x (48h <= 71h)
         await tester.pumpWidget(createTestWidget());
@@ -283,7 +286,7 @@ void main() {
         await tester.tap(find.widgetWithText(OutlinedButton, 'Tambah Jam'));
         await tester.pumpAndSettle();
 
-        await tester.tap(find.text('- Kurangi Jam'));
+        await tester.tap(find.text('Kurangi (-)'));
         await tester.pumpAndSettle();
 
         await tester.tap(find.textContaining('1 Hari (24 Jam)'));

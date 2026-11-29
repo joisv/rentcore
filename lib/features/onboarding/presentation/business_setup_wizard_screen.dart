@@ -40,35 +40,104 @@ class _BusinessSetupWizardScreenState
 
   static const List<Map<String, dynamic>> _nichePresets = [
     {
-      'id': 'iphone_gadget',
-      'category_tag': 'iphone_smartphone',
-      'label': 'iPhone & Gadget',
-      'desc': 'iPhone, Android & Tablet, Powerbank',
-      'starter_categories': ['iPhone', 'Android & Tablet', 'Powerbank & Charger'],
-      'icon': Icons.smartphone_outlined,
+      'id': 'vehicle',
+      'category_tag': 'vehicle',
+      'label': 'Kendaraan & Transportasi',
+      'desc': 'Motor, Mobil, Sepeda Listrik, Helm',
+      'starter_categories': [
+        'Motor',
+        'Mobil',
+        'Sepeda Listrik',
+        'Perlengkapan & Helm',
+      ],
+      'icon': Icons.directions_car_outlined,
     },
     {
-      'id': 'playstation_console',
-      'category_tag': 'gadget_electronics',
-      'label': 'PlayStation & Konsol',
-      'desc': 'PS5/PS4, Stik DualSense, TV & VR',
-      'starter_categories': ['PlayStation 5 & 4', 'Stik & Controller', 'TV / Monitor & VR'],
-      'icon': Icons.sports_esports_outlined,
-    },
-    {
-      'id': 'camera_lens',
-      'category_tag': 'camera',
-      'label': 'Kamera & Lensa',
-      'desc': 'Mirrorless, Lensa Gimbal, Lighting',
-      'starter_categories': ['Kamera Mirrorless & DSLR', 'Lensa & Gimbal', 'Lighting & Audio'],
+      'id': 'camera_multimedia',
+      'category_tag': 'camera_multimedia',
+      'label': 'Kamera & Multimedia',
+      'desc': 'Kamera, Lensa, Drone & Gimbal, Audio',
+      'starter_categories': [
+        'Kamera',
+        'Lensa',
+        'Drone & Gimbal',
+        'Lighting & Audio',
+        'Aksesoris',
+      ],
       'icon': Icons.photo_camera_outlined,
     },
     {
-      'id': 'custom',
-      'category_tag': 'other',
-      'label': 'Mulai Kosong / Kustom',
-      'desc': 'Atur kategori sendiri dari nol',
-      'starter_categories': <String>[],
+      'id': 'electronics_console',
+      'category_tag': 'electronics_console',
+      'label': 'Elektronik & Konsol',
+      'desc': 'Smartphone, PS5/Konsol, Laptop, TV',
+      'starter_categories': [
+        'Smartphone & Tablet',
+        'Konsol Game',
+        'Laptop',
+        'Proyektor & TV',
+        'Aksesoris',
+      ],
+      'icon': Icons.sports_esports_outlined,
+    },
+    {
+      'id': 'outdoor_camping',
+      'category_tag': 'outdoor_camping',
+      'label': 'Outdoor & Camping',
+      'desc': 'Tenda Camping, Carrier, Sleeping Gear',
+      'starter_categories': [
+        'Tenda Camping',
+        'Tas Carrier',
+        'Sleeping Gear',
+        'Alat Masak & Lampu',
+      ],
+      'icon': Icons.terrain_outlined,
+    },
+    {
+      'id': 'event_party',
+      'category_tag': 'event_party',
+      'label': 'Alat Pesta & Event',
+      'desc': 'Sound System, Tenda, Meja Kursi, Genset',
+      'starter_categories': [
+        'Sound System & Mic',
+        'Tenda & Dekorasi',
+        'Meja & Kursi',
+        'Lighting & Genset',
+      ],
+      'icon': Icons.celebration_outlined,
+    },
+    {
+      'id': 'fashion_costume',
+      'category_tag': 'fashion_costume',
+      'label': 'Pakaian & Kostum',
+      'desc': 'Kebaya, Gaun, Jas Formal, Baju Adat',
+      'starter_categories': [
+        'Kebaya & Gaun',
+        'Jas & Formal',
+        'Baju Adat & Kostum',
+        'Aksesoris',
+      ],
+      'icon': Icons.checkroom_outlined,
+    },
+    {
+      'id': 'baby_general',
+      'category_tag': 'baby_general',
+      'label': 'Perlengkapan Bayi & Umum',
+      'desc': 'Stroller, Car Seat, Box Bayi, Mainan',
+      'starter_categories': [
+        'Stroller & Car Seat',
+        'Box & Kasur Bayi',
+        'Mainan Edukasi',
+        'Umum',
+      ],
+      'icon': Icons.child_friendly_outlined,
+    },
+    {
+      'id': 'blank',
+      'category_tag': 'blank',
+      'label': 'Mulai Kosongan',
+      'desc': 'Kategori Umum tanpa sampel aset',
+      'starter_categories': ['Umum'],
       'icon': Icons.tune_rounded,
     },
   ];
@@ -197,7 +266,7 @@ class _BusinessSetupWizardScreenState
   }
 
   void _skipPresetAndFinish() {
-    _selectedPreset = 'custom';
+    _selectedPreset = 'blank';
     _selectedCategories.clear();
     _submitSetup();
   }
@@ -782,7 +851,7 @@ class _BusinessSetupWizardScreenState
     );
   }
 
-  // --- Step 3: Smart Rental Niche Presets ---
+  // --- Step 3: Universal Rental Industry Presets ---
   Widget _buildStep3NichePreset() {
     final selectedMap = _nichePresets
         .where((p) => p['id'] == _selectedPreset)
@@ -794,7 +863,7 @@ class _BusinessSetupWizardScreenState
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Text(
-          'Kategori Bisnis Rental',
+          'Pilih Bidang Usaha Rental',
           style: TextStyle(
             fontSize: 22,
             fontWeight: FontWeight.w800,
@@ -804,7 +873,7 @@ class _BusinessSetupWizardScreenState
         ),
         const SizedBox(height: 8),
         const Text(
-          'Pilih preset usaha rental agar kategori awal otomatis siap pakai. Anda dapat menyesuaikannya nanti.',
+          'Kategori awal akan disesuaikan otomatis. Anda tetap bisa mengubah atau menambah kategori kapan saja.',
           style: TextStyle(
             fontSize: 13,
             color: AirySettingsColors.inkSecondary,
@@ -820,7 +889,7 @@ class _BusinessSetupWizardScreenState
             crossAxisCount: 2,
             mainAxisSpacing: 10,
             crossAxisSpacing: 10,
-            childAspectRatio: 1.45,
+            mainAxisExtent: 108,
           ),
           itemBuilder: (context, index) {
             final preset = _nichePresets[index];
@@ -833,54 +902,59 @@ class _BusinessSetupWizardScreenState
               borderRadius: BorderRadius.circular(14),
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 180),
-                padding: const EdgeInsets.all(14),
+                padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
                   color: isSelected
-                      ? AirySettingsColors.obsidian
-                      : AirySettingsColors.canvas,
+                      ? const Color(0xFFF8FAFC)
+                      : const Color(0xFFFFFFFF),
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(
                     color: isSelected
-                        ? AirySettingsColors.obsidian
-                        : AirySettingsColors.border,
-                    width: isSelected ? 1.5 : 1,
+                        ? const Color(0xFF0F172A)
+                        : const Color(0xFFE2E8F0),
+                    width: isSelected ? 1.5 : 1.0,
                   ),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(
-                      preset['icon'] as IconData,
-                      size: 20,
-                      color: isSelected
-                          ? Colors.white
-                          : AirySettingsColors.obsidian,
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Icon(
+                          preset['icon'] as IconData,
+                          size: 20,
+                          color: const Color(0xFF0F172A),
+                        ),
+                        if (isSelected)
+                          const Icon(
+                            Icons.check_circle_rounded,
+                            size: 16,
+                            color: Color(0xFF0F172A),
+                          ),
+                      ],
                     ),
                     const SizedBox(height: 8),
                     Text(
                       preset['label'] as String,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 13,
+                      style: const TextStyle(
+                        fontSize: 12.5,
                         fontWeight: FontWeight.w700,
-                        color: isSelected
-                            ? Colors.white
-                            : AirySettingsColors.obsidian,
+                        color: Color(0xFF0F172A),
                       ),
                     ),
-                    const SizedBox(height: 3),
+                    const SizedBox(height: 2),
                     Text(
                       preset['desc'] as String,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
+                      style: const TextStyle(
                         fontSize: 11,
-                        height: 1.3,
-                        color: isSelected
-                            ? const Color(0xFFCBD5E1)
-                            : AirySettingsColors.inkSecondary,
+                        height: 1.25,
+                        color: Color(0xFF64748B),
                       ),
                     ),
                   ],

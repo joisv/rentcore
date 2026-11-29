@@ -161,7 +161,7 @@ void main() {
 
         // Crisp Airy Minimalist branding, form labels, CTAs & onboarding footer exist
         expect(find.text('SEWAKASIR'), findsOneWidget);
-        expect(find.text('Electronic Rental Operating System'), findsOneWidget);
+        expect(find.text('Sistem Kasir & Pencatatan Semua Bisnis Sewa'), findsOneWidget);
         expect(find.text('Email'), findsOneWidget);
         expect(find.text('Kata Sandi'), findsOneWidget);
         expect(find.byKey(const Key('login_forgot_password_button')), findsOneWidget);

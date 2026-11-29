@@ -149,25 +149,22 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Should show the ultra-clean Onboarding Empty State for Units with hidden search bar
-        expect(find.text('Belum Ada Inventaris'), findsOneWidget);
+        // Should show the ultra-clean Onboarding Empty State for Units with hidden search bar and decluttered AppBar
+        expect(find.text('Belum Ada Barang Sewa'), findsOneWidget);
         expect(
-          find.text('Buat model katalog terlebih dahulu sebelum mendaftarkan unit fisik.'),
+          find.text(
+            'Buat jenis barang & tarif sewa terlebih dahulu, atau pindahkan daftar stok dari WhatsApp / Excel.',
+          ),
           findsOneWidget,
         );
-        expect(find.text('Model & Tarif'), findsOneWidget);
-        expect(
-          find.textContaining('Tipe barang dan harga sewa'),
-          findsOneWidget,
-        );
+        expect(find.text('1. Model & Tarif'), findsOneWidget);
+        expect(find.text('→'), findsOneWidget);
         expect(find.byKey(const Key('inventory_empty_step_2_title')), findsOneWidget);
-        expect(
-          find.textContaining('Stok nyata siap sewa lengkap'),
-          findsOneWidget,
-        );
-        expect(find.text('+ Buat Model Pertama'), findsOneWidget);
-        expect(find.text('1. Model / Katalog'), findsNothing);
-        expect(find.text('2. Unit Fisik'), findsNothing);
+        expect(find.text('2. Unit Fisik'), findsOneWidget);
+        expect(find.text('+ Buat Jenis / Model Barang'), findsOneWidget);
+        expect(find.text('Impor dari WhatsApp / Excel'), findsOneWidget);
+        expect(find.byKey(const Key('inventory_import_button')), findsNothing);
+        expect(find.byKey(const Key('inventory_add_model_button')), findsNothing);
         expect(find.byKey(const Key('inventory_unified_search_field')), findsNothing);
         expect(find.byKey(const Key('inventory_filter_button')), findsNothing);
         expect(find.byKey(const Key('inventory_tab_units')), findsNothing);
@@ -299,17 +296,17 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('Belum Ada Inventaris'), findsOneWidget);
-        expect(find.text('Model & Tarif'), findsOneWidget);
+        expect(find.text('Belum Ada Barang Sewa'), findsOneWidget);
+        expect(find.text('1. Model & Tarif'), findsOneWidget);
         expect(find.byKey(const Key('inventory_empty_step_2_title')), findsOneWidget);
-        expect(find.text('+ Buat Model Pertama'), findsOneWidget);
+        expect(find.text('+ Buat Jenis / Model Barang'), findsOneWidget);
         expect(find.byKey(const Key('inventory_catalog_search_field')), findsNothing);
         expect(find.byKey(const Key('inventory_catalog_filter_button')), findsNothing);
       },
     );
 
     testWidgets(
-      'Tapping + Buat Model Pertama opens AddProductSheet modal',
+      'Tapping + Buat Jenis / Model Barang opens AddProductSheet modal',
       (tester) async {
         final repo = _ConfigurableAssetRepository(
           assetsToReturn: [],
@@ -325,7 +322,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        await tester.tap(find.text('+ Buat Model Pertama'));
+        await tester.tap(find.text('+ Buat Jenis / Model Barang'));
         await tester.pumpAndSettle();
 
         expect(find.byType(AddProductSheet), findsOneWidget);

@@ -100,11 +100,11 @@ class ExpandableInventoryFabState extends State<ExpandableInventoryFab>
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
             if (showItems) ...[
-              // Action 1: Registrasi Unit (Register physical device/unit)
+              // Action 1: Registrasi Unit (Register physical unit)
               _buildActionRow(
                 key: const Key('fab_action_registrasi_unit'),
                 label: 'Registrasi Unit',
-                icon: Icons.devices_rounded,
+                icon: Icons.inventory_2_outlined,
                 progress: progress,
                 delayFraction: 0.08,
                 onTap: () {

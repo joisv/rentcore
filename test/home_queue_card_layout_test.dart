@@ -339,7 +339,7 @@ void main() {
         expect(find.text('Floating Unit'), findsOneWidget);
         expect(find.text('Floating Unit • Belum Pilih SN'), findsNothing);
         expect(find.byIcon(Icons.flight_takeoff_rounded), findsNothing);
-        expect(find.byIcon(Icons.smartphone_rounded), findsOneWidget);
+        expect(find.byIcon(Icons.inventory_2_outlined), findsOneWidget);
         expect(find.text('DP'), findsOneWidget);
         expect(find.text('Total Tagihan'), findsOneWidget);
         expect(find.text('Rp 220.000'), findsOneWidget);

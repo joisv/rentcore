@@ -1085,14 +1085,14 @@ class _AddProductSheetState extends ConsumerState<AddProductSheet> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Text(
-                            'Nama Model *',
+                            'Jenis / Model Barang *',
                             style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF1E293B)),
                           ),
                           const SizedBox(height: 6),
                           TextFormField(
                             controller: _nameController,
                             style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF1E293B)),
-                            decoration: _inputDecoration(hintText: 'Misal: Alpha A7 IV, Bor Baterai, Tenda Dome 4P'),
+                            decoration: _inputDecoration(hintText: 'Contoh: Kamera Sony A7 III, Motor Vario, atau Tenda Camping'),
                             validator: (v) => (v == null || v.trim().isEmpty) ? 'Nama model wajib' : null,
                           ),
                         ],
@@ -1197,7 +1197,7 @@ class _AddProductSheetState extends ConsumerState<AddProductSheet> {
                           ),
                           const SizedBox(height: 2),
                           const Text(
-                            'Pisahkan dengan koma: Kabel, Charger, Tas, Kunci Cadangan, Aksesoris',
+                            'Pisahkan dengan koma: Tas, Kabel, Helm, atau Kelengkapan Standar',
                             style: TextStyle(fontSize: 11, color: Color(0xFF94A3B8), fontStyle: FontStyle.italic),
                           ),
                           const SizedBox(height: 6),
@@ -1205,7 +1205,7 @@ class _AddProductSheetState extends ConsumerState<AddProductSheet> {
                             controller: _accessoriesController,
                             style: const TextStyle(fontSize: 13, color: Color(0xFF1E293B)),
                             decoration: _inputDecoration(
-                              hintText: 'Charger, Tas, Helm, Kunci, Kabel Ekstensi...',
+                              hintText: 'Contoh: Tas, Kabel, Helm, atau Kelengkapan Standar',
                             ),
                           ),
                         ],

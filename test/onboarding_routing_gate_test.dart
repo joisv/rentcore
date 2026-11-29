@@ -5,7 +5,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sewakasir/features/auth/data/auth_repository.dart';
 import 'package:sewakasir/features/auth/presentation/login_screen.dart';
 import 'package:sewakasir/features/auth/providers/auth_provider.dart';
-import 'package:sewakasir/features/auth/providers/business_provider.dart';
 import 'package:sewakasir/features/bookings/data/booking_repository.dart';
 import 'package:sewakasir/features/bookings/providers/booking_provider.dart';
 import 'package:sewakasir/features/cashier/providers/cashier_provider.dart';
@@ -15,7 +14,6 @@ import 'package:sewakasir/features/inventory/providers/asset_provider.dart';
 import 'package:sewakasir/features/notifications/providers/notification_provider.dart';
 import 'package:sewakasir/features/onboarding/presentation/business_setup_wizard_screen.dart';
 import 'package:sewakasir/features/onboarding/presentation/feature_walkthrough_screen.dart';
-import 'package:sewakasir/features/onboarding/providers/onboarding_provider.dart';
 import 'package:sewakasir/main.dart';
 
 class _StubGateNotificationNotifier extends NotificationNotifier {
@@ -76,9 +74,6 @@ class _FakeGateAssetRepository extends AssetRepository {
     int page = 1,
     bool allBranches = false,
   }) async => [];
-
-  @override
-  Future<List<dynamic>> fetchAssetModels({int? categoryId}) async => [];
 
   @override
   Future<List<Map<String, dynamic>>> fetchCategories() async => [];

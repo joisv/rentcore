@@ -177,7 +177,7 @@ void main() {
       expect(find.text('Tarif Sewa'), findsNothing);
 
       // Verify icons
-      expect(find.byIcon(Icons.devices_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.inventory_2_outlined), findsOneWidget);
       expect(find.byIcon(Icons.post_add_rounded), findsOneWidget);
     });
 

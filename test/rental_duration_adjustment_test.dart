@@ -29,6 +29,9 @@ class _FakeBookingRepository extends BookingRepository {
     required String direction,
     required int hoursDelta,
     double? additionalFee,
+    double? extensionSubtotal,
+    String? voucherCode,
+    int? voucherId,
     int? paymentMethodId,
     String? paymentMethodCode,
     double? cashReceived,
@@ -195,11 +198,11 @@ void main() {
       expect(find.textContaining('Add-on: Tripod Bluetooth'), findsOneWidget);
 
       // Verify Direction buttons
-      expect(find.text('+ Tambah Jam'), findsOneWidget);
-      expect(find.text('- Kurangi Jam'), findsOneWidget);
+      expect(find.text('Perpanjang (+)'), findsOneWidget);
+      expect(find.text('Kurangi (-)'), findsOneWidget);
     });
 
-    testWidgets('Switching to Kurangi Jam on paid booking shows refund notice and requires Manager PIN', (tester) async {
+    testWidgets('Switching to Kurangi (-) on paid booking shows refund notice and requires Manager PIN', (tester) async {
       tester.view.physicalSize = const Size(800, 1200);
       addTearDown(tester.view.resetPhysicalSize);
 
@@ -209,8 +212,8 @@ void main() {
       await tester.tap(find.text('Tambah Jam'));
       await tester.pumpAndSettle();
 
-      // Switch to Kurangi Jam
-      await tester.tap(find.text('- Kurangi Jam'));
+      // Switch to Kurangi (-)
+      await tester.tap(find.text('Kurangi (-)'));
       await tester.pumpAndSettle();
 
       // Select 24 Jam reduction
@@ -262,8 +265,8 @@ void main() {
       await tester.tap(find.textContaining('Add-on: Tripod Bluetooth'));
       await tester.pumpAndSettle();
 
-      // Switch to Kurangi Jam
-      await tester.tap(find.text('- Kurangi Jam'));
+      // Switch to Kurangi (-)
+      await tester.tap(find.text('Kurangi (-)'));
       await tester.pumpAndSettle();
 
       // Select 24 Jam reduction
@@ -299,8 +302,8 @@ void main() {
       await tester.tap(find.ancestor(of: find.textContaining('12 Jam'), matching: find.byType(ChoiceChip)));
       await tester.pumpAndSettle();
 
-      // Tap 'Perpanjang Tanpa Bayar Langsung'
-      await tester.tap(find.text('Perpanjang Tanpa Bayar Langsung (Catat ke Tagihan)'));
+      // Tap 'Catat ke Tagihan (Bayar Nanti)'
+      await tester.tap(find.text('Catat ke Tagihan (Bayar Nanti)'));
       await tester.pumpAndSettle();
 
       expect(fakeRepo.lastAdjustBookingId, 201);
@@ -346,8 +349,8 @@ void main() {
       await tester.tap(find.text('Tambah Jam'));
       await tester.pumpAndSettle();
 
-      // Switch to Kurangi Jam
-      await tester.tap(find.text('- Kurangi Jam'));
+      // Switch to Kurangi (-)
+      await tester.tap(find.text('Kurangi (-)'));
       await tester.pumpAndSettle();
 
       // Chip for 6h reduction would make end_at 2 hours in the past!

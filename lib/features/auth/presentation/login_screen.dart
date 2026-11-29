@@ -748,7 +748,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     ),
                     alignment: Alignment.center,
                     child: const Icon(
-                      Icons.devices_other_rounded,
+                      Icons.inventory_2_outlined,
                       size: 28,
                       color: Colors.white,
                     ),
@@ -767,7 +767,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 ),
                 const SizedBox(height: 6),
                 const Text(
-                  'Electronic Rental Operating System',
+                  'Sistem Kasir & Pencatatan Semua Bisnis Sewa',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 13,

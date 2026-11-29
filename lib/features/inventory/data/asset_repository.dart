@@ -348,4 +348,45 @@ class AssetRepository {
     );
     return response.data['data'];
   }
+
+  Future<Map<String, dynamic>> bulkImportInventory({
+    required List<Map<String, dynamic>> items,
+    int? branchId,
+  }) async {
+    final payload = <String, dynamic>{
+      'items': items,
+      'branch_id': ?branchId,
+    };
+    final response = await _client.dio.post(
+      ApiConstants.inventoryBulkImport,
+      data: payload,
+    );
+    final data = response.data;
+    if (data is Map<String, dynamic>) {
+      return data;
+    }
+    if (data is Map) {
+      return Map<String, dynamic>.from(data);
+    }
+    return {};
+  }
+
+  Future<String> downloadInventoryImportTemplateCsv() async {
+    final response = await _client.dio.get<dynamic>(
+      ApiConstants.inventoryImportTemplate,
+      options: Options(responseType: ResponseType.plain),
+    );
+    final body = response.data?.toString() ?? '';
+    if (body.trim().isNotEmpty) {
+      return body;
+    }
+    return defaultInventoryImportTemplateCsv;
+  }
+
+  static const String defaultInventoryImportTemplateCsv =
+      'Nama Model,Kategori,Tarif Harian,Denda Per Jam,Kode Unit,Serial Number,Add-on (Ya/Tidak),Catatan\n'
+      'Kamera Sony A7 III,Kamera & Multimedia,250000,25000,CAM-01,SN-A73-001,Tidak,Unit mulus fullset\n'
+      'Motor Vario 160,Kendaraan,120000,15000,MTR-01,N-4521-AB,Tidak,Termasuk 2 helm & jas hujan\n'
+      'Tenda Camping 4P,Outdoor & Camping,75000,10000,TND-01,KODE-TND-01,Tidak,Kapasitas 4 orang waterproof\n'
+      'Baterai Cadangan,Kamera & Multimedia,25000,5000,BAT-01,,Ya,Baterai original NP-FZ100\n';
 }

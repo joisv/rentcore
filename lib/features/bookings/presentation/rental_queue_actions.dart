@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/app_colors.dart';
+import '../../../core/network/api_client.dart';
 import '../../../core/services/thermal_printer_service.dart';
 import '../../../core/utils/collateral_helper.dart';
 import '../../../core/utils/currency_formatter.dart';
@@ -16,6 +17,7 @@ import '../../home/providers/dashboard_provider.dart';
 import '../../payments/models/payment_context.dart';
 import '../../payments/presentation/payment_page.dart';
 import '../../printer/providers/printer_provider.dart';
+import '../../vouchers/providers/voucher_provider.dart';
 import '../providers/booking_provider.dart';
 import 'exchange_wizard_screen.dart';
 import 'return_wizard_screen.dart';
@@ -45,72 +47,134 @@ class _DurationOption {
   final int hours;
   final double price;
   final String label;
+  final bool isQuickHour;
 
   const _DurationOption({
     this.rateId,
     required this.hours,
     required this.price,
     required this.label,
+    this.isQuickHour = false,
   });
 }
 
 List<_DurationOption> _getDurationOptionsForTarget(
-  Map<String, dynamic>? model,
-) {
+  Map<String, dynamic>? model, {
+  double? fallbackCurrentPrice,
+  int? fallbackCurrentHours,
+}) {
   final rawTiers =
       (model?['pricing_tiers'] as List?) ??
       (model?['pricingTiers'] as List?) ??
       [];
-  final options = <_DurationOption>[];
+  final tierOptions = <_DurationOption>[];
 
   for (final t in rawTiers) {
     if (t is Map) {
       final rateId = (t['id'] is num)
           ? (t['id'] as num).toInt()
           : int.tryParse(t['id']?.toString() ?? '');
-      final hours = int.tryParse(t['duration_hours']?.toString() ?? '0') ?? 0;
+      final val = int.tryParse(t['duration_value']?.toString() ?? '') ?? 0;
+      final unit = (t['duration_unit']?.toString() ?? 'hour').toLowerCase();
+      var hours = int.tryParse(t['duration_hours']?.toString() ?? '0') ?? 0;
+      if (hours <= 0 && val > 0) {
+        if (unit == 'day' || unit == 'hari') {
+          hours = val * 24;
+        } else if (unit == 'week' || unit == 'minggu') {
+          hours = val * 168;
+        } else {
+          hours = val;
+        }
+      }
       final price = (t['price'] is num)
           ? (t['price'] as num).toDouble()
           : (double.tryParse(t['price']?.toString() ?? '0') ?? 0.0);
       final isActive = t['is_active'] != false;
       if (hours > 0 && isActive) {
-        final val =
-            int.tryParse(t['duration_value']?.toString() ?? '') ?? hours;
-        final unit = (t['duration_unit']?.toString() ?? 'hour').toLowerCase();
+        final effectiveVal = val > 0
+            ? val
+            : (hours % 24 == 0 ? hours ~/ 24 : hours);
         String lbl;
-        if (unit == 'day') {
-          lbl = '$val Hari ($hours Jam)';
-        } else if (unit == 'week') {
-          lbl = '$val Minggu ($hours Jam)';
+        if (unit == 'day' || unit == 'hari' || (hours >= 24 && hours % 24 == 0 && unit != 'hour')) {
+          final days = (unit == 'day' || unit == 'hari')
+              ? effectiveVal
+              : (hours ~/ 24);
+          lbl = '$days Hari ($hours Jam)';
+        } else if (unit == 'week' || unit == 'minggu') {
+          lbl = '$effectiveVal Minggu ($hours Jam)';
         } else {
           lbl = '$hours Jam';
         }
-        options.add(
+        tierOptions.add(
           _DurationOption(
             rateId: rateId,
             hours: hours,
             price: price,
             label: lbl,
+            isQuickHour: false,
           ),
         );
       }
     }
   }
 
-  options.sort((a, b) => a.hours.compareTo(b.hours));
+  tierOptions.sort((a, b) => a.hours.compareTo(b.hours));
 
-  // Fallback if no specific pricing tiers configured
-  if (options.isEmpty) {
-    final hourlyRate = ((model?['tier']?['hourly_rate'] ?? 15000) as num)
-        .toDouble();
-    for (final h in [6, 12, 24]) {
-      options.add(
-        _DurationOption(hours: h, price: h * hourlyRate, label: '$h Jam'),
+  // Derive base hourly rate for prorating quick-hour chips (1, 3, 6, 12 Jam)
+  double? baseHourlyRate;
+  final rawTierHourly = model?['tier']?['hourly_rate'] ?? model?['hourly_rate'];
+  if (rawTierHourly is num && rawTierHourly > 0) {
+    baseHourlyRate = rawTierHourly.toDouble();
+  }
+  if (baseHourlyRate == null && tierOptions.isNotEmpty) {
+    final dayTier = tierOptions.where((o) => o.hours == 24).firstOrNull;
+    if (dayTier != null && dayTier.price > 0) {
+      baseHourlyRate = dayTier.price / 24.0;
+    } else {
+      final firstTier = tierOptions.first;
+      if (firstTier.hours > 0 && firstTier.price > 0) {
+        baseHourlyRate = firstTier.price / firstTier.hours;
+      }
+    }
+  }
+  if (baseHourlyRate == null &&
+      fallbackCurrentPrice != null &&
+      fallbackCurrentPrice > 0 &&
+      fallbackCurrentHours != null &&
+      fallbackCurrentHours > 0) {
+    baseHourlyRate = fallbackCurrentPrice / fallbackCurrentHours;
+  }
+  baseHourlyRate ??= 15000.0;
+
+  final combined = <_DurationOption>[...tierOptions];
+  const quickHours = [1, 3, 6, 12];
+  for (final h in quickHours) {
+    if (!combined.any((o) => o.hours == h)) {
+      final proratedPrice = ((baseHourlyRate * h) / 500).round() * 500.0;
+      combined.add(
+        _DurationOption(
+          hours: h,
+          price: proratedPrice > 0 ? proratedPrice : (baseHourlyRate * h).roundToDouble(),
+          label: '$h Jam',
+          isQuickHour: true,
+        ),
       );
     }
   }
 
-  return options;
+  if (tierOptions.isEmpty && !combined.any((o) => o.hours == 24)) {
+    combined.add(
+      _DurationOption(
+        hours: 24,
+        price: (baseHourlyRate * 24).roundToDouble(),
+        label: '1 Hari (24 Jam)',
+        isQuickHour: false,
+      ),
+    );
+  }
+
+  combined.sort((a, b) => a.hours.compareTo(b.hours));
+  return combined;
 }
 
 /// Shared rental queue actions used by Beranda (Dashboard) and Bookings views.
@@ -220,7 +284,7 @@ class RentalQueueActions {
         return rule.icon;
       }
     }
-    return Icons.devices_other_rounded;
+    return Icons.inventory_2_outlined;
   }
 
   static void _invalidateQueueProviders(WidgetRef ref) {
@@ -1581,11 +1645,25 @@ class RentalQueueActions {
 
     int selectedTargetIndex = 0;
     String direction = 'increase';
-    int selectedHours = 6;
+    int? selectedHours;
     int multiplier = 1;
+    bool showMultiplierClampWarning = false;
     final pinController = TextEditingController();
     final reasonController = TextEditingController();
+    final voucherController = TextEditingController();
     bool isSubmitting = false;
+    bool isValidatingVoucher = false;
+    String? appliedVoucherCode;
+    int? appliedVoucherId;
+    double appliedVoucherDiscount = 0.0;
+    String? voucherFeedbackMessage;
+    bool isVoucherFeedbackError = false;
+
+    final rawBranchId =
+        item['affiliate_id'] ?? item['branch_id'] ?? (item['affiliate'] as Map?)?['id'];
+    final rawCustomerId =
+        (item['customer_id'] as num?)?.toInt() ??
+        ((item['customer'] as Map?)?['id'] as num?)?.toInt();
 
     final payments = (item['payments'] as List?) ?? [];
     double alreadyPaidNet = 0.0;
@@ -1606,42 +1684,98 @@ class RentalQueueActions {
         }
       }
     }
+    if (alreadyPaidNet <= 0 && item['paid_amount'] != null) {
+      alreadyPaidNet = CurrencyFormatter.parse(item['paid_amount']);
+    }
 
     final originalTotalBill = CurrencyFormatter.parse(
       item['total_bill'] ?? item['total_amount'] ?? 0,
     );
 
+    bool isOptionValidForReduction(
+      _DurationOption opt,
+      _AdjustmentTarget target,
+      DateTime now,
+    ) {
+      if (target.currentDurationHours - opt.hours < 1) {
+        return false;
+      }
+      if (target.isPrimary && currentEndAt != null) {
+        final candidateEndAt = currentEndAt.subtract(
+          Duration(hours: opt.hours),
+        );
+        if (!candidateEndAt.isAfter(now)) {
+          return false;
+        }
+      }
+      return true;
+    }
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: const Color(0xFFFFFFFF),
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(14)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
       ),
       builder: (ctx) {
         return StatefulBuilder(
           builder: (ctx, setModalState) {
+            final now = DateTime.now();
             final activeTarget = targets[selectedTargetIndex];
             final isIncrease = direction == 'increase';
 
-            final durationOptions = _getDurationOptionsForTarget(
+            final allDurationOptions = _getDurationOptionsForTarget(
               activeTarget.model,
+              fallbackCurrentPrice: activeTarget.currentPrice,
+              fallbackCurrentHours: activeTarget.currentDurationHours,
             );
-            if (!durationOptions.any((o) => o.hours == selectedHours)) {
-              selectedHours = durationOptions.isNotEmpty
-                  ? durationOptions.first.hours
-                  : 6;
+
+            final validReductionOptions = allDurationOptions
+                .where(
+                  (opt) => isOptionValidForReduction(opt, activeTarget, now),
+                )
+                .toList();
+
+            final hasValidReductionOptions =
+                isIncrease || validReductionOptions.isNotEmpty;
+
+            if (isIncrease) {
+              if (selectedHours == null ||
+                  !allDurationOptions.any((o) => o.hours == selectedHours)) {
+                final explicitTiers = allDurationOptions
+                    .where((o) => !o.isQuickHour)
+                    .toList();
+                selectedHours = explicitTiers.isNotEmpty
+                    ? explicitTiers.first.hours
+                    : (allDurationOptions.isNotEmpty
+                          ? allDurationOptions.first.hours
+                          : 6);
+              }
+            } else {
+              if (validReductionOptions.isNotEmpty) {
+                final currentIsValid =
+                    selectedHours != null &&
+                    validReductionOptions.any((o) => o.hours == selectedHours);
+                if (!currentIsValid) {
+                  // Automatically select the largest valid reduction option
+                  selectedHours = validReductionOptions.last.hours;
+                }
+              }
             }
 
-            final selectedOption = durationOptions.firstWhere(
+            final selectedOption = allDurationOptions.firstWhere(
               (o) => o.hours == selectedHours,
-              orElse: () => durationOptions.isNotEmpty
-                  ? durationOptions.first
+              orElse: () => allDurationOptions.isNotEmpty
+                  ? allDurationOptions.first
                   : const _DurationOption(
                       hours: 6,
                       price: 90000,
                       label: '6 Jam',
                     ),
             );
+
             final maxAllowedMultiplier = _computeMaxDurationMultiplier(
               isIncrease: isIncrease,
               optionHours: selectedOption.hours,
@@ -1654,8 +1788,94 @@ class RentalQueueActions {
             }
             final totalDeltaHours = selectedOption.hours * multiplier;
             final totalAdjustmentAmount = selectedOption.price * multiplier;
-            final fee = totalAdjustmentAmount;
-            final deltaFee = isIncrease ? fee : -fee;
+            final extensionSubtotal = totalAdjustmentAmount;
+            final hasAppliedVoucher =
+                isIncrease &&
+                appliedVoucherCode != null &&
+                appliedVoucherCode!.isNotEmpty;
+            final effectiveVoucherDiscount = hasAppliedVoucher
+                ? appliedVoucherDiscount.clamp(0.0, extensionSubtotal)
+                : 0.0;
+            final netExtensionAmount =
+                (extensionSubtotal - effectiveVoucherDiscount).clamp(
+                  0.0,
+                  double.infinity,
+                );
+            final fee = isIncrease ? netExtensionAmount : totalAdjustmentAmount;
+            final deltaFee = isIncrease
+                ? netExtensionAmount
+                : -totalAdjustmentAmount;
+
+            Future<void> validateExtensionVoucherForSubtotal(
+              double targetSubtotal, {
+              String? codeOverride,
+            }) async {
+              final codeToValidate =
+                  (codeOverride ?? appliedVoucherCode ?? voucherController.text)
+                      .trim()
+                      .toUpperCase();
+              if (codeToValidate.isEmpty || targetSubtotal <= 0) {
+                setModalState(() {
+                  appliedVoucherCode = null;
+                  appliedVoucherId = null;
+                  appliedVoucherDiscount = 0.0;
+                  voucherFeedbackMessage = null;
+                  isVoucherFeedbackError = false;
+                });
+                return;
+              }
+
+              setModalState(() {
+                isValidatingVoucher = true;
+                voucherFeedbackMessage = null;
+                isVoucherFeedbackError = false;
+              });
+
+              try {
+                final voucherRepo = ref.read(voucherRepositoryProvider);
+                final result = await voucherRepo.validateVoucher(
+                  codeToValidate,
+                  targetSubtotal,
+                  branchId: rawBranchId,
+                  customerId: rawCustomerId,
+                );
+                if (!ctx.mounted) return;
+                final calcDiscount = CurrencyFormatter.parse(
+                  result['calculated_discount'] ??
+                      result['discount_amount'] ??
+                      0,
+                );
+                final clamped = calcDiscount.clamp(0.0, targetSubtotal);
+                final resolvedCode =
+                    (result['code']?.toString() ?? codeToValidate)
+                        .trim()
+                        .toUpperCase();
+                setModalState(() {
+                  appliedVoucherCode = resolvedCode;
+                  appliedVoucherId = (result['voucher_id'] as num?)?.toInt();
+                  appliedVoucherDiscount = clamped;
+                  voucherController.text = resolvedCode;
+                  voucherFeedbackMessage =
+                      'Voucher $resolvedCode diterapkan (-${CurrencyFormatter.format(clamped)})';
+                  isVoucherFeedbackError = false;
+                  isValidatingVoucher = false;
+                });
+              } catch (e) {
+                if (!ctx.mounted) return;
+                final readableError = ApiClient.extractErrorMessage(
+                  e,
+                  fallback: e.toString().replaceAll('Exception: ', ''),
+                );
+                setModalState(() {
+                  appliedVoucherCode = null;
+                  appliedVoucherId = null;
+                  appliedVoucherDiscount = 0.0;
+                  voucherFeedbackMessage = readableError;
+                  isVoucherFeedbackError = true;
+                  isValidatingVoucher = false;
+                });
+              }
+            }
 
             DateTime? newEndAt;
             bool isEndAtInPast = false;
@@ -1666,7 +1886,7 @@ class RentalQueueActions {
                 newEndAt = currentEndAt.subtract(
                   Duration(hours: totalDeltaHours),
                 );
-                isEndAtInPast = newEndAt.isBefore(DateTime.now());
+                isEndAtInPast = !newEndAt.isAfter(now);
               }
             } else if (currentEndAt != null) {
               newEndAt = currentEndAt;
@@ -1676,847 +1896,1547 @@ class RentalQueueActions {
                 !isIncrease &&
                 (activeTarget.currentDurationHours - totalDeltaHours < 1);
 
+            final isValidAdjustment =
+                isIncrease ||
+                (validReductionOptions.isNotEmpty &&
+                    !isEndAtInPast &&
+                    !isBelowMinimumDuration);
+
             final estimatedNewTotal = (originalTotalBill + deltaFee).clamp(
               0.0,
               double.infinity,
             );
             final refundDue =
-                (!isIncrease && alreadyPaidNet > estimatedNewTotal)
+                (!isIncrease &&
+                    isValidAdjustment &&
+                    alreadyPaidNet > estimatedNewTotal)
                 ? (alreadyPaidNet - estimatedNewTotal)
                 : 0.0;
 
-            final hasBoundaryError = isEndAtInPast || isBelowMinimumDuration;
             final canSubmitReduction =
-                !hasBoundaryError &&
-                (!isIncrease &&
-                    (refundDue == 0 || pinController.text.trim().length >= 4));
+                !isIncrease &&
+                isValidAdjustment &&
+                (refundDue == 0 || pinController.text.trim().length >= 4);
 
-            return Padding(
-              padding: EdgeInsets.only(
-                left: 20,
-                right: 20,
-                top: 20,
-                bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
+            final mediaSize = MediaQuery.sizeOf(ctx);
+            final topSafePadding = MediaQuery.paddingOf(ctx).top;
+            final bottomKeyboardInset = MediaQuery.viewInsetsOf(ctx).bottom;
+
+            return ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: mediaSize.height * 0.90,
               ),
-              child: SingleChildScrollView(
+              child: Padding(
+                padding: EdgeInsets.only(
+                  top: topSafePadding > 0 ? topSafePadding + 6 : 10,
+                  bottom: bottomKeyboardInset,
+                ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Center(
-                      child: Container(
-                        width: 36,
-                        height: 4,
-                        margin: const EdgeInsets.only(bottom: 12),
-                        decoration: BoxDecoration(
-                          color: AppColors.border,
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
-                    ),
-
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Atur Durasi Sewa',
-                            style: Theme.of(context).textTheme.titleLarge
-                                ?.copyWith(fontWeight: FontWeight.w800),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.surfaceMuted,
-                            borderRadius: BorderRadius.circular(6),
-                            border: Border.all(color: AppColors.border),
-                          ),
-                          child: Text(
-                            bookingCode,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 11,
-                              color: AppColors.obsidian,
-                            ),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Pelanggan: $customerName',
-                      style: const TextStyle(
-                        color: AppColors.textSecondary,
-                        fontSize: 12,
-                      ),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 14),
-
-                    if (targets.length > 1) ...[
-                      const Text(
-                        'Pilih Item yang Disesuaikan:',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 12,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 6,
-                        children: List.generate(targets.length, (idx) {
-                          final t = targets[idx];
-                          final isSel = selectedTargetIndex == idx;
-                          return ChoiceChip(
-                            label: Text(
-                              '${t.label} (${t.currentDurationHours}j)',
-                            ),
-                            selected: isSel,
-                            onSelected: (_) => setModalState(() {
-                              selectedTargetIndex = idx;
-                              multiplier = 1;
-                            }),
-                            selectedColor: AppColors.obsidian,
-                            labelStyle: TextStyle(
-                              color: isSel
-                                  ? Colors.white
-                                  : AppColors.textPrimary,
-                              fontWeight: isSel
-                                  ? FontWeight.w700
-                                  : FontWeight.w500,
-                              fontSize: 12,
-                            ),
-                          );
-                        }),
-                      ),
-                      const SizedBox(height: 14),
-                    ],
-
-                    Container(
-                      padding: const EdgeInsets.all(4),
-                      decoration: BoxDecoration(
-                        color: AppColors.surfaceMuted,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: AppColors.border),
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: InkWell(
-                              onTap: () => setModalState(() {
-                                direction = 'increase';
-                                multiplier = 1;
-                              }),
-                              borderRadius: BorderRadius.circular(8),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 10,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: isIncrease
-                                      ? AppColors.obsidian
-                                      : Colors.transparent,
-                                  borderRadius: BorderRadius.circular(8),
-                                  boxShadow: isIncrease
-                                      ? const [
-                                          BoxShadow(
-                                            color: Color(0x18000000),
-                                            blurRadius: 4,
-                                            offset: Offset(0, 1),
-                                          ),
-                                        ]
-                                      : null,
-                                ),
-                                alignment: Alignment.center,
-                                child: Text(
-                                  '+ Tambah Jam',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: isIncrease
-                                        ? FontWeight.w800
-                                        : FontWeight.w600,
-                                    color: isIncrease
-                                        ? Colors.white
-                                        : AppColors.textSecondary,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                          Expanded(
-                            child: InkWell(
-                              onTap: () => setModalState(() {
-                                direction = 'decrease';
-                                multiplier = 1;
-                              }),
-                              borderRadius: BorderRadius.circular(8),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 10,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: !isIncrease
-                                      ? AppColors.obsidian
-                                      : Colors.transparent,
-                                  borderRadius: BorderRadius.circular(8),
-                                  boxShadow: !isIncrease
-                                      ? const [
-                                          BoxShadow(
-                                            color: Color(0x18000000),
-                                            blurRadius: 4,
-                                            offset: Offset(0, 1),
-                                          ),
-                                        ]
-                                      : null,
-                                ),
-                                alignment: Alignment.center,
-                                child: Text(
-                                  '- Kurangi Jam',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: !isIncrease
-                                        ? FontWeight.w800
-                                        : FontWeight.w600,
-                                    color: !isIncrease
-                                        ? Colors.white
-                                        : AppColors.textSecondary,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-
-                    Text(
-                      isIncrease
-                          ? 'Pilihan Durasi Perpanjangan (Sesuai Tarif Model):'
-                          : 'Pilihan Durasi Pengurangan (Sesuai Tarif Model):',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 12,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: durationOptions.map((opt) {
-                          final isSel = selectedHours == opt.hours;
-                          final wouldBePast =
-                              !isIncrease &&
-                              activeTarget.isPrimary &&
-                              currentEndAt != null &&
-                              currentEndAt
-                                  .subtract(Duration(hours: opt.hours))
-                                  .isBefore(DateTime.now());
-                          final wouldBeBelowOne =
-                              !isIncrease &&
-                              (activeTarget.currentDurationHours - opt.hours <
-                                  1);
-                          final isDisabled = wouldBePast || wouldBeBelowOne;
-
-                          final priceFormatted = CurrencyFormatter.format(
-                            opt.price,
-                          );
-                          final chipText = isIncrease
-                              ? '${opt.label} • $priceFormatted'
-                              : '${opt.label} • -$priceFormatted';
-
-                          return Padding(
-                            padding: const EdgeInsets.only(right: 8),
-                            child: ChoiceChip(
-                              label: Text(chipText),
-                              selected: isSel && !isDisabled,
-                              onSelected: isDisabled
-                                  ? null
-                                  : (_) => setModalState(() {
-                                      selectedHours = opt.hours;
-                                      multiplier = 1;
-                                    }),
-                              showCheckmark: true,
-                              checkmarkColor: isSel && !isDisabled
-                                  ? Colors.white
-                                  : AppColors.obsidian,
-                              selectedColor: AppColors.obsidian,
-                              backgroundColor: AppColors.surface,
-                              disabledColor: AppColors.surfaceMuted,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 10,
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(8),
-                                side: BorderSide(
-                                  color: isSel && !isDisabled
-                                      ? AppColors.obsidian
-                                      : (isDisabled
-                                            ? AppColors.borderSubtle
-                                            : AppColors.border),
-                                  width: isSel && !isDisabled ? 1.5 : 1.0,
-                                ),
-                              ),
-                              labelStyle: TextStyle(
-                                color: isSel && !isDisabled
-                                    ? Colors.white
-                                    : (isDisabled
-                                          ? AppColors.textMuted
-                                          : AppColors.textPrimary),
-                                fontWeight: isSel
-                                    ? FontWeight.w700
-                                    : FontWeight.w500,
-                                fontSize: 12,
-                              ),
-                            ),
-                          );
-                        }).toList(),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    _buildDurationMultiplierRow(
-                      multiplier: multiplier,
-                      maxAllowedMultiplier: maxAllowedMultiplier,
-                      totalDeltaHours: totalDeltaHours,
-                      isSubmitting: isSubmitting,
-                      onDecrement: () => setModalState(() {
-                        if (multiplier > 1) multiplier--;
-                      }),
-                      onIncrement: () => setModalState(() {
-                        if (multiplier < maxAllowedMultiplier) multiplier++;
-                      }),
-                    ),
-                    const SizedBox(height: 14),
-
-                    if (isEndAtInPast) ...[
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.dangerLight,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(
-                            color: AppColors.danger.withValues(alpha: 0.3),
-                          ),
-                        ),
-                        child: const Row(
-                          children: [
-                            Icon(
-                              Icons.warning_amber_rounded,
-                              size: 16,
-                              color: AppColors.danger,
-                            ),
-                            SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                'Batas waktu baru tidak valid (lewat dari batas waktu saat ini).',
-                                style: TextStyle(
-                                  color: AppColors.danger,
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                    ] else if (isBelowMinimumDuration) ...[
-                      Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: AppColors.dangerLight,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: AppColors.danger),
-                        ),
-                        child: const Row(
-                          children: [
-                            Icon(
-                              Icons.error_outline_rounded,
-                              size: 16,
-                              color: AppColors.danger,
-                            ),
-                            SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                'Durasi sewa tidak dapat dikurangi hingga kurang dari 1 jam.',
-                                style: TextStyle(
-                                  color: AppColors.danger,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                    ],
-
-                    Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: AppColors.surfaceMuted,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: AppColors.border),
-                      ),
+                    // 1. Pinned Top Drag Handle & Header
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
+                          Center(
+                            child: Container(
+                              width: 36,
+                              height: 4,
+                              margin: const EdgeInsets.only(bottom: 8),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFCBD5E1),
+                                borderRadius: BorderRadius.circular(2),
+                              ),
+                            ),
+                          ),
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               Expanded(
                                 child: Text(
-                                  isIncrease
-                                      ? 'Biaya Tambahan ($totalDeltaHours Jam)'
-                                      : 'Potongan Biaya ($totalDeltaHours Jam)',
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 12,
-                                    color: AppColors.textSecondary,
-                                  ),
+                                  'Atur Durasi Sewa',
+                                  style: Theme.of(context).textTheme.titleLarge
+                                      ?.copyWith(
+                                        fontWeight: FontWeight.w800,
+                                        color: const Color(0xFF0F172A),
+                                        letterSpacing: -0.3,
+                                      ),
                                   overflow: TextOverflow.ellipsis,
                                 ),
                               ),
                               const SizedBox(width: 8),
-                              Text(
-                                isIncrease
-                                    ? CurrencyFormatter.format(deltaFee.abs())
-                                    : '- ${CurrencyFormatter.format(deltaFee.abs())}',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 14,
-                                  color: isIncrease
-                                      ? AppColors.obsidian
-                                      : AppColors.success,
-                                  letterSpacing: -0.2,
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 4,
                                 ),
-                              ),
-                            ],
-                          ),
-                          if (newEndAt != null) ...[
-                            const SizedBox(height: 10),
-                            const Divider(
-                              height: 1,
-                              color: AppColors.borderSubtle,
-                            ),
-                            const SizedBox(height: 10),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                const Expanded(
-                                  child: Text(
-                                    'Batas Waktu Pengembalian Baru:',
-                                    style: TextStyle(
-                                      color: AppColors.textSecondary,
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                    overflow: TextOverflow.ellipsis,
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFF8FAFC),
+                                  borderRadius: BorderRadius.circular(6),
+                                  border: Border.all(
+                                    color: const Color(0xFFE2E8F0),
                                   ),
                                 ),
-                                const SizedBox(width: 8),
-                                Text(
-                                  DateFormatter.formatFull(newEndAt),
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: 11.5,
-                                    color: AppColors.obsidian,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                          const SizedBox(height: 10),
-                          const Divider(
-                            height: 1,
-                            color: AppColors.borderSubtle,
-                          ),
-                          const SizedBox(height: 10),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              const Expanded(
                                 child: Text(
-                                  'Estimasi Total Tagihan Baru:',
-                                  style: TextStyle(
+                                  bookingCode,
+                                  style: const TextStyle(
                                     fontWeight: FontWeight.w700,
-                                    fontSize: 12.5,
-                                    color: AppColors.obsidian,
+                                    fontSize: 11,
+                                    color: Color(0xFF0F172A),
                                   ),
                                   overflow: TextOverflow.ellipsis,
                                 ),
                               ),
-                              const SizedBox(width: 8),
-                              Text(
-                                CurrencyFormatter.format(estimatedNewTotal),
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 14.5,
-                                  color: AppColors.obsidian,
-                                  letterSpacing: -0.3,
-                                ),
-                              ),
                             ],
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Pelanggan: $customerName',
+                            style: const TextStyle(
+                              color: Color(0xFF64748B),
+                              fontSize: 12,
+                            ),
+                            overflow: TextOverflow.ellipsis,
                           ),
                         ],
                       ),
                     ),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 8),
+                    const Divider(
+                      height: 1,
+                      thickness: 1,
+                      color: Color(0xFFF1F5F9),
+                    ),
 
-                    if (refundDue > 0) ...[
-                      Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: AppColors.surface,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: AppColors.warning.withValues(alpha: 0.4),
-                          ),
-                        ),
+                    // 2. Scrollable Middle Form Area
+                    Flexible(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(20, 10, 20, 10),
                         child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Row(
-                              children: [
-                                const Icon(
-                                  Icons.payments_outlined,
-                                  size: 18,
-                                  color: AppColors.warning,
+                            if (targets.length > 1) ...[
+                              const Text(
+                                'Pilih Item yang Disesuaikan:',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 12,
+                                  color: Color(0xFF0F172A),
                                 ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    'Pengembalian Dana (Refund): ${CurrencyFormatter.format(refundDue)}',
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w800,
-                                      fontSize: 12.5,
-                                      color: AppColors.obsidian,
+                              ),
+                              const SizedBox(height: 6),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 6,
+                                children: List.generate(targets.length, (idx) {
+                                  final t = targets[idx];
+                                  final isSel = selectedTargetIndex == idx;
+                                  return ChoiceChip(
+                                    label: Text(
+                                      '${t.label} (${t.currentDurationHours}j)',
                                     ),
-                                    overflow: TextOverflow.ellipsis,
+                                    selected: isSel,
+                                    onSelected: (_) {
+                                      setModalState(() {
+                                        selectedTargetIndex = idx;
+                                        multiplier = 1;
+                                        showMultiplierClampWarning = false;
+                                      });
+                                      if (isIncrease &&
+                                          appliedVoucherCode != null) {
+                                        final nextTarget = targets[idx];
+                                        final nextOpts =
+                                            _getDurationOptionsForTarget(
+                                              nextTarget.model,
+                                              fallbackCurrentPrice:
+                                                  nextTarget.currentPrice,
+                                              fallbackCurrentHours: nextTarget
+                                                  .currentDurationHours,
+                                            );
+                                        final nextOpt = nextOpts.firstWhere(
+                                          (o) => o.hours == selectedHours,
+                                          orElse: () => nextOpts.first,
+                                        );
+                                        validateExtensionVoucherForSubtotal(
+                                          nextOpt.price,
+                                          codeOverride: appliedVoucherCode,
+                                        );
+                                      }
+                                    },
+                                    selectedColor: const Color(0xFF0F172A),
+                                    backgroundColor: const Color(0xFFFFFFFF),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(8),
+                                      side: BorderSide(
+                                        color: isSel
+                                            ? const Color(0xFF0F172A)
+                                            : const Color(0xFFE2E8F0),
+                                      ),
+                                    ),
+                                    labelStyle: TextStyle(
+                                      color: isSel
+                                          ? Colors.white
+                                          : const Color(0xFF0F172A),
+                                      fontWeight: isSel
+                                          ? FontWeight.w700
+                                          : FontWeight.w500,
+                                      fontSize: 12,
+                                    ),
+                                  );
+                                }),
+                              ),
+                              const SizedBox(height: 10),
+                            ],
+
+                            // Segmented Control: Perpanjang (+) & Kurangi (-)
+                            Container(
+                              padding: const EdgeInsets.all(4),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFF8FAFC),
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: const Color(0xFFE2E8F0),
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: InkWell(
+                                      key: const Key('duration_tab_extend'),
+                                      onTap: () => setModalState(() {
+                                        direction = 'increase';
+                                        multiplier = 1;
+                                        showMultiplierClampWarning = false;
+                                      }),
+                                      borderRadius: BorderRadius.circular(8),
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 8,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: isIncrease
+                                              ? const Color(0xFF0F172A)
+                                              : Colors.transparent,
+                                          borderRadius:
+                                              BorderRadius.circular(8),
+                                        ),
+                                        alignment: Alignment.center,
+                                        child: Text(
+                                          'Perpanjang (+)',
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: isIncrease
+                                                ? FontWeight.w700
+                                                : FontWeight.w600,
+                                            color: isIncrease
+                                                ? Colors.white
+                                                : const Color(0xFF64748B),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  Expanded(
+                                    child: InkWell(
+                                      key: const Key('duration_tab_reduce'),
+                                      onTap: () => setModalState(() {
+                                        direction = 'decrease';
+                                        multiplier = 1;
+                                        showMultiplierClampWarning = false;
+                                        final nextValid = allDurationOptions
+                                            .where(
+                                              (opt) =>
+                                                  isOptionValidForReduction(
+                                                    opt,
+                                                    activeTarget,
+                                                    DateTime.now(),
+                                                  ),
+                                            )
+                                            .toList();
+                                        if (nextValid.isNotEmpty &&
+                                            !nextValid.any(
+                                              (o) => o.hours == selectedHours,
+                                            )) {
+                                          selectedHours = nextValid.last.hours;
+                                        }
+                                      }),
+                                      borderRadius: BorderRadius.circular(8),
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 8,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: !isIncrease
+                                              ? const Color(0xFF0F172A)
+                                              : Colors.transparent,
+                                          borderRadius:
+                                              BorderRadius.circular(8),
+                                        ),
+                                        alignment: Alignment.center,
+                                        child: Text(
+                                          'Kurangi (-)',
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: !isIncrease
+                                                ? FontWeight.w700
+                                                : FontWeight.w600,
+                                            color: !isIncrease
+                                                ? Colors.white
+                                                : const Color(0xFF64748B),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+
+                            if (!hasValidReductionOptions) ...[
+                              // Calm notice card when zero valid reduction options exist
+                              Container(
+                                key: const Key('no_valid_reduction_notice_card'),
+                                padding: const EdgeInsets.all(14),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFF8FAFC),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: const Color(0xFFE2E8F0),
+                                    width: 1,
+                                  ),
+                                ),
+                                child: const Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Icon(
+                                      Icons.info_outline_rounded,
+                                      size: 18,
+                                      color: Color(0xFF64748B),
+                                    ),
+                                    SizedBox(width: 10),
+                                    Expanded(
+                                      child: Text(
+                                        'Durasi sewa saat ini sudah mendekati batas minimal dan tidak dapat dikurangi lagi.',
+                                        style: TextStyle(
+                                          color: Color(0xFF0F172A),
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w500,
+                                          height: 1.4,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ] else ...[
+                              Text(
+                                isIncrease
+                                    ? 'Pilihan Durasi Perpanjangan:'
+                                    : 'Pilihan Durasi Pengurangan:',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 12,
+                                  color: Color(0xFF0F172A),
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                children: allDurationOptions.map((opt) {
+                                  final isSel = selectedHours == opt.hours;
+                                  final isDisabled =
+                                      !isIncrease &&
+                                      !isOptionValidForReduction(
+                                        opt,
+                                        activeTarget,
+                                        now,
+                                      );
+
+                                  final priceFormatted =
+                                      CurrencyFormatter.format(opt.price);
+                                  final prefix = opt.isQuickHour
+                                      ? (isIncrease ? '+' : '-')
+                                      : '';
+                                  final chipText = isIncrease
+                                      ? '$prefix${opt.label} • $priceFormatted'
+                                      : '$prefix${opt.label} • -$priceFormatted';
+
+                                  return ChoiceChip(
+                                    label: Text(chipText),
+                                    selected: isSel && !isDisabled,
+                                    onSelected: isDisabled
+                                        ? null
+                                        : (_) {
+                                            setModalState(() {
+                                              selectedHours = opt.hours;
+                                              multiplier = 1;
+                                              showMultiplierClampWarning =
+                                                  false;
+                                            });
+                                            if (isIncrease &&
+                                                appliedVoucherCode != null) {
+                                              validateExtensionVoucherForSubtotal(
+                                                opt.price,
+                                                codeOverride:
+                                                    appliedVoucherCode,
+                                              );
+                                            }
+                                          },
+                                    showCheckmark: true,
+                                    visualDensity: VisualDensity.compact,
+                                    materialTapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                    checkmarkColor: isSel && !isDisabled
+                                        ? Colors.white
+                                        : const Color(0xFF0F172A),
+                                    selectedColor: const Color(0xFF0F172A),
+                                    backgroundColor: const Color(
+                                      0xFFFFFFFF,
+                                    ),
+                                    disabledColor: const Color(0xFFF8FAFC),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 5,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(
+                                        8,
+                                      ),
+                                      side: BorderSide(
+                                        color: isSel && !isDisabled
+                                            ? const Color(0xFF0F172A)
+                                            : const Color(0xFFE2E8F0),
+                                        width: isSel && !isDisabled
+                                            ? 1.5
+                                            : 1.0,
+                                      ),
+                                    ),
+                                    labelStyle: TextStyle(
+                                      color: isSel && !isDisabled
+                                          ? Colors.white
+                                          : (isDisabled
+                                                ? const Color(0xFF94A3B8)
+                                                : const Color(0xFF0F172A)),
+                                      fontWeight: isSel && !isDisabled
+                                          ? FontWeight.w700
+                                          : FontWeight.w500,
+                                      fontSize: 11.5,
+                                    ),
+                                  );
+                                }).toList(),
+                              ),
+                              const SizedBox(height: 10),
+                              _buildDurationMultiplierRow(
+                                multiplier: multiplier,
+                                maxAllowedMultiplier: maxAllowedMultiplier,
+                                totalDeltaHours: totalDeltaHours,
+                                isSubmitting: isSubmitting,
+                                onDecrement: () {
+                                  if (multiplier > 1) {
+                                    final nextMult = multiplier - 1;
+                                    setModalState(() {
+                                      multiplier = nextMult;
+                                      showMultiplierClampWarning = false;
+                                    });
+                                    if (isIncrease &&
+                                        appliedVoucherCode != null) {
+                                      validateExtensionVoucherForSubtotal(
+                                        selectedOption.price * nextMult,
+                                        codeOverride: appliedVoucherCode,
+                                      );
+                                    }
+                                  }
+                                },
+                                onIncrement: () {
+                                  if (multiplier < maxAllowedMultiplier) {
+                                    final nextMult = multiplier + 1;
+                                    setModalState(() {
+                                      multiplier = nextMult;
+                                      showMultiplierClampWarning = false;
+                                    });
+                                    if (isIncrease &&
+                                        appliedVoucherCode != null) {
+                                      validateExtensionVoucherForSubtotal(
+                                        selectedOption.price * nextMult,
+                                        codeOverride: appliedVoucherCode,
+                                      );
+                                    }
+                                  } else if (!isIncrease) {
+                                    setModalState(() {
+                                      showMultiplierClampWarning = true;
+                                    });
+                                  }
+                                },
+                              ),
+                              if (isIncrease) ...[
+                                const SizedBox(height: 10),
+                                Container(
+                                  key: const Key('extension_voucher_bar'),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFF8FAFC),
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(
+                                      color: const Color(0xFFE2E8F0),
+                                      width: 1,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      const Icon(
+                                        Icons.confirmation_number_outlined,
+                                        size: 18,
+                                        color: Color(0xFF64748B),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: TextField(
+                                          key: const Key(
+                                            'extension_voucher_input',
+                                          ),
+                                          controller: voucherController,
+                                          enabled:
+                                              !isSubmitting &&
+                                              !isValidatingVoucher &&
+                                              !hasAppliedVoucher,
+                                          textCapitalization:
+                                              TextCapitalization.characters,
+                                          style: const TextStyle(
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w600,
+                                            color: Color(0xFF0F172A),
+                                          ),
+                                          decoration: const InputDecoration(
+                                            hintText: 'Kode voucher (opsional)',
+                                            hintStyle: TextStyle(
+                                              fontSize: 12.5,
+                                              fontWeight: FontWeight.w400,
+                                              color: Color(0xFF94A3B8),
+                                            ),
+                                            isDense: true,
+                                            border: InputBorder.none,
+                                            contentPadding:
+                                                EdgeInsets.symmetric(
+                                                  vertical: 6,
+                                                ),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      if (hasAppliedVoucher)
+                                        InkWell(
+                                          key: const Key(
+                                            'extension_voucher_remove_button',
+                                          ),
+                                          onTap: isSubmitting
+                                              ? null
+                                              : () => setModalState(() {
+                                                  appliedVoucherCode = null;
+                                                  appliedVoucherId = null;
+                                                  appliedVoucherDiscount = 0.0;
+                                                  voucherFeedbackMessage = null;
+                                                  isVoucherFeedbackError =
+                                                      false;
+                                                  voucherController.clear();
+                                                }),
+                                          borderRadius: BorderRadius.circular(
+                                            8,
+                                          ),
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 10,
+                                              vertical: 6,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: const Color(0xFFFFFFFF),
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
+                                              border: Border.all(
+                                                color: const Color(0xFFE2E8F0),
+                                              ),
+                                            ),
+                                            child: const Text(
+                                              'Ganti / Hapus',
+                                              style: TextStyle(
+                                                fontSize: 11.5,
+                                                fontWeight: FontWeight.w700,
+                                                color: Color(0xFF0F172A),
+                                              ),
+                                            ),
+                                          ),
+                                        )
+                                      else
+                                        SizedBox(
+                                          height: 32,
+                                          child: ElevatedButton(
+                                            key: const Key(
+                                              'extension_voucher_apply_button',
+                                            ),
+                                            style: ElevatedButton.styleFrom(
+                                              backgroundColor: const Color(
+                                                0xFF0F172A,
+                                              ),
+                                              foregroundColor: Colors.white,
+                                              elevation: 0,
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 12,
+                                                  ),
+                                              shape: RoundedRectangleBorder(
+                                                borderRadius:
+                                                    BorderRadius.circular(8),
+                                              ),
+                                            ),
+                                            onPressed:
+                                                (isSubmitting ||
+                                                    isValidatingVoucher)
+                                                ? null
+                                                : () =>
+                                                      validateExtensionVoucherForSubtotal(
+                                                        extensionSubtotal,
+                                                        codeOverride:
+                                                            voucherController
+                                                                .text,
+                                                      ),
+                                            child: isValidatingVoucher
+                                                ? const SizedBox(
+                                                    width: 14,
+                                                    height: 14,
+                                                    child:
+                                                        CircularProgressIndicator(
+                                                          strokeWidth: 2,
+                                                          color: Colors.white,
+                                                        ),
+                                                  )
+                                                : const Text(
+                                                    'Terapkan',
+                                                    style: TextStyle(
+                                                      fontSize: 11.5,
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                    ),
+                                                  ),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                                if (voucherFeedbackMessage != null) ...[
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    voucherFeedbackMessage!,
+                                    key: const Key(
+                                      'extension_voucher_feedback',
+                                    ),
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: isVoucherFeedbackError
+                                          ? const Color(0xFFDC2626)
+                                          : const Color(0xFF059669),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                              if (!isIncrease &&
+                                  (showMultiplierClampWarning ||
+                                      isEndAtInPast)) ...[
+                                const SizedBox(height: 10),
+                                Container(
+                                  key: const Key(
+                                    'reduction_past_current_time_warning',
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 9,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFFEF2F2),
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(
+                                      color: const Color(0xFFFECACA),
+                                    ),
+                                  ),
+                                  child: const Row(
+                                    children: [
+                                      Icon(
+                                        Icons.warning_amber_rounded,
+                                        size: 16,
+                                        color: Color(0xFFDC2626),
+                                      ),
+                                      SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          'Batas pengembalian baru tidak boleh lebih awal dari waktu sekarang.',
+                                          style: TextStyle(
+                                            color: Color(0xFFDC2626),
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
                               ],
-                            ),
-                            const SizedBox(height: 4),
-                            const Text(
-                              'Otorisasi PIN Manager diperlukan untuk pengeluaran kas refund.',
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: AppColors.textSecondary,
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            TextField(
-                              controller: pinController,
-                              obscureText: true,
-                              keyboardType: TextInputType.number,
-                              maxLength: 6,
-                              onChanged: (_) => setModalState(() {}),
-                              decoration: InputDecoration(
-                                labelText: 'PIN Manager *',
-                                hintText: '6 digit PIN Manager',
-                                prefixIcon: const Icon(
-                                  Icons.lock_outline_rounded,
-                                  size: 18,
+                              const SizedBox(height: 14),
+
+                              // 3. Before-vs-After Comparison Summary Card
+                              Container(
+                                key: const Key(
+                                  'duration_comparison_summary_card',
                                 ),
-                                filled: true,
-                                fillColor: AppColors.surfaceMuted,
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(8),
-                                  borderSide: const BorderSide(
-                                    color: AppColors.border,
+                                padding: const EdgeInsets.all(14),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFF8FAFC),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: const Color(0xFFE2E8F0),
+                                    width: 1,
                                   ),
                                 ),
-                                contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 10,
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    if (currentEndAt != null) ...[
+                                      Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.spaceBetween,
+                                        children: [
+                                          const Expanded(
+                                            child: Text(
+                                              'Jadwal Kembali Saat Ini',
+                                              style: TextStyle(
+                                                color: Color(0xFF64748B),
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w500,
+                                              ),
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Text(
+                                            DateFormatter.formatFull(
+                                              currentEndAt,
+                                            ),
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w600,
+                                              fontSize: 12,
+                                              color: Color(0xFF475569),
+                                              fontFeatures: [
+                                                FontFeature.tabularFigures(),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 8),
+                                    ],
+                                    if (newEndAt != null) ...[
+                                      Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.spaceBetween,
+                                        children: [
+                                          const Expanded(
+                                            child: Text(
+                                              'Jadwal Kembali Baru',
+                                              style: TextStyle(
+                                                color: Color(0xFF0F172A),
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Text(
+                                            DateFormatter.formatFull(newEndAt),
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w700,
+                                              fontSize: 12,
+                                              color: Color(0xFF0F172A),
+                                              fontFeatures: [
+                                                FontFeature.tabularFigures(),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 10),
+                                      const Divider(
+                                        height: 1,
+                                        thickness: 1,
+                                        color: Color(0xFFE2E8F0),
+                                      ),
+                                      const SizedBox(height: 10),
+                                    ],
+                                    Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        const Expanded(
+                                          child: Text(
+                                            'Tagihan Awal',
+                                            style: TextStyle(
+                                              color: Color(0xFF64748B),
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w500,
+                                            ),
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Text(
+                                          CurrencyFormatter.format(
+                                            originalTotalBill,
+                                          ),
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w600,
+                                            fontSize: 12,
+                                            color: Color(0xFF475569),
+                                            fontFeatures: [
+                                              FontFeature.tabularFigures(),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            isIncrease
+                                                ? 'Biaya Tambahan ($totalDeltaHours Jam)'
+                                                : 'Potongan Biaya ($totalDeltaHours Jam)',
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w600,
+                                              fontSize: 12,
+                                              color: Color(0xFF64748B),
+                                            ),
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Text(
+                                          isIncrease
+                                              ? '+ ${CurrencyFormatter.format(extensionSubtotal)}'
+                                              : '- ${CurrencyFormatter.format(totalAdjustmentAmount)}',
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.w700,
+                                            fontSize: 13,
+                                            color: isIncrease
+                                                ? const Color(0xFF0F172A)
+                                                : AppColors.success,
+                                            fontFeatures: const [
+                                              FontFeature.tabularFigures(),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    if (isIncrease &&
+                                        hasAppliedVoucher &&
+                                        effectiveVoucherDiscount > 0) ...[
+                                      const SizedBox(height: 8),
+                                      Row(
+                                        key: const Key(
+                                          'summary_voucher_discount_row',
+                                        ),
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.spaceBetween,
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              'Diskon Voucher ($appliedVoucherCode)',
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.w600,
+                                                fontSize: 12,
+                                                color: Color(0xFF059669),
+                                              ),
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Text(
+                                            '- ${CurrencyFormatter.format(effectiveVoucherDiscount)}',
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w700,
+                                              fontSize: 12.5,
+                                              color: Color(0xFF059669),
+                                              fontFeatures: [
+                                                FontFeature.tabularFigures(),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 8),
+                                      Row(
+                                        key: const Key(
+                                          'summary_net_extension_row',
+                                        ),
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.spaceBetween,
+                                        children: [
+                                          const Expanded(
+                                            child: Text(
+                                              'Biaya Perpanjangan Bersih',
+                                              style: TextStyle(
+                                                fontWeight: FontWeight.w600,
+                                                fontSize: 12,
+                                                color: Color(0xFF0F172A),
+                                              ),
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Text(
+                                            '+ ${CurrencyFormatter.format(netExtensionAmount)}',
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w700,
+                                              fontSize: 12.5,
+                                              color: Color(0xFF0F172A),
+                                              fontFeatures: [
+                                                FontFeature.tabularFigures(),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                    const SizedBox(height: 10),
+                                    const Divider(
+                                      height: 1,
+                                      thickness: 1,
+                                      color: Color(0xFFE2E8F0),
+                                    ),
+                                    const SizedBox(height: 10),
+                                    Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        const Expanded(
+                                          child: Text(
+                                            'Estimasi Total Tagihan Baru',
+                                            style: TextStyle(
+                                              fontWeight: FontWeight.w700,
+                                              fontSize: 13,
+                                              color: Color(0xFF0F172A),
+                                            ),
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Text(
+                                          CurrencyFormatter.format(
+                                            estimatedNewTotal,
+                                          ),
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w800,
+                                            fontSize: 16,
+                                            color: Color(0xFF0F172A),
+                                            letterSpacing: -0.3,
+                                            fontFeatures: [
+                                              FontFeature.tabularFigures(),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
                                 ),
-                                counterText: '',
+                              ),
+                              const SizedBox(height: 14),
+
+                              // Conditional Refund & PIN Manager Card
+                              if (!isIncrease &&
+                                  isValidAdjustment &&
+                                  refundDue > 0) ...[
+                                Container(
+                                  key: const Key('duration_refund_pin_card'),
+                                  padding: const EdgeInsets.all(14),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFFFFBEB),
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(
+                                      color: const Color(0xFFFDE68A),
+                                    ),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          const Icon(
+                                            Icons.payments_outlined,
+                                            size: 18,
+                                            color: Color(0xFFD97706),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                            child: Text(
+                                              'Pengembalian Dana (Refund): ${CurrencyFormatter.format(refundDue)}',
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.w800,
+                                                fontSize: 12.5,
+                                                color: Color(0xFF0F172A),
+                                              ),
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 4),
+                                      const Text(
+                                        'Otorisasi PIN Manager diperlukan untuk pengeluaran kas refund.',
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          color: Color(0xFF64748B),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 12),
+                                      TextField(
+                                        key: const Key(
+                                          'duration_manager_pin_field',
+                                        ),
+                                        controller: pinController,
+                                        obscureText: true,
+                                        keyboardType: TextInputType.number,
+                                        maxLength: 6,
+                                        onChanged: (_) => setModalState(() {}),
+                                        decoration: InputDecoration(
+                                          labelText: 'PIN Manager *',
+                                          hintText: '6 digit PIN Manager',
+                                          prefixIcon: const Icon(
+                                            Icons.lock_outline_rounded,
+                                            size: 18,
+                                          ),
+                                          filled: true,
+                                          fillColor: const Color(0xFFFFFFFF),
+                                          border: OutlineInputBorder(
+                                            borderRadius: BorderRadius.circular(
+                                              10,
+                                            ),
+                                            borderSide: const BorderSide(
+                                              color: Color(0xFFE2E8F0),
+                                            ),
+                                          ),
+                                          enabledBorder: OutlineInputBorder(
+                                            borderRadius: BorderRadius.circular(
+                                              10,
+                                            ),
+                                            borderSide: const BorderSide(
+                                              color: Color(0xFFE2E8F0),
+                                            ),
+                                          ),
+                                          contentPadding:
+                                              const EdgeInsets.symmetric(
+                                                horizontal: 12,
+                                                vertical: 10,
+                                              ),
+                                          counterText: '',
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 14),
+                              ],
+
+                              if (!isIncrease) ...[
+                                TextField(
+                                  controller: reasonController,
+                                  decoration: InputDecoration(
+                                    labelText:
+                                        'Alasan Pengurangan Durasi (Opsional)',
+                                    hintText:
+                                        'mis. Pelanggan selesai lebih awal',
+                                    prefixIcon: const Icon(
+                                      Icons.notes_rounded,
+                                      size: 20,
+                                    ),
+                                    filled: true,
+                                    fillColor: const Color(0xFFF8FAFC),
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(10),
+                                      borderSide: const BorderSide(
+                                        color: Color(0xFFE2E8F0),
+                                      ),
+                                    ),
+                                    enabledBorder: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(10),
+                                      borderSide: const BorderSide(
+                                        color: Color(0xFFE2E8F0),
+                                      ),
+                                    ),
+                                    contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                      vertical: 12,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+
+                    // 4. Pinned Bottom Action Hierarchy with SafeArea
+                    const Divider(
+                      height: 1,
+                      thickness: 1,
+                      color: Color(0xFFF1F5F9),
+                    ),
+                    SafeArea(
+                      top: false,
+                      minimum: const EdgeInsets.only(bottom: 12),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (isIncrease) ...[
+                              if (hasAppliedVoucher &&
+                                  netExtensionAmount <= 0) ...[
+                                SizedBox(
+                                  height: 48,
+                                  child: ElevatedButton(
+                                    key: const Key(
+                                      'duration_confirm_free_voucher_button',
+                                    ),
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: const Color(0xFF0F172A),
+                                      foregroundColor: Colors.white,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      elevation: 0,
+                                    ),
+                                    onPressed: isSubmitting
+                                        ? null
+                                        : () async {
+                                            setModalState(
+                                              () => isSubmitting = true,
+                                            );
+                                            try {
+                                              await ref
+                                                  .read(
+                                                    bookingRepositoryProvider,
+                                                  )
+                                                  .adjustDuration(
+                                                    bookingId: bookingId,
+                                                    bookingItemId:
+                                                        activeTarget.itemId,
+                                                    direction: 'increase',
+                                                    hoursDelta: totalDeltaHours,
+                                                    additionalFee: 0.0,
+                                                    extensionSubtotal:
+                                                        extensionSubtotal,
+                                                    voucherCode:
+                                                        appliedVoucherCode,
+                                                    voucherId: appliedVoucherId,
+                                                  );
+                                              if (ctx.mounted) {
+                                                Navigator.pop(ctx);
+                                              }
+                                              _invalidateQueueProviders(ref);
+                                              onRefresh?.call();
+                                              if (context.mounted) {
+                                                ScaffoldMessenger.of(
+                                                  context,
+                                                ).showSnackBar(
+                                                  SnackBar(
+                                                    content: Text(
+                                                      'Perpanjangan sewa $totalDeltaHours jam berhasil dikonfirmasi (Gratis Voucher)!',
+                                                    ),
+                                                    backgroundColor:
+                                                        AppColors.success,
+                                                  ),
+                                                );
+                                              }
+                                            } catch (e) {
+                                              setModalState(
+                                                () => isSubmitting = false,
+                                              );
+                                              if (context.mounted) {
+                                                ScaffoldMessenger.of(
+                                                  context,
+                                                ).showSnackBar(
+                                                  SnackBar(
+                                                    content: Text('Gagal: $e'),
+                                                    backgroundColor:
+                                                        AppColors.danger,
+                                                  ),
+                                                );
+                                              }
+                                            }
+                                          },
+                                    child: isSubmitting
+                                        ? const SizedBox(
+                                            height: 18,
+                                            width: 18,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                              color: Colors.white,
+                                            ),
+                                          )
+                                        : const Text(
+                                            'Konfirmasi Perpanjangan (Gratis Voucher)',
+                                            style: TextStyle(
+                                              fontWeight: FontWeight.w700,
+                                              fontSize: 13.5,
+                                            ),
+                                          ),
+                                  ),
+                                ),
+                              ] else ...[
+                                SizedBox(
+                                  height: 48,
+                                  child: ElevatedButton(
+                                    key: const Key(
+                                      'duration_process_payment_button',
+                                    ),
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: const Color(0xFF0F172A),
+                                      foregroundColor: Colors.white,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      elevation: 0,
+                                    ),
+                                    onPressed: isSubmitting
+                                        ? null
+                                        : () async {
+                                            Navigator.pop(ctx);
+                                            final result =
+                                                await Navigator.push<
+                                                  PaymentResult
+                                                >(
+                                                  context,
+                                                  MaterialPageRoute(
+                                                    builder: (_) => PaymentPage(
+                                                      paymentContext:
+                                                          PaymentContext.extension(
+                                                            booking: item,
+                                                            bookingId:
+                                                                bookingId,
+                                                            bookingCode:
+                                                                bookingCode,
+                                                            customerName:
+                                                                customerName,
+                                                            deviceModel:
+                                                                activeTarget
+                                                                    .shortName,
+                                                            additionalHours:
+                                                                totalDeltaHours,
+                                                            extensionFee:
+                                                                netExtensionAmount,
+                                                            extraPayload: {
+                                                              if (activeTarget
+                                                                      .itemId !=
+                                                                  null)
+                                                                'booking_item_id':
+                                                                    activeTarget
+                                                                        .itemId,
+                                                              if (selectedOption
+                                                                      .rateId !=
+                                                                  null)
+                                                                'rate_id':
+                                                                    selectedOption
+                                                                        .rateId,
+                                                              'multiplier':
+                                                                  multiplier,
+                                                              'extension_subtotal':
+                                                                  extensionSubtotal,
+                                                              'net_extension_amount':
+                                                                  netExtensionAmount,
+                                                              if (hasAppliedVoucher) ...{
+                                                                'voucher_code':
+                                                                    appliedVoucherCode,
+                                                                'voucher_id':
+                                                                    ?appliedVoucherId,
+                                                                'discount_amount':
+                                                                    effectiveVoucherDiscount,
+                                                              },
+                                                            },
+                                                          ),
+                                                    ),
+                                                  ),
+                                                );
+
+                                            if (result != null &&
+                                                result.isSuccess) {
+                                              _invalidateQueueProviders(ref);
+                                              onRefresh?.call();
+                                              if (context.mounted) {
+                                                ScaffoldMessenger.of(
+                                                  context,
+                                                ).showSnackBar(
+                                                  SnackBar(
+                                                    content: Text(
+                                                      'Perpanjangan sewa $totalDeltaHours jam berhasil dibayar & diperbarui!',
+                                                    ),
+                                                    backgroundColor:
+                                                        AppColors.success,
+                                                  ),
+                                                );
+                                              }
+                                            }
+                                          },
+                                    child: const Text(
+                                      'Proses Pembayaran',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 13.5,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                SizedBox(
+                                  height: 46,
+                                  child: OutlinedButton.icon(
+                                    key: const Key('duration_pay_later_button'),
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: const Color(0xFF0F172A),
+                                      side: const BorderSide(
+                                        color: Color(0xFFE2E8F0),
+                                        width: 1.2,
+                                      ),
+                                      backgroundColor: const Color(0xFFFFFFFF),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 14,
+                                      ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                    ),
+                                    onPressed: isSubmitting
+                                        ? null
+                                        : () async {
+                                            setModalState(
+                                              () => isSubmitting = true,
+                                            );
+                                            try {
+                                              await ref
+                                                  .read(
+                                                    bookingRepositoryProvider,
+                                                  )
+                                                  .adjustDuration(
+                                                    bookingId: bookingId,
+                                                    bookingItemId:
+                                                        activeTarget.itemId,
+                                                    direction: 'increase',
+                                                    hoursDelta: totalDeltaHours,
+                                                    additionalFee:
+                                                        netExtensionAmount,
+                                                    extensionSubtotal:
+                                                        extensionSubtotal,
+                                                    voucherCode:
+                                                        hasAppliedVoucher
+                                                        ? appliedVoucherCode
+                                                        : null,
+                                                    voucherId: hasAppliedVoucher
+                                                        ? appliedVoucherId
+                                                        : null,
+                                                  );
+                                              if (ctx.mounted) {
+                                                Navigator.pop(ctx);
+                                              }
+                                              _invalidateQueueProviders(ref);
+                                              onRefresh?.call();
+                                              if (context.mounted) {
+                                                ScaffoldMessenger.of(
+                                                  context,
+                                                ).showSnackBar(
+                                                  SnackBar(
+                                                    content: Text(
+                                                      'Sewa diperpanjang $totalDeltaHours jam (tagihan dicatat).',
+                                                    ),
+                                                  ),
+                                                );
+                                              }
+                                            } catch (e) {
+                                              setModalState(
+                                                () => isSubmitting = false,
+                                              );
+                                              if (context.mounted) {
+                                                ScaffoldMessenger.of(
+                                                  context,
+                                                ).showSnackBar(
+                                                  SnackBar(
+                                                    content: Text('Gagal: $e'),
+                                                    backgroundColor:
+                                                        AppColors.danger,
+                                                  ),
+                                                );
+                                              }
+                                            }
+                                          },
+                                    icon: isSubmitting
+                                        ? const SizedBox(
+                                            height: 16,
+                                            width: 16,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                            ),
+                                          )
+                                        : const Icon(
+                                            Icons.receipt_long_outlined,
+                                            size: 16,
+                                            color: Color(0xFF0F172A),
+                                          ),
+                                    label: const Text(
+                                      'Catat ke Tagihan (Bayar Nanti)',
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: Color(0xFF0F172A),
+                                      ),
+                                      textAlign: TextAlign.center,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ] else ...[
+                              SizedBox(
+                                height: 48,
+                                child: ElevatedButton(
+                                  key: const Key(
+                                    'duration_confirm_reduction_button',
+                                  ),
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: canSubmitReduction
+                                        ? const Color(0xFF0F172A)
+                                        : const Color(0xFFF1F5F9),
+                                    foregroundColor: canSubmitReduction
+                                        ? Colors.white
+                                        : const Color(0xFF94A3B8),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    elevation: 0,
+                                  ),
+                                  onPressed:
+                                      (!canSubmitReduction || isSubmitting)
+                                      ? null
+                                      : () async {
+                                          setModalState(
+                                            () => isSubmitting = true,
+                                          );
+                                          try {
+                                            await ref
+                                                .read(bookingRepositoryProvider)
+                                                .adjustDuration(
+                                                  bookingId: bookingId,
+                                                  bookingItemId:
+                                                      activeTarget.itemId,
+                                                  direction: 'decrease',
+                                                  hoursDelta: totalDeltaHours,
+                                                  additionalFee: fee,
+                                                  managerPin: refundDue > 0
+                                                      ? pinController.text
+                                                            .trim()
+                                                      : null,
+                                                  reason:
+                                                      reasonController.text
+                                                          .trim()
+                                                          .isNotEmpty
+                                                      ? reasonController.text
+                                                            .trim()
+                                                      : null,
+                                                );
+                                            if (ctx.mounted) Navigator.pop(ctx);
+                                            _invalidateQueueProviders(ref);
+                                            onRefresh?.call();
+                                            if (context.mounted) {
+                                              final refundText = refundDue > 0
+                                                  ? ' Refund ${CurrencyFormatter.format(refundDue)} dicatat.'
+                                                  : '';
+                                              ScaffoldMessenger.of(
+                                                context,
+                                              ).showSnackBar(
+                                                SnackBar(
+                                                  content: Text(
+                                                    'Durasi sewa berhasil dikurangi $totalDeltaHours jam.$refundText',
+                                                  ),
+                                                  backgroundColor:
+                                                      AppColors.success,
+                                                ),
+                                              );
+                                            }
+                                          } catch (e) {
+                                            setModalState(
+                                              () => isSubmitting = false,
+                                            );
+                                            if (context.mounted) {
+                                              ScaffoldMessenger.of(
+                                                context,
+                                              ).showSnackBar(
+                                                SnackBar(
+                                                  content: Text('Gagal: $e'),
+                                                  backgroundColor:
+                                                      AppColors.danger,
+                                                ),
+                                              );
+                                            }
+                                          }
+                                        },
+                                  child: isSubmitting
+                                      ? const SizedBox(
+                                          height: 18,
+                                          width: 18,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                            color: Colors.white,
+                                          ),
+                                        )
+                                      : const Text(
+                                          'Konfirmasi Pengurangan Durasi',
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.w700,
+                                            fontSize: 13.5,
+                                          ),
+                                        ),
+                                ),
+                              ),
+                            ],
+                            const SizedBox(height: 6),
+                            SizedBox(
+                              height: 44,
+                              child: TextButton(
+                                key: const Key('duration_cancel_button'),
+                                onPressed: () => Navigator.pop(ctx),
+                                child: const Text(
+                                  'Batal',
+                                  style: TextStyle(
+                                    color: Color(0xFF64748B),
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 13.5,
+                                  ),
+                                ),
                               ),
                             ),
                           ],
                         ),
                       ),
-                      const SizedBox(height: 14),
-                    ],
-
-                    if (!isIncrease) ...[
-                      TextField(
-                        controller: reasonController,
-                        decoration: InputDecoration(
-                          labelText: 'Alasan Pengurangan Durasi (Opsional)',
-                          hintText: 'mis. Pelanggan selesai lebih awal',
-                          prefixIcon: const Icon(Icons.notes_rounded, size: 20),
-                          filled: true,
-                          fillColor: AppColors.surface,
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 12,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                    ],
-
-                    if (isIncrease) ...[
-                      ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.obsidian,
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          elevation: 0,
-                        ),
-                        onPressed: isSubmitting
-                            ? null
-                            : () async {
-                                Navigator.pop(ctx);
-                                final result =
-                                    await Navigator.push<PaymentResult>(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (_) => PaymentPage(
-                                          paymentContext:
-                                              PaymentContext.extension(
-                                                booking: item,
-                                                bookingId: bookingId,
-                                                bookingCode: bookingCode,
-                                                customerName: customerName,
-                                                deviceModel:
-                                                    activeTarget.shortName,
-                                                additionalHours:
-                                                    totalDeltaHours,
-                                                extensionFee: fee,
-                                                extraPayload: {
-                                                  if (activeTarget.itemId !=
-                                                      null)
-                                                    'booking_item_id':
-                                                        activeTarget.itemId,
-                                                  if (selectedOption.rateId !=
-                                                      null)
-                                                    'rate_id':
-                                                        selectedOption.rateId,
-                                                  'multiplier': multiplier,
-                                                },
-                                              ),
-                                        ),
-                                      ),
-                                    );
-
-                                if (result != null && result.isSuccess) {
-                                  _invalidateQueueProviders(ref);
-                                  onRefresh?.call();
-                                  if (context.mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text(
-                                          'Perpanjangan sewa $totalDeltaHours jam berhasil dibayar & diperbarui!',
-                                        ),
-                                        backgroundColor: AppColors.success,
-                                      ),
-                                    );
-                                  }
-                                }
-                              },
-                        child: const Text(
-                          'Proses pembayaran',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: AppColors.obsidian,
-                          side: const BorderSide(
-                            color: AppColors.border,
-                            width: 1.2,
-                          ),
-                          backgroundColor: AppColors.surface,
-                          padding: const EdgeInsets.symmetric(
-                            vertical: 12,
-                            horizontal: 14,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                        ),
-                        onPressed: isSubmitting
-                            ? null
-                            : () async {
-                                setModalState(() => isSubmitting = true);
-                                try {
-                                  await ref
-                                      .read(bookingRepositoryProvider)
-                                      .adjustDuration(
-                                        bookingId: bookingId,
-                                        bookingItemId: activeTarget.itemId,
-                                        direction: 'increase',
-                                        hoursDelta: totalDeltaHours,
-                                        additionalFee: fee,
-                                      );
-                                  if (ctx.mounted) Navigator.pop(ctx);
-                                  _invalidateQueueProviders(ref);
-                                  onRefresh?.call();
-                                  if (context.mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text(
-                                          'Sewa diperpanjang $totalDeltaHours jam (tagihan dicatat).',
-                                        ),
-                                      ),
-                                    );
-                                  }
-                                } catch (e) {
-                                  setModalState(() => isSubmitting = false);
-                                  if (context.mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text('Gagal: $e'),
-                                        backgroundColor: AppColors.danger,
-                                      ),
-                                    );
-                                  }
-                                }
-                              },
-                        icon: isSubmitting
-                            ? const SizedBox(
-                                height: 16,
-                                width: 16,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : const Icon(
-                                Icons.receipt_long_outlined,
-                                size: 16,
-                                color: AppColors.obsidian,
-                              ),
-                        label: const Text(
-                          'Perpanjang Tanpa Bayar Langsung (Catat ke Tagihan)',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.obsidian,
-                          ),
-                          textAlign: TextAlign.center,
-                        ),
-                      ),
-                    ] else ...[
-                      ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: canSubmitReduction
-                              ? AppColors.obsidian
-                              : AppColors.surfaceMuted,
-                          foregroundColor: canSubmitReduction
-                              ? Colors.white
-                              : AppColors.textMuted,
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          elevation: 0,
-                        ),
-                        onPressed: (!canSubmitReduction || isSubmitting)
-                            ? null
-                            : () async {
-                                setModalState(() => isSubmitting = true);
-                                try {
-                                  await ref
-                                      .read(bookingRepositoryProvider)
-                                      .adjustDuration(
-                                        bookingId: bookingId,
-                                        bookingItemId: activeTarget.itemId,
-                                        direction: 'decrease',
-                                        hoursDelta: totalDeltaHours,
-                                        additionalFee: fee,
-                                        managerPin: refundDue > 0
-                                            ? pinController.text.trim()
-                                            : null,
-                                        reason:
-                                            reasonController.text
-                                                .trim()
-                                                .isNotEmpty
-                                            ? reasonController.text.trim()
-                                            : null,
-                                      );
-                                  if (ctx.mounted) Navigator.pop(ctx);
-                                  _invalidateQueueProviders(ref);
-                                  onRefresh?.call();
-                                  if (context.mounted) {
-                                    final refundText = refundDue > 0
-                                        ? ' Refund ${CurrencyFormatter.format(refundDue)} dicatat.'
-                                        : '';
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text(
-                                          'Durasi sewa berhasil dikurangi $totalDeltaHours jam.$refundText',
-                                        ),
-                                        backgroundColor: AppColors.success,
-                                      ),
-                                    );
-                                  }
-                                } catch (e) {
-                                  setModalState(() => isSubmitting = false);
-                                  if (context.mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text('Gagal: $e'),
-                                        backgroundColor: AppColors.danger,
-                                      ),
-                                    );
-                                  }
-                                }
-                              },
-                        child: isSubmitting
-                            ? const SizedBox(
-                                height: 18,
-                                width: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.white,
-                                ),
-                              )
-                            : const Text(
-                                'Konfirmasi Pengurangan Durasi',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 13,
-                                ),
-                              ),
-                      ),
-                      const SizedBox(height: 8),
-                      TextButton(
-                        onPressed: () => Navigator.pop(ctx),
-                        child: const Text(
-                          'Batal',
-                          style: TextStyle(
-                            color: AppColors.textSecondary,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ],
+                    ),
                   ],
                 ),
               ),
@@ -2643,7 +3563,7 @@ class RentalQueueActions {
                 color: Colors.transparent,
                 child: InkWell(
                   key: const Key('duration_multiplier_increment'),
-                  onTap: canIncrement ? onIncrement : null,
+                  onTap: !isSubmitting ? onIncrement : null,
                   borderRadius: const BorderRadius.horizontal(
                     right: Radius.circular(9),
                   ),

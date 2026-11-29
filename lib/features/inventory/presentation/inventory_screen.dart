@@ -9,6 +9,7 @@ import '../../../core/network/api_client.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/debounced_search_controller.dart';
 import '../../../core/widgets/skeleton_loading.dart';
+import '../../../core/widgets/spotlight_tour_overlay.dart';
 import '../../../shared/widgets/business_selector_sheet.dart';
 import '../../auth/providers/business_provider.dart';
 import '../../cashier/presentation/widgets/report_shared_widgets.dart'
@@ -16,6 +17,7 @@ import '../../cashier/presentation/widgets/report_shared_widgets.dart'
 import '../../home/providers/dashboard_provider.dart';
 import '../providers/asset_provider.dart';
 import 'add_product_sheet.dart';
+import 'bulk_inventory_import_screen.dart';
 
 class InventoryScreen extends ConsumerStatefulWidget {
   final String? initialStatusFilter;
@@ -170,6 +172,22 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
   final Set<String> _expandedModelKeys = <String>{};
   String _searchQuery = '';
 
+  final GlobalKey _emptyStepsStripSpotlightKey =
+      GlobalKey(debugLabel: 'inventory_empty_steps_strip_spotlight');
+  final GlobalKey _populatedModelConceptSpotlightKey =
+      GlobalKey(debugLabel: 'inventory_populated_model_concept_spotlight');
+  final GlobalKey _emptyImportSpotlightKey =
+      GlobalKey(debugLabel: 'inventory_empty_import_spotlight');
+  final GlobalKey _populatedImportSpotlightKey =
+      GlobalKey(debugLabel: 'inventory_populated_import_spotlight');
+  final GlobalKey _emptyAddModelSpotlightKey =
+      GlobalKey(debugLabel: 'inventory_empty_add_model_spotlight');
+  final GlobalKey _populatedAddModelSpotlightKey =
+      GlobalKey(debugLabel: 'inventory_populated_add_model_spotlight');
+
+  Timer? _spotlightSettleTimer;
+  bool _spotlightCheckScheduled = false;
+
   final List<Map<String, dynamic>> _extraAssets = [];
   int _currentAssetPage = 1;
   bool _hasMoreAssets = true;
@@ -248,6 +266,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
   void initState() {
     super.initState();
     _scrollController.addListener(_onAssetsScroll);
+    ScreenTourManager.addVisibilityListener(_handleInventoryVisibilityTick);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (widget.initialStatusFilter != null) {
@@ -260,12 +279,150 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
     });
   }
 
+  void _handleInventoryVisibilityTick() {
+    if (!mounted) return;
+    final visible = ScreenTourManager.isContextVisible(
+      context,
+      screenKey: ScreenTourManager.inventoryKey,
+    );
+    if (!visible) {
+      if (_spotlightSettleTimer?.isActive ?? false) {
+        _spotlightSettleTimer?.cancel();
+        _spotlightCheckScheduled = false;
+        ScreenTourManager.nextGeneration();
+      }
+      if (ScreenTourManager.activeScreenKey == ScreenTourManager.inventoryKey ||
+          ScreenTourManager.controller.hostContext == context) {
+        ScreenTourManager.dismissActiveTour();
+      }
+    } else if (!_spotlightCheckScheduled) {
+      final hasBusiness = ref.read(businessProvider).activeBusinessId != null;
+      final assetsAsync = ref.read(inventoryListProvider);
+      final productsAsync = ref.read(productsProvider);
+      final isInitialLoading =
+          (assetsAsync.isLoading && !assetsAsync.hasValue) &&
+          (productsAsync.isLoading && !productsAsync.hasValue);
+      _maybeScheduleInventorySpotlightTour(
+        hasBusiness: hasBusiness,
+        isInitialLoading: isInitialLoading,
+      );
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final tickerEnabled = TickerMode.valuesOf(context).enabled;
+    if (!tickerEnabled) {
+      if (_spotlightSettleTimer?.isActive ?? false) {
+        _spotlightSettleTimer?.cancel();
+        _spotlightCheckScheduled = false;
+      }
+      if (ScreenTourManager.activeScreenKey == ScreenTourManager.inventoryKey ||
+          ScreenTourManager.controller.hostContext == context) {
+        ScreenTourManager.dismissActiveTour();
+      }
+    }
+  }
+
   @override
   void dispose() {
+    ScreenTourManager.removeVisibilityListener(_handleInventoryVisibilityTick);
+    _spotlightSettleTimer?.cancel();
+    if (ScreenTourManager.activeScreenKey == ScreenTourManager.inventoryKey ||
+        ScreenTourManager.controller.hostContext == context) {
+      ScreenTourManager.dismissActiveTour();
+    }
     _searchDebouncer.dispose();
     _scrollController.dispose();
     _searchController.dispose();
     super.dispose();
+  }
+
+  List<SpotlightStep> _buildInventorySpotlightSteps() {
+    return [
+      SpotlightStep(
+        targetKey: _emptyStepsStripSpotlightKey,
+        candidateKeys: [_populatedModelConceptSpotlightKey],
+        title: 'Bedakan Model & Unit Fisik',
+        description:
+            'Model menyimpan nama barang & paket tarif sewa, sedangkan Unit adalah stok fisik nyata lengkap dengan kode stiker atau plat nomor.',
+      ),
+      SpotlightStep(
+        targetKey: _emptyImportSpotlightKey,
+        candidateKeys: [_populatedImportSpotlightKey],
+        title: 'Impor Sekaligus dari WA & Excel',
+        description:
+            'Punya daftar stok di catatan WhatsApp atau file Excel? Tempel teks atau unggah spreadsheet untuk memasukkan puluhan unit dalam 30 detik.',
+      ),
+      SpotlightStep(
+        targetKey: _emptyAddModelSpotlightKey,
+        candidateKeys: [_populatedAddModelSpotlightKey],
+        title: 'Tambah Barang Secara Manual',
+        description:
+            'Buat model barang baru satu per satu, atur tarif per jam atau harian, lalu daftarkan unit fisiknya secara manual.',
+      ),
+    ];
+  }
+
+  void _startInventorySpotlightTour({bool force = false, int? expectedGen}) {
+    if (!mounted) return;
+    if (force) {
+      ScreenTourManager.startTour(
+        context,
+        screenKey: ScreenTourManager.inventoryKey,
+        steps: _buildInventorySpotlightSteps(),
+        force: true,
+      );
+      return;
+    }
+    ScreenTourManager.maybeStartTour(
+      context,
+      screenKey: ScreenTourManager.inventoryKey,
+      expectedGenerationId: expectedGen,
+      steps: _buildInventorySpotlightSteps(),
+    ).then((started) async {
+      if (!started && mounted) {
+        final seen =
+            await ScreenTourManager.hasSeenTour(ScreenTourManager.inventoryKey);
+        if (!seen) {
+          _spotlightCheckScheduled = false;
+        }
+      }
+    });
+  }
+
+  void _maybeScheduleInventorySpotlightTour({
+    required bool hasBusiness,
+    required bool isInitialLoading,
+  }) {
+    if (!ScreenTourManager.isContextVisible(
+      context,
+      screenKey: ScreenTourManager.inventoryKey,
+    )) {
+      if (_spotlightSettleTimer?.isActive ?? false) {
+        _spotlightSettleTimer?.cancel();
+        _spotlightCheckScheduled = false;
+      }
+      return;
+    }
+    if (_spotlightCheckScheduled || !hasBusiness || isInitialLoading) return;
+
+    _spotlightCheckScheduled = true;
+    final scheduledGen = ScreenTourManager.tourGenerationId;
+    _spotlightSettleTimer?.cancel();
+    _spotlightSettleTimer = Timer(const Duration(milliseconds: 450), () {
+      if (!mounted) return;
+      if (scheduledGen != ScreenTourManager.tourGenerationId ||
+          !ScreenTourManager.isContextVisible(
+            context,
+            screenKey: ScreenTourManager.inventoryKey,
+          )) {
+        _spotlightCheckScheduled = false;
+        return;
+      }
+      _startInventorySpotlightTour(force: false, expectedGen: scheduledGen);
+    });
   }
 
   void _onSearchChanged(String val) {
@@ -319,6 +476,24 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
     final assetsAsync = ref.watch(inventoryListProvider);
     final productsAsync = ref.watch(productsProvider);
 
+    final products = productsAsync.value ?? const <Map<String, dynamic>>[];
+    final rawAssets = assetsAsync.value ?? const <Map<String, dynamic>>[];
+    final hasAnyItems =
+        products.isNotEmpty || rawAssets.isNotEmpty || _extraAssets.isNotEmpty;
+    final hasAnySearchOrFilter =
+        _searchQuery.trim().isNotEmpty ||
+        statusFilter != null ||
+        categoryFilter != null;
+    final isEmptyState = !hasAnyItems && !hasAnySearchOrFilter;
+    final bool isInitialLoading =
+        (assetsAsync.isLoading && !assetsAsync.hasValue) &&
+        (productsAsync.isLoading && !productsAsync.hasValue);
+
+    _maybeScheduleInventorySpotlightTour(
+      hasBusiness: hasBusiness,
+      isInitialLoading: isInitialLoading,
+    );
+
     ref.listen<AsyncValue<List<Map<String, dynamic>>>>(
       inventoryListProvider,
       (previous, next) {
@@ -338,10 +513,12 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
               surfaceTintColor: Colors.transparent,
               centerTitle: false,
               automaticallyImplyLeading: false,
-              titleSpacing: 20,
+              titleSpacing: 16,
               toolbarHeight: 62,
               title: const Text(
                 'Daftar Aset',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontWeight: FontWeight.w700,
                   fontSize: 22,
@@ -350,11 +527,57 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                 ),
               ),
               actions: [
-                if (bizState.canRegisterUnits)
+                Center(
+                  child: ScreenTourManager.buildHelpActionButton(
+                    key: const Key('inventory_tour_help_button'),
+                    tooltip: 'Panduan Daftar Aset',
+                    onPressed: () => _startInventorySpotlightTour(force: true),
+                  ),
+                ),
+                if (bizState.canRegisterUnits && !isEmptyState) ...[
                   Padding(
-                    padding: const EdgeInsets.only(right: 20),
+                    padding: const EdgeInsets.only(right: 6),
                     child: Center(
                       child: SizedBox(
+                        key: _populatedImportSpotlightKey,
+                        height: 38,
+                        child: OutlinedButton.icon(
+                          key: const Key('inventory_import_button'),
+                          style: OutlinedButton.styleFrom(
+                            backgroundColor: Colors.white,
+                            foregroundColor: const Color(0xFF0F172A),
+                            elevation: 0,
+                            side: const BorderSide(
+                              color: Color(0xFFE2E8F0),
+                              width: 1,
+                            ),
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          onPressed: () => _openBulkImportScreen(context),
+                          icon: const Icon(
+                            Icons.upload_file_outlined,
+                            size: 16,
+                            color: Color(0xFF0F172A),
+                          ),
+                          label: const Text(
+                            'Impor',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(right: 14),
+                    child: Center(
+                      child: SizedBox(
+                        key: _populatedAddModelSpotlightKey,
                         height: 38,
                         child: ElevatedButton(
                           key: const Key('inventory_add_model_button'),
@@ -362,7 +585,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                             backgroundColor: const Color(0xFF0F172A),
                             foregroundColor: Colors.white,
                             elevation: 0,
-                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(10),
                             ),
@@ -379,6 +602,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                       ),
                     ),
                   ),
+                ],
               ],
             )
           : null,
@@ -625,11 +849,14 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
 
     return Column(
       children: [
-        _buildSearchAndFilterBar(
-          hasActiveFilter: statusFilter != null || categoryFilter != null,
-          categoriesAsync: categoriesAsync,
-          categoryFilter: categoryFilter,
-          statusFilter: statusFilter,
+        KeyedSubtree(
+          key: _populatedModelConceptSpotlightKey,
+          child: _buildSearchAndFilterBar(
+            hasActiveFilter: statusFilter != null || categoryFilter != null,
+            categoriesAsync: categoriesAsync,
+            categoryFilter: categoryFilter,
+            statusFilter: statusFilter,
+          ),
         ),
         if (categories.isNotEmpty)
           _buildCategoryQuickFilterStrip(categories, categoryFilter),
@@ -692,7 +919,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
         modelByKey[key] = embeddedModel ??
             <String, dynamic>{
               'id': modelId,
-              'name': asset['model_name']?.toString() ?? 'Model Perangkat',
+              'name': asset['model_name']?.toString() ?? 'Jenis / Model Barang',
             };
       }
       unitsByKey.putIfAbsent(key, () => []).add(asset);
@@ -2086,6 +2313,14 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
     );
   }
 
+  Future<void> _openBulkImportScreen(BuildContext context) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<Map<String, dynamic>>(
+        builder: (ctx) => BulkInventoryImportScreen(onSuccess: _refreshAll),
+      ),
+    );
+  }
+
   Future<void> _openAddProductSheet(BuildContext context) async {
     final createdProduct = await showModalBottomSheet<Map<String, dynamic>>(
       context: context,
@@ -2127,8 +2362,9 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
     required Future<void> Function() onRefresh,
   }) {
     final bool canRegisterUnit = hasModels && onRegisterUnit != null;
-    final String primaryLabel =
-        canRegisterUnit ? '+ Tambah Unit Fisik' : '+ Buat Model Pertama';
+    final String primaryLabel = canRegisterUnit
+        ? '+ Tambah Unit Fisik'
+        : '+ Buat Jenis / Model Barang';
     final VoidCallback primaryAction =
         canRegisterUnit ? onRegisterUnit : onCreateModel;
 
@@ -2144,17 +2380,18 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 400),
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 24, 24, 36),
+                    padding: const EdgeInsets.fromLTRB(24, 16, 24, 28),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        // 1. Icon Badge (52x52, borderRadius: 16, #F8FAFC fill, 1px #E2E8F0 border)
                         Center(
                           child: Container(
-                            width: 56,
-                            height: 56,
+                            width: 52,
+                            height: 52,
                             decoration: BoxDecoration(
-                              color: const Color(0xFFF1F5F9),
+                              color: const Color(0xFFF8FAFC),
                               borderRadius: BorderRadius.circular(16),
                               border: Border.all(
                                 color: const Color(0xFFE2E8F0),
@@ -2170,174 +2407,95 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                           ),
                         ),
                         const SizedBox(height: 16),
+
+                        // 2. Title & Subtitle
                         const Text(
-                          'Belum Ada Inventaris',
+                          'Belum Ada Barang Sewa',
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             fontWeight: FontWeight.w700,
-                            fontSize: 18,
+                            fontSize: 20,
                             color: Color(0xFF0F172A),
                             letterSpacing: -0.3,
                           ),
                         ),
-                        const SizedBox(height: 6),
+                        const SizedBox(height: 8),
                         const Text(
-                          'Buat model katalog terlebih dahulu sebelum mendaftarkan unit fisik.',
+                          'Buat jenis barang & tarif sewa terlebih dahulu, atau pindahkan daftar stok dari WhatsApp / Excel.',
                           textAlign: TextAlign.center,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: Color(0xFF64748B),
                             fontSize: 13,
                             height: 1.45,
                           ),
                         ),
-                        const SizedBox(height: 22),
-                        Container(
-                          padding: const EdgeInsets.all(18),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
-                              color: const Color(0xFFE2E8F0),
-                              width: 1,
+                        const SizedBox(height: 18),
+
+                        // 3. Compact Inline 2-Step Strip
+                        KeyedSubtree(
+                          key: _emptyStepsStripSpotlightKey,
+                          child: Container(
+                            key: const Key('inventory_empty_steps_strip'),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 10,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF8FAFC),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: const Color(0xFFE2E8F0),
+                                width: 1,
+                              ),
+                            ),
+                            child: const Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    '1. Model & Tarif',
+                                    key: Key('inventory_empty_step_1_title'),
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: Color(0xFF475569),
+                                    ),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                Padding(
+                                  padding: EdgeInsets.symmetric(horizontal: 10),
+                                  child: Text(
+                                    '→',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: Color(0xFF64748B),
+                                    ),
+                                  ),
+                                ),
+                                Flexible(
+                                  child: Text(
+                                    '2. Unit Fisik',
+                                    key: Key('inventory_empty_step_2_title'),
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: Color(0xFF475569),
+                                    ),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              IntrinsicHeight(
-                                child: Row(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    SizedBox(
-                                      width: 26,
-                                      child: Column(
-                                        children: [
-                                          Container(
-                                            width: 26,
-                                            height: 26,
-                                            decoration: BoxDecoration(
-                                              color: const Color(0xFF0F172A),
-                                              borderRadius:
-                                                  BorderRadius.circular(8),
-                                            ),
-                                            alignment: Alignment.center,
-                                            child: const Text(
-                                              '1',
-                                              style: TextStyle(
-                                                color: Colors.white,
-                                                fontWeight: FontWeight.w700,
-                                                fontSize: 12.5,
-                                              ),
-                                            ),
-                                          ),
-                                          const SizedBox(height: 4),
-                                          Expanded(
-                                            child: Center(
-                                              child: Container(
-                                                width: 1.5,
-                                                color: const Color(0xFFE2E8F0),
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    const Expanded(
-                                      child: Padding(
-                                        padding: EdgeInsets.only(bottom: 16),
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              'Model & Tarif',
-                                              style: TextStyle(
-                                                fontWeight: FontWeight.w600,
-                                                fontSize: 14,
-                                                color: Color(0xFF0F172A),
-                                              ),
-                                            ),
-                                            SizedBox(height: 3),
-                                            Text(
-                                              'Tipe barang dan harga sewa (mis. iPhone 13, PS5).',
-                                              style: TextStyle(
-                                                fontSize: 12.5,
-                                                color: Color(0xFF64748B),
-                                                height: 1.4,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Container(
-                                    width: 26,
-                                    height: 26,
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFFF1F5F9),
-                                      borderRadius: BorderRadius.circular(8),
-                                      border: Border.all(
-                                        color: const Color(0xFFE2E8F0),
-                                        width: 1,
-                                      ),
-                                    ),
-                                    alignment: Alignment.center,
-                                    child: const Text(
-                                      '2',
-                                      style: TextStyle(
-                                        color: Color(0xFF475569),
-                                        fontWeight: FontWeight.w700,
-                                        fontSize: 12.5,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  const Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          'Unit Fisik',
-                                          key: Key(
-                                            'inventory_empty_step_2_title',
-                                          ),
-                                          style: TextStyle(
-                                            fontWeight: FontWeight.w600,
-                                            fontSize: 14,
-                                            color: Color(0xFF0F172A),
-                                          ),
-                                        ),
-                                        SizedBox(height: 3),
-                                        Text(
-                                          'Stok nyata siap sewa lengkap dengan nomor seri / barcode.',
-                                          style: TextStyle(
-                                            fontSize: 12.5,
-                                            color: Color(0xFF64748B),
-                                            height: 1.4,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
                         ),
-                        const SizedBox(height: 18),
-                        if (canRegisterUnits)
+                        const SizedBox(height: 22),
+
+                        // 4. Strict 1-Primary + 1-Secondary Action Pair
+                        if (canRegisterUnits) ...[
                           SizedBox(
+                            key: _emptyAddModelSpotlightKey,
                             width: double.infinity,
                             height: 48,
                             child: ElevatedButton(
@@ -2359,8 +2517,55 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                                 ),
                               ),
                             ),
-                          )
-                        else
+                          ),
+                          const SizedBox(height: 10),
+                          SizedBox(
+                            key: _emptyImportSpotlightKey,
+                            width: double.infinity,
+                            height: 48,
+                            child: OutlinedButton.icon(
+                              key: const Key(
+                                'inventory_empty_whatsapp_import_cta',
+                              ),
+                              style: OutlinedButton.styleFrom(
+                                backgroundColor: const Color(0xFFFFFFFF),
+                                foregroundColor: const Color(0xFF0F172A),
+                                elevation: 0,
+                                side: const BorderSide(
+                                  color: Color(0xFFE2E8F0),
+                                  width: 1,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              onPressed: () => _openBulkImportScreen(context),
+                              icon: const Icon(
+                                Icons.upload_file_outlined,
+                                size: 18,
+                                color: Color(0xFF0F172A),
+                              ),
+                              label: const Text(
+                                'Impor dari WhatsApp / Excel',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 14,
+                                  color: Color(0xFF0F172A),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          const Text(
+                            'Salin daftar dari catatan WA atau file Excel untuk input massal dalam 30 detik.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: Color(0xFF64748B),
+                              height: 1.4,
+                            ),
+                          ),
+                        ] else
                           Container(
                             key: const Key('inventory_owner_only_notice'),
                             padding: const EdgeInsets.symmetric(
@@ -2905,7 +3110,7 @@ class _AddAssetSheetState extends ConsumerState<_AddAssetSheet> {
               const SizedBox(height: 16),
               // Searchable Model Selector
               const Text(
-                'Model / Tipe Perangkat',
+                'Jenis / Model Barang',
                 style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: Color(0xFF0F172A)),
               ),
               const SizedBox(height: 6),
@@ -3028,7 +3233,7 @@ class _AddAssetSheetState extends ConsumerState<_AddAssetSheet> {
                                           vertical: 3,
                                         ),
                                         child: Text(
-                                          'Pilih atau cari model perangkat...',
+                                          'Pilih atau cari jenis / model barang...',
                                           style: TextStyle(
                                             fontSize: 13.5,
                                             color: Color(0xFF94A3B8),
@@ -3099,9 +3304,9 @@ class _AddAssetSheetState extends ConsumerState<_AddAssetSheet> {
               ),
               const SizedBox(height: 14),
               // Serial Number (Adaptive)
-              Text(
-                hasSerial ? 'Serial Number *' : 'Serial Number (Opsional)',
-                style: const TextStyle(
+              const Text(
+                'Nomor Seri / Identitas Unit (Opsional)',
+                style: TextStyle(
                   fontWeight: FontWeight.w600,
                   fontSize: 13,
                   color: Color(0xFF0F172A),
@@ -3111,9 +3316,7 @@ class _AddAssetSheetState extends ConsumerState<_AddAssetSheet> {
               TextFormField(
                 controller: _serialNumberController,
                 decoration: _airyAssetInputDecoration(
-                  hintText: hasSerial
-                      ? 'Nomor seri pabrik (SN)'
-                      : 'Kosongkan jika barang tanpa SN fisik',
+                  hintText: 'Contoh: No. Seri, Plat Nomor, atau Kode Stiker',
                 ),
                 validator: hasSerial
                     ? (val) => (val == null || val.trim().isEmpty)
@@ -3435,7 +3638,7 @@ class _ModelPickerBottomSheetState extends State<_ModelPickerBottomSheet> {
               children: [
                 const Expanded(
                   child: Text(
-                    'Pilih Model Perangkat',
+                    'Pilih Jenis / Model Barang',
                     style: TextStyle(
                       fontWeight: FontWeight.w700,
                       fontSize: 17,
@@ -3950,9 +4153,9 @@ class _EditAssetSheetState extends ConsumerState<_EditAssetSheet> {
               ),
               const SizedBox(height: 14),
               // Serial Number (Adaptive)
-              Text(
-                hasSerial ? 'Serial Number *' : 'Serial Number (Opsional)',
-                style: const TextStyle(
+              const Text(
+                'Nomor Seri / Identitas Unit (Opsional)',
+                style: TextStyle(
                   fontWeight: FontWeight.w600,
                   fontSize: 13,
                   color: Color(0xFF0F172A),
@@ -3962,9 +4165,7 @@ class _EditAssetSheetState extends ConsumerState<_EditAssetSheet> {
               TextFormField(
                 controller: _serialNumberController,
                 decoration: _airyAssetInputDecoration(
-                  hintText: hasSerial
-                      ? 'Nomor seri pabrik (SN)'
-                      : 'Kosongkan jika barang tanpa SN fisik',
+                  hintText: 'Contoh: No. Seri, Plat Nomor, atau Kode Stiker',
                 ),
                 validator: hasSerial
                     ? (val) => (val == null || val.trim().isEmpty)

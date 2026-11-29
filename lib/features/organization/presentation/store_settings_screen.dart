@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/legal_links.dart';
+import '../../../core/widgets/spotlight_tour_overlay.dart';
 import '../../../shared/widgets/business_selector_sheet.dart';
 import '../../auth/presentation/user_profile_screen.dart';
 import '../../auth/providers/auth_provider.dart';
@@ -513,6 +514,42 @@ class StoreSettingsScreen extends ConsumerWidget {
 
           // GROUP 4: PRIVASI & LEGAL
           _buildGroupHeader('PRIVASI & LEGAL'),
+          _buildMenuRow(
+            key: const Key('menu_home_spotlight_tour'),
+            icon: Icons.touch_app_outlined,
+            title: 'Panduan Interaktif Layar Utama',
+            subtitle: 'Putar ulang sorotan fitur utama di beranda',
+            onTap: () async {
+              await HomeSpotlightTour.resetCompletion();
+              HomeSpotlightTour.onSwitchToHomeTab?.call(0);
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (context.mounted) {
+                  HomeSpotlightTour.show(context);
+                }
+              });
+            },
+          ),
+          _buildRowDivider(),
+          _buildMenuRow(
+            key: const Key('menu_reset_all_screen_tours'),
+            icon: Icons.replay_rounded,
+            title: 'Putar Ulang Semua Panduan Layar',
+            subtitle: 'Reset sorotan panduan Beranda, Daftar Aset, Antrean, & Kasir',
+            onTap: () async {
+              final messenger = ScaffoldMessenger.of(context);
+              await ScreenTourManager.resetAllTours();
+              if (!context.mounted) return;
+              messenger.showSnackBar(
+                const SnackBar(
+                  content: Text(
+                    'Semua panduan layar berhasil direset dan siap ditampilkan kembali.',
+                  ),
+                  backgroundColor: Color(0xFF0F172A),
+                ),
+              );
+            },
+          ),
+          _buildRowDivider(),
           _buildMenuRow(
             key: const Key('menu_app_guide'),
             icon: Icons.help_outline_rounded,

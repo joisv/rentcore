@@ -1,5 +1,5 @@
 name: sewakasir
-description: "SewaKasir - Electronic Rental Operating System"
+description: "SewaKasir - Sistem Kasir & Pencatatan Semua Bisnis Sewa"
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -51,6 +51,10 @@ dependencies:
   image: ^4.13.1
   package_info_plus: ^10.2.2
   url_launcher: ^6.3.3
+  archive: ^4.5.2
+  xml: ^7.0.1
+  cross_file: ^0.3.5+5
+  file_selector_platform_interface: ^2.7.0
 
 dev_dependencies:
   flutter_test:

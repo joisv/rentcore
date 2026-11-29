@@ -1,4 +1,6 @@
-﻿import 'package:flutter/material.dart';
+﻿import 'dart:async';
+
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/app_colors.dart';
@@ -7,6 +9,7 @@ import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/date_formatter.dart';
 import '../../../core/utils/debounced_search_controller.dart';
 import '../../../core/widgets/skeleton_loading.dart';
+import '../../../core/widgets/spotlight_tour_overlay.dart';
 import '../../../shared/widgets/status_badge.dart';
 import '../../auth/providers/business_provider.dart';
 import '../../payments/models/payment_context.dart';
@@ -87,6 +90,20 @@ class _BookingsScreenState extends ConsumerState<BookingsScreen> {
   final DebouncedSearchController _searchDebouncer = DebouncedSearchController();
   final ScrollController _scrollController = ScrollController();
 
+  final GlobalKey _filterTabsSpotlightKey =
+      GlobalKey(debugLabel: 'bookings_filter_tabs_spotlight');
+  final GlobalKey _rentalCardSpotlightKey =
+      GlobalKey(debugLabel: 'bookings_rental_card_spotlight');
+  final GlobalKey _bookingsListAreaSpotlightKey =
+      GlobalKey(debugLabel: 'bookings_list_area_spotlight');
+  final GlobalKey _cardQuickActionsSpotlightKey =
+      GlobalKey(debugLabel: 'bookings_card_quick_actions_spotlight');
+  final GlobalKey _newBookingActionSpotlightKey =
+      GlobalKey(debugLabel: 'bookings_new_booking_action_spotlight');
+
+  Timer? _spotlightSettleTimer;
+  bool _spotlightCheckScheduled = false;
+
   final List<Map<String, dynamic>> _extraBookings = [];
   int _currentBookingPage = 1;
   bool _hasMoreBookings = true;
@@ -156,6 +173,31 @@ class _BookingsScreenState extends ConsumerState<BookingsScreen> {
     }
 
     _scrollController.addListener(_onBookingsScroll);
+    ScreenTourManager.addVisibilityListener(_handleBookingsVisibilityTick);
+  }
+
+  void _handleBookingsVisibilityTick() {
+    if (!mounted) return;
+    final visible = ScreenTourManager.isContextVisible(
+      context,
+      screenKey: ScreenTourManager.bookingsKey,
+    );
+    if (!visible) {
+      if (_spotlightSettleTimer?.isActive ?? false) {
+        _spotlightSettleTimer?.cancel();
+        _spotlightCheckScheduled = false;
+        ScreenTourManager.nextGeneration();
+      }
+      if (ScreenTourManager.activeScreenKey == ScreenTourManager.bookingsKey ||
+          ScreenTourManager.controller.hostContext == context) {
+        ScreenTourManager.dismissActiveTour();
+      }
+    } else if (!_spotlightCheckScheduled) {
+      final bookingsAsync = ref.read(bookingsListProvider);
+      _maybeScheduleBookingsSpotlightTour(
+        isLoading: bookingsAsync.isLoading && !bookingsAsync.hasValue,
+      );
+    }
   }
 
   @override
@@ -171,11 +213,115 @@ class _BookingsScreenState extends ConsumerState<BookingsScreen> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final tickerEnabled = TickerMode.valuesOf(context).enabled;
+    if (!tickerEnabled) {
+      if (_spotlightSettleTimer?.isActive ?? false) {
+        _spotlightSettleTimer?.cancel();
+        _spotlightCheckScheduled = false;
+      }
+      if (ScreenTourManager.activeScreenKey == ScreenTourManager.bookingsKey ||
+          ScreenTourManager.controller.hostContext == context) {
+        ScreenTourManager.dismissActiveTour();
+      }
+    }
+  }
+
+  @override
   void dispose() {
+    ScreenTourManager.removeVisibilityListener(_handleBookingsVisibilityTick);
+    _spotlightSettleTimer?.cancel();
+    if (ScreenTourManager.activeScreenKey == ScreenTourManager.bookingsKey ||
+        ScreenTourManager.controller.hostContext == context) {
+      ScreenTourManager.dismissActiveTour();
+    }
     _searchDebouncer.dispose();
     _scrollController.dispose();
     _searchController.dispose();
     super.dispose();
+  }
+
+  List<SpotlightStep> _buildBookingsSpotlightSteps() {
+    return [
+      SpotlightStep(
+        targetKey: _filterTabsSpotlightKey,
+        title: 'Filter Jadwal & Status Sewa',
+        description:
+            'Saring antrean berdasarkan status sewa aktif, jadwal booking, keterlambatan, atau transaksi yang sudah selesai.',
+      ),
+      SpotlightStep(
+        targetKey: _rentalCardSpotlightKey,
+        candidateKeys: [_bookingsListAreaSpotlightKey],
+        title: 'Pantau Batas Kembali & Denda',
+        description:
+            'Lihat sisa waktu sewa, indikator jatuh tempo, serta estimasi denda keterlambatan setiap pelanggan secara otomatis.',
+      ),
+      SpotlightStep(
+        targetKey: _cardQuickActionsSpotlightKey,
+        candidateKeys: [_newBookingActionSpotlightKey],
+        title: 'Perpanjang, Tukar Unit, & Pengembalian',
+        description:
+            'Proses serah terima unit, perpanjangan durasi, tukar unit bermasalah, hingga pengembalian barang langsung dari kartu antrean.',
+      ),
+    ];
+  }
+
+  void _startBookingsSpotlightTour({bool force = false, int? expectedGen}) {
+    if (!mounted) return;
+    if (force) {
+      ScreenTourManager.startTour(
+        context,
+        screenKey: ScreenTourManager.bookingsKey,
+        steps: _buildBookingsSpotlightSteps(),
+        force: true,
+      );
+      return;
+    }
+    ScreenTourManager.maybeStartTour(
+      context,
+      screenKey: ScreenTourManager.bookingsKey,
+      expectedGenerationId: expectedGen,
+      steps: _buildBookingsSpotlightSteps(),
+    ).then((started) async {
+      if (!started && mounted) {
+        final seen =
+            await ScreenTourManager.hasSeenTour(ScreenTourManager.bookingsKey);
+        if (!seen) {
+          _spotlightCheckScheduled = false;
+        }
+      }
+    });
+  }
+
+  void _maybeScheduleBookingsSpotlightTour({required bool isLoading}) {
+    if (!ScreenTourManager.isContextVisible(
+      context,
+      screenKey: ScreenTourManager.bookingsKey,
+    )) {
+      if (_spotlightSettleTimer?.isActive ?? false) {
+        _spotlightSettleTimer?.cancel();
+        _spotlightCheckScheduled = false;
+      }
+      return;
+    }
+    if (_spotlightCheckScheduled || isLoading) return;
+
+    _spotlightCheckScheduled = true;
+    final scheduledGen = ScreenTourManager.tourGenerationId;
+    _spotlightSettleTimer?.cancel();
+    _spotlightSettleTimer = Timer(const Duration(milliseconds: 450), () {
+      if (!mounted) return;
+      if (scheduledGen != ScreenTourManager.tourGenerationId ||
+          !ScreenTourManager.isContextVisible(
+            context,
+            screenKey: ScreenTourManager.bookingsKey,
+          )) {
+        _spotlightCheckScheduled = false;
+        return;
+      }
+      _startBookingsSpotlightTour(force: false, expectedGen: scheduledGen);
+    });
   }
 
   void _onSearchChanged(String val) {
@@ -202,12 +348,22 @@ class _BookingsScreenState extends ConsumerState<BookingsScreen> {
     final bookingsAsync = ref.watch(bookingsListProvider);
     final currentSearch = ref.watch(bookingSearchQueryProvider);
 
+    _maybeScheduleBookingsSpotlightTour(
+      isLoading: bookingsAsync.isLoading && !bookingsAsync.hasValue,
+    );
+
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
         title: const Text('Antrean Sewa Cabang'),
         actions: [
+          ScreenTourManager.buildHelpActionButton(
+            key: const Key('bookings_tour_help_button'),
+            tooltip: 'Panduan Antrean Sewa',
+            onPressed: () => _startBookingsSpotlightTour(force: true),
+          ),
           IconButton(
+            key: _newBookingActionSpotlightKey,
             icon: const Icon(Icons.add_rounded),
             tooltip: 'Sewa Baru',
             onPressed: () {
@@ -293,28 +449,32 @@ class _BookingsScreenState extends ConsumerState<BookingsScreen> {
           ),
 
           // Filter Capsule Selector
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            child: Row(
-              children: [
-                _buildFilterChip(ref, 'Sedang Sewa', 'rented', currentFilter),
-                const SizedBox(width: 8),
-                _buildFilterChip(ref, 'Booking', 'booked', currentFilter),
-                const SizedBox(width: 8),
-                _buildFilterChip(ref, 'Terlambat', 'overdue', currentFilter),
-                const SizedBox(width: 8),
-                _buildFilterChip(ref, 'No-Show', 'no_show', currentFilter),
-                const SizedBox(width: 8),
-                _buildFilterChip(ref, 'Semua', 'all', currentFilter),
-                const SizedBox(width: 8),
-                _buildFilterChip(ref, 'Selesai', 'returned', currentFilter),
-              ],
+          KeyedSubtree(
+            key: _filterTabsSpotlightKey,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              child: Row(
+                children: [
+                  _buildFilterChip(ref, 'Sedang Sewa', 'rented', currentFilter),
+                  const SizedBox(width: 8),
+                  _buildFilterChip(ref, 'Booking', 'booked', currentFilter),
+                  const SizedBox(width: 8),
+                  _buildFilterChip(ref, 'Terlambat', 'overdue', currentFilter),
+                  const SizedBox(width: 8),
+                  _buildFilterChip(ref, 'No-Show', 'no_show', currentFilter),
+                  const SizedBox(width: 8),
+                  _buildFilterChip(ref, 'Semua', 'all', currentFilter),
+                  const SizedBox(width: 8),
+                  _buildFilterChip(ref, 'Selesai', 'returned', currentFilter),
+                ],
+              ),
             ),
           ),
 
           // Bookings List
           Expanded(
+            key: _bookingsListAreaSpotlightKey,
             child: bookingsAsync.when(
               loading: () => const SkeletonPulseWrapper(
                 child: RentalQueueListSkeleton(
@@ -553,6 +713,7 @@ class _BookingsScreenState extends ConsumerState<BookingsScreen> {
                           isReturned && paymentStatus != 'paid';
 
                       return Container(
+                        key: index == 0 ? _rentalCardSpotlightKey : null,
                         margin: const EdgeInsets.only(bottom: 12),
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(
@@ -1122,7 +1283,12 @@ class _BookingsScreenState extends ConsumerState<BookingsScreen> {
                               height: 1,
                               color: AppColors.borderSubtle,
                             ),
-                            const SizedBox(height: 12),
+                            SizedBox(
+                              key: index == 0
+                                  ? _cardQuickActionsSpotlightKey
+                                  : null,
+                              height: 12,
+                            ),
 
                             if (isNoShow) ...[
                               Row(

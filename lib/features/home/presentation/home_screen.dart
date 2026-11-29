@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -7,6 +8,7 @@ import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/date_formatter.dart';
 import '../../../core/utils/debounced_search_controller.dart';
 import '../../../core/widgets/skeleton_loading.dart';
+import '../../../core/widgets/spotlight_tour_overlay.dart';
 import '../../../shared/widgets/business_selector_sheet.dart';
 import '../../../shared/widgets/status_badge.dart';
 import '../../../shared/widgets/unit_thumbnail.dart';
@@ -53,6 +55,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   final _searchDebouncer = DebouncedSearchController();
   final _queueSectionKey = GlobalKey();
   final _scaffoldKey = GlobalKey<ScaffoldState>();
+  final _todaySummarySpotlightKey = HomeSpotlightTour.todaySummaryKey;
+  Timer? _spotlightSettleTimer;
+  bool _spotlightCheckScheduled = false;
   String _searchQuery = '';
   String _selectedQueueFilter = 'Semua';
   int _queueLimit = 10;
@@ -62,9 +67,93 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    ScreenTourManager.addVisibilityListener(_handleTourVisibilityTick);
     Future.microtask(() {
       if (!mounted) return;
       ref.read(notificationProvider.notifier).fetchUnreadCountOnly();
+      _maybeScheduleSpotlightTour();
+    });
+  }
+
+  void _handleTourVisibilityTick() {
+    if (!mounted) return;
+    final visible = ScreenTourManager.isContextVisible(
+      context,
+      screenKey: ScreenTourManager.homeKey,
+    );
+    if (!visible) {
+      if (_spotlightSettleTimer?.isActive ?? false) {
+        _spotlightSettleTimer?.cancel();
+        _spotlightCheckScheduled = false;
+        ScreenTourManager.nextGeneration();
+      }
+      if (ScreenTourManager.activeScreenKey == ScreenTourManager.homeKey ||
+          ScreenTourManager.controller.hostContext == context) {
+        ScreenTourManager.dismissActiveTour();
+      }
+    } else if (!_spotlightCheckScheduled) {
+      _maybeScheduleSpotlightTour();
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final tickerEnabled = TickerMode.valuesOf(context).enabled;
+    if (!tickerEnabled) {
+      if (_spotlightSettleTimer?.isActive ?? false) {
+        _spotlightSettleTimer?.cancel();
+        _spotlightCheckScheduled = false;
+      }
+      if (ScreenTourManager.activeScreenKey == ScreenTourManager.homeKey ||
+          ScreenTourManager.controller.hostContext == context) {
+        ScreenTourManager.dismissActiveTour();
+      }
+    } else {
+      _maybeScheduleSpotlightTour();
+    }
+  }
+
+  void _maybeScheduleSpotlightTour() {
+    if (_spotlightCheckScheduled) return;
+    if (!ScreenTourManager.isContextVisible(
+      context,
+      screenKey: ScreenTourManager.homeKey,
+    )) {
+      return;
+    }
+    final businessState = ref.read(businessProvider);
+    final isSetupComplete =
+        businessState.activeBusinessId != null || businessState.businesses.isNotEmpty;
+    if (!isSetupComplete) return;
+
+    _spotlightCheckScheduled = true;
+    final scheduledGen = ScreenTourManager.tourGenerationId;
+    _spotlightSettleTimer?.cancel();
+    _spotlightSettleTimer = Timer(const Duration(milliseconds: 450), () async {
+      if (!mounted) return;
+      if (scheduledGen != ScreenTourManager.tourGenerationId ||
+          !ScreenTourManager.isContextVisible(
+            context,
+            screenKey: ScreenTourManager.homeKey,
+          )) {
+        _spotlightCheckScheduled = false;
+        return;
+      }
+      final started = await ScreenTourManager.maybeStartTour(
+        context,
+        screenKey: ScreenTourManager.homeKey,
+        expectedGenerationId: scheduledGen,
+        steps: HomeSpotlightTour.buildDefaultSteps(
+          summaryKey: _todaySummarySpotlightKey,
+        ),
+      );
+      if (!started && mounted) {
+        final seen = await HomeSpotlightTour.hasCompleted();
+        if (!seen) {
+          _spotlightCheckScheduled = false;
+        }
+      }
     });
   }
 
@@ -77,6 +166,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
   @override
   void dispose() {
+    ScreenTourManager.removeVisibilityListener(_handleTourVisibilityTick);
+    _spotlightSettleTimer?.cancel();
+    if (ScreenTourManager.activeScreenKey == ScreenTourManager.homeKey ||
+        ScreenTourManager.controller.hostContext == context) {
+      ScreenTourManager.dismissActiveTour();
+    }
     WidgetsBinding.instance.removeObserver(this);
     _searchDebouncer.dispose();
     _searchController.dispose();
@@ -233,23 +328,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   String _getInitials(String name) {
     final parts = name.trim().split(RegExp(r'\s+'));
     if (parts.isEmpty || parts[0].isEmpty) return 'RC';
-    if (parts.length == 1)
+    if (parts.length == 1) {
       return parts[0].substring(0, parts[0].length >= 2 ? 2 : 1).toUpperCase();
+    }
     return (parts[0][0] + parts[1][0]).toUpperCase();
   }
 
   int _parseInt(dynamic value, [int fallback = 0]) {
     if (value == null) return fallback;
     if (value is num) return value.toInt();
-    if (value is String)
+    if (value is String) {
       return int.tryParse(value) ?? double.tryParse(value)?.toInt() ?? fallback;
-    return fallback;
-  }
-
-  double _parseDouble(dynamic value, [double fallback = 0.0]) {
-    if (value == null) return fallback;
-    if (value is num) return value.toDouble();
-    if (value is String) return double.tryParse(value) ?? fallback;
+    }
     return fallback;
   }
 
@@ -304,6 +394,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       if (previous?.activeBusinessId != next.activeBusinessId ||
           previous?.activeBranchId != next.activeBranchId) {
         ref.read(notificationProvider.notifier).fetchUnreadCountOnly();
+      }
+      if (next.activeBusinessId != null || next.businesses.isNotEmpty) {
+        _maybeScheduleSpotlightTour();
       }
     });
 
@@ -1027,13 +1120,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     required int unitsReady,
     required int totalUnits,
   }) {
-    return Container(
-      key: const Key('home_kpi_matrix_container'),
-      decoration: BoxDecoration(
-        color: const Color(0xFFFFFFFF),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-      ),
+    return KeyedSubtree(
+      key: _todaySummarySpotlightKey,
+      child: Container(
+        key: const Key('home_kpi_matrix_container'),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFFFFFF),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0xFFE2E8F0)),
+        ),
       clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1124,6 +1219,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           ),
         ],
       ),
+    ),
     );
   }
 
@@ -2011,8 +2107,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     );
     final thumbnailFallbackIcon = isFloatingUnit &&
             (categoryIcon == Icons.flight_takeoff_rounded ||
-                categoryIcon == Icons.devices_other_rounded)
-        ? Icons.smartphone_rounded
+                categoryIcon == Icons.devices_other_rounded ||
+                categoryIcon == Icons.inventory_2_outlined)
+        ? Icons.inventory_2_outlined
         : categoryIcon;
 
     return Container(

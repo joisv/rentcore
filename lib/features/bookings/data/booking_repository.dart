@@ -234,6 +234,9 @@ class BookingRepository {
     int bookingId,
     int additionalHours, {
     double? fee,
+    double? extensionSubtotal,
+    String? voucherCode,
+    int? voucherId,
     int? paymentMethodId,
     String? paymentMethodCode,
     double? cashReceived,
@@ -244,6 +247,13 @@ class BookingRepository {
       'additional_hours': additionalHours,
     };
     if (fee != null) data['additional_fee'] = fee;
+    if (extensionSubtotal != null) {
+      data['extension_subtotal'] = extensionSubtotal;
+    }
+    if (voucherCode != null && voucherCode.trim().isNotEmpty) {
+      data['voucher_code'] = voucherCode.trim().toUpperCase();
+    }
+    if (voucherId != null) data['voucher_id'] = voucherId;
     if (paymentMethodId != null) data['payment_method_id'] = paymentMethodId;
     if (paymentMethodCode != null && paymentMethodCode.trim().isNotEmpty) {
       data['payment_method'] = paymentMethodCode.trim().toLowerCase();
@@ -268,6 +278,9 @@ class BookingRepository {
     required String direction,
     required int hoursDelta,
     double? additionalFee,
+    double? extensionSubtotal,
+    String? voucherCode,
+    int? voucherId,
     int? paymentMethodId,
     String? paymentMethodCode,
     double? cashReceived,
@@ -282,6 +295,13 @@ class BookingRepository {
     };
     if (bookingItemId != null) data['booking_item_id'] = bookingItemId;
     if (additionalFee != null) data['additional_fee'] = additionalFee;
+    if (extensionSubtotal != null) {
+      data['extension_subtotal'] = extensionSubtotal;
+    }
+    if (voucherCode != null && voucherCode.trim().isNotEmpty) {
+      data['voucher_code'] = voucherCode.trim().toUpperCase();
+    }
+    if (voucherId != null) data['voucher_id'] = voucherId;
     if (paymentMethodId != null) data['payment_method_id'] = paymentMethodId;
     if (paymentMethodCode != null && paymentMethodCode.trim().isNotEmpty) {
       data['payment_method'] = paymentMethodCode.trim().toLowerCase();

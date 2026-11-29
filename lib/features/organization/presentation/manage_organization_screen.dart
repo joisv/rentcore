@@ -2496,7 +2496,7 @@ class _RentalRulesTabViewState extends ConsumerState<_RentalRulesTabView> {
                                   ),
                                   SizedBox(height: 2),
                                   Text(
-                                    'Default: 1 unit utama (iPhone, iPad, Kamera, Laptop)',
+                                    'Default: 1 unit utama (Kamera, Kendaraan, Tenda, Konsol, Gadget)',
                                     style: TextStyle(
                                       fontSize: 12,
                                       color: AirySettingsColors.inkSecondary,

@@ -418,7 +418,7 @@ class PosTransactionDetailSheet extends ConsumerWidget {
 
                 // 3. Rented Assets & Identifiers (Subtle #F8FAFC strip)
                 const Text(
-                  'UNIT PERANGKAT DISEWA',
+                  'UNIT / BARANG DISEWA',
                   style: TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w700,
@@ -436,7 +436,7 @@ class PosTransactionDetailSheet extends ConsumerWidget {
                       border: Border.all(color: const Color(0xFFE2E8F0)),
                     ),
                     child: Text(
-                      b['items_summary']?.toString() ?? 'Perangkat Sewa',
+                      b['items_summary']?.toString() ?? 'Unit Sewa',
                       style: const TextStyle(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w600,
@@ -448,7 +448,7 @@ class PosTransactionDetailSheet extends ConsumerWidget {
                   ...items.map((item) {
                     final asset = item['asset'] as Map? ?? {};
                     final model = asset['model'] as Map? ?? {};
-                    final modelName = model['name'] ?? 'Apple iPhone';
+                    final modelName = model['name'] ?? 'Unit Sewa';
                     final storage = model['storage_capacity'] ?? '';
                     final color = model['color'] ?? '';
                     final sn = asset['serial_number'] ?? '-';
@@ -468,7 +468,7 @@ class PosTransactionDetailSheet extends ConsumerWidget {
                           Row(
                             children: [
                               const Icon(
-                                Icons.phone_iphone_rounded,
+                                Icons.inventory_2_outlined,
                                 size: 20,
                                 color: Color(0xFF0F172A),
                               ),

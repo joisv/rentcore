@@ -162,11 +162,11 @@ void main() {
         await tester.tap(find.widgetWithText(ElevatedButton, 'Lanjut'));
         await tester.pumpAndSettle();
 
-        // Step 3: Select PlayStation & Konsol preset
-        await tester.tap(find.byKey(const Key('wizard_preset_playstation_console')));
+        // Step 3: Select Elektronik & Konsol preset
+        await tester.tap(find.byKey(const Key('wizard_preset_electronics_console')));
         await tester.pumpAndSettle();
-        expect(find.text('PlayStation 5 & 4'), findsOneWidget);
-        expect(find.text('Stik & Controller'), findsOneWidget);
+        expect(find.text('Smartphone & Tablet'), findsOneWidget);
+        expect(find.text('Konsol Game'), findsOneWidget);
 
         await tester.tap(find.widgetWithText(ElevatedButton, 'Selesai & Buka Dashboard'));
         await tester.pumpAndSettle();
@@ -174,7 +174,7 @@ void main() {
         expect(fakeRepo.capturedPayload?['name'], 'Console Hub ID');
         expect(fakeRepo.capturedPayload?['city'], 'Surabaya');
         expect(fakeRepo.capturedPayload?['initial_branch_name'], 'Console Hub ID Pusat');
-        expect(fakeRepo.capturedPayload?['niche_preset'], 'playstation_console');
+        expect(fakeRepo.capturedPayload?['niche_preset'], 'electronics_console');
       },
     );
   });

@@ -27,6 +27,9 @@ class _FakeBookingRepositoryForPolish extends BookingRepository {
     required String direction,
     required int hoursDelta,
     double? additionalFee,
+    double? extensionSubtotal,
+    String? voucherCode,
+    int? voucherId,
     int? paymentMethodId,
     String? paymentMethodCode,
     double? cashReceived,
@@ -224,8 +227,8 @@ void main() {
       expect(find.text('Atur Durasi Sewa'), findsOneWidget);
 
       // Verify Segmented Controls
-      expect(find.text('+ Tambah Jam'), findsOneWidget);
-      expect(find.text('- Kurangi Jam'), findsOneWidget);
+      expect(find.text('Perpanjang (+)'), findsOneWidget);
+      expect(find.text('Kurangi (-)'), findsOneWidget);
 
       // Verify Duration ChoiceChip has subtle rounded corners (radius 8)
       final durationChipFinder = find.ancestor(of: find.textContaining('Jam'), matching: find.byType(ChoiceChip));
@@ -237,11 +240,11 @@ void main() {
 
       // Verify Cost Breakdown elements
       expect(find.textContaining('Biaya Tambahan ('), findsOneWidget);
-      expect(find.text('Estimasi Total Tagihan Baru:'), findsOneWidget);
+      expect(find.text('Estimasi Total Tagihan Baru'), findsOneWidget);
       expect(find.byType(Divider), findsAtLeastNWidgets(1));
 
       // Verify high-contrast Pay Later action button with inline icon
-      expect(find.text('Perpanjang Tanpa Bayar Langsung (Catat ke Tagihan)'), findsOneWidget);
+      expect(find.text('Catat ke Tagihan (Bayar Nanti)'), findsOneWidget);
       expect(find.byIcon(Icons.receipt_long_outlined), findsOneWidget);
     });
 
@@ -262,8 +265,8 @@ void main() {
 
       // Verify bottom sheet renders without crashing or throwing overflow
       expect(find.text('Atur Durasi Sewa'), findsOneWidget);
-      expect(find.text('+ Tambah Jam'), findsOneWidget);
-      expect(find.text('Perpanjang Tanpa Bayar Langsung (Catat ke Tagihan)'), findsOneWidget);
+      expect(find.text('Perpanjang (+)'), findsOneWidget);
+      expect(find.text('Catat ke Tagihan (Bayar Nanti)'), findsOneWidget);
     });
   });
 }
