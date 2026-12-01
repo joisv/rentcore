@@ -81,6 +81,7 @@ class _BlindCloseCashierRepo extends CashierRepository {
     String? differenceReason,
     String? closingNotes,
     int? branchId,
+    String? idempotencyKey,
   }) async {
     closeCalls++;
     countedAmounts.add(actualCashCounted);
@@ -213,9 +214,13 @@ class _SpyBookingRepo extends BookingRepository {
     int bookingId,
     int additionalHours, {
     double? fee,
+    double? extensionSubtotal,
+    String? voucherCode,
+    int? voucherId,
     int? paymentMethodId,
     String? paymentMethodCode,
     double? cashReceived,
+    String? externalReference,
     String? notes,
     String? idempotencyKey,
   }) async {
@@ -234,9 +239,13 @@ class _SpyBookingRepo extends BookingRepository {
     required String direction,
     required int hoursDelta,
     double? additionalFee,
+    double? extensionSubtotal,
+    String? voucherCode,
+    int? voucherId,
     int? paymentMethodId,
     String? paymentMethodCode,
     double? cashReceived,
+    String? externalReference,
     String? managerPin,
     String? reason,
     String? notes,
@@ -666,6 +675,7 @@ class _Failing422CashierRepo extends CashierRepository {
     String? differenceReason,
     String? closingNotes,
     int? branchId,
+    String? idempotencyKey,
   }) async {
     throw DioException(
       requestOptions: RequestOptions(path: '/cashier/shift/close'),

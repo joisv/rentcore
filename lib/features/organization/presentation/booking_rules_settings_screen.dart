@@ -342,7 +342,7 @@ class _BookingRulesSettingsScreenState
                       SwitchListTile.adaptive(
                         key: const Key('toggle_auto_noshow'),
                         value: _autoNoShow,
-                        activeColor: AppColors.obsidian,
+                        activeThumbColor: AppColors.obsidian,
                         onChanged: isOwnerOrAdmin
                             ? (v) => setState(() => _autoNoShow = v)
                             : null,
@@ -367,7 +367,7 @@ class _BookingRulesSettingsScreenState
                       SwitchListTile.adaptive(
                         key: const Key('toggle_floating_unit'),
                         value: _allowFloatingUnit,
-                        activeColor: AppColors.obsidian,
+                        activeThumbColor: AppColors.obsidian,
                         onChanged: isOwnerOrAdmin
                             ? (v) => setState(() => _allowFloatingUnit = v)
                             : null,

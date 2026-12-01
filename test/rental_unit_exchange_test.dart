@@ -64,7 +64,7 @@ class _FakeExchangeBookingRepository extends BookingRepository {
   }
 
   @override
-  Future<Map<String, dynamic>> exchangeRentalUnit(dynamic bookingId, Map<String, dynamic> payload) async {
+  Future<Map<String, dynamic>> exchangeRentalUnit(dynamic bookingId, Map<String, dynamic> payload, {String? idempotencyKey}) async {
     lastPayload = payload;
     return {
       'success': true,
@@ -142,10 +142,11 @@ void main() {
     await tester.pumpAndSettle();
 
     // Verify Header & Step 1 elements
-    expect(find.text('Tukar Unit: RC-261020-0042'), findsOneWidget);
+    expect(find.text('Tukar Unit'), findsOneWidget);
+    expect(find.text('RC-261020-0042'), findsOneWidget);
     expect(find.textContaining('iPhone XR 64GB White'), findsWidgets);
-    expect(find.text('Kamera / Lensa'), findsOneWidget);
-    expect(find.text('Baterai / Power'), findsOneWidget);
+    expect(find.text('Fungsi / Performa'), findsOneWidget);
+    expect(find.text('Daya / Baterai'), findsOneWidget);
     expect(find.text('Pemeriksaan Akun iCloud / FRP (Wajib)'), findsOneWidget);
 
     // Try clicking Lanjut without complaint
@@ -160,7 +161,7 @@ void main() {
 
     // Enter complaint
     await tester.enterText(
-      find.widgetWithText(TextField, 'Contoh: Kamera belakang bergetar saat zoom 1x dan tidak fokus...'),
+      find.widgetWithText(TextField, 'Contoh: Jelaskan kendala barang atau alasan penukaran unit...'),
       'Kamera belakang getar terus',
     );
     await tester.pumpAndSettle();
@@ -218,7 +219,7 @@ void main() {
 
     // Step 1: fill form
     await tester.enterText(
-      find.widgetWithText(TextField, 'Contoh: Kamera belakang bergetar saat zoom 1x dan tidak fokus...'),
+      find.widgetWithText(TextField, 'Contoh: Jelaskan kendala barang atau alasan penukaran unit...'),
       'Kamera pecah',
     );
     await tester.tap(find.byType(SwitchListTile));
@@ -350,6 +351,7 @@ void main() {
             'imei_1': '352981029381023',
             'model': {
               'name': 'iPhone XR 64GB White',
+              'requires_frp_check': true,
             },
           },
           'new_asset': {
@@ -485,7 +487,7 @@ void main() {
 
     // Fill Step 1
     await tester.enterText(
-      find.widgetWithText(TextField, 'Contoh: Kamera belakang bergetar saat zoom 1x dan tidak fokus...'),
+      find.widgetWithText(TextField, 'Contoh: Jelaskan kendala barang atau alasan penukaran unit...'),
       'Layar touchscreen tidak respon di bagian atas',
     );
     await tester.tap(find.byType(SwitchListTile));

@@ -101,6 +101,11 @@ class PaymentRepository {
             (extra['extension_subtotal'] as num?)?.toDouble();
         final voucherCode = extra['voucher_code']?.toString();
         final voucherId = (extra['voucher_id'] as num?)?.toInt();
+        final effectiveExternalRef = (!isCash &&
+                externalReference != null &&
+                externalReference.trim().isNotEmpty)
+            ? externalReference.trim()
+            : null;
         final data = bookingItemId != null
             ? await _bookingRepo.adjustDuration(
                 bookingId: context.bookingId ?? 0,
@@ -114,6 +119,7 @@ class PaymentRepository {
                 paymentMethodId: paymentMethodId,
                 paymentMethodCode: paymentMethodCode,
                 cashReceived: isCash ? cashReceived : amountToPay,
+                externalReference: effectiveExternalRef,
                 notes: notes,
                 idempotencyKey: effectiveIdempotencyKey,
               )
@@ -127,6 +133,7 @@ class PaymentRepository {
                 paymentMethodId: paymentMethodId,
                 paymentMethodCode: paymentMethodCode,
                 cashReceived: isCash ? cashReceived : amountToPay,
+                externalReference: effectiveExternalRef,
                 notes: notes,
                 idempotencyKey: effectiveIdempotencyKey,
               );
@@ -177,6 +184,7 @@ class PaymentRepository {
         final data = await _bookingRepo.exchangeRentalUnit(
           context.bookingId ?? 0,
           exchangePayload,
+          idempotencyKey: effectiveIdempotencyKey,
         );
 
         final payment = data['payment'] as Map?;
@@ -216,6 +224,13 @@ class PaymentRepository {
             returnPayload['payment_channel'] = normalizedCode;
           }
           returnPayload['cash_received'] = isCash ? cashReceived : amountToPay;
+          if (!isCash &&
+              externalReference != null &&
+              externalReference.trim().isNotEmpty) {
+            final ref = externalReference.trim();
+            returnPayload['external_reference'] = ref;
+            returnPayload['payment_reference'] = ref;
+          }
           returnPayload['late_fee'] ??= amountToPay;
           returnPayload['total_penalty'] ??= amountToPay;
           returnPayload['penalty_amount'] ??= amountToPay;
@@ -308,9 +323,12 @@ class PaymentRepository {
         );
 
         final payment = data['payment'] as Map?;
-        final change = (data['cash_change'] != null)
-            ? CurrencyFormatter.parse(data['cash_change'])
-            : 0.0;
+        final rawChange = data['cash_change'] ?? payment?['cash_change'];
+        final change = rawChange != null
+            ? CurrencyFormatter.parse(rawChange)
+            : (isCash
+                  ? (cashReceived - amountToPay).clamp(0.0, double.infinity)
+                  : 0.0);
 
         return PaymentResult(
           status: PaymentStatus.completed,

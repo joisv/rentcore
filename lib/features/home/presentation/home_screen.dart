@@ -16,6 +16,7 @@ import '../../auth/presentation/user_profile_screen.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../auth/providers/business_provider.dart';
 import '../../bookings/presentation/rental_queue_actions.dart';
+import '../../bookings/utils/booking_priority.dart';
 import '../../cashier/providers/cashier_provider.dart';
 import '../../inventory/presentation/add_product_sheet.dart';
 import '../../inventory/presentation/inventory_screen.dart';
@@ -132,6 +133,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     _spotlightSettleTimer?.cancel();
     _spotlightSettleTimer = Timer(const Duration(milliseconds: 450), () async {
       if (!mounted) return;
+      if (_scaffoldKey.currentState?.isDrawerOpen == true) {
+        _spotlightCheckScheduled = false;
+        return;
+      }
       if (scheduledGen != ScreenTourManager.tourGenerationId ||
           !ScreenTourManager.isContextVisible(
             context,
@@ -343,44 +348,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     return fallback;
   }
 
-  int _getBookingPriority(Map<String, dynamic> b, DateTime now) {
-    final status = (b['status'] ?? '').toString().toLowerCase();
-    if (status == 'cancelled') return 99;
-    if (status == 'no_show') return 6;
-    if (status == 'returned' || status == 'completed') return 5;
-
-    // 3. Priority 3: Awaiting Handover (Siap Diambil / Booking)
-    if (status == 'pending' ||
-        status == 'confirmed' ||
-        status == 'waiting_handover' ||
-        status == 'booked' ||
-        status == 'reserved') {
-      return 3;
-    }
-
-    final endAt = DateFormatter.parseLocal(b['end_at']);
-
-    // 1. Priority 1 (Top): Overdue Active Units (Terlambat)
-    if (endAt != null && endAt.isBefore(now)) {
-      return 1;
-    }
-
-    // 2. Priority 2: Due Today (Jatuh Tempo Hari Ini)
-    if (endAt != null &&
-        endAt.year == now.year &&
-        endAt.month == now.month &&
-        endAt.day == now.day) {
-      return 2;
-    }
-
-    // 4. Priority 4: Regular Active (Sedang Berjalan Normal)
-    if (status == 'rented' || status == 'active') {
-      return 4;
-    }
-
-    return 7;
-  }
-
   Future<void> _handleRefresh() async {
     await ref.read(businessProvider.notifier).refresh();
     ref.read(notificationProvider.notifier).fetchUnreadCountOnly();
@@ -408,6 +375,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     return Scaffold(
       key: _scaffoldKey,
       backgroundColor: const Color(0xFFFFFFFF),
+      onDrawerChanged: (isOpened) {
+        if (isOpened) {
+          _spotlightSettleTimer?.cancel();
+          ScreenTourManager.dismissActiveTour();
+        }
+      },
       drawer: _buildAccountDrawer(
         context,
         user: user,
@@ -1484,13 +1457,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
                         color: isSelected
-                            ? const Color(0xFF0F172A)
-                            : const Color(0xFFFFFFFF),
+                            ? AppColors.accentSoft
+                            : AppColors.canvas,
                         borderRadius: BorderRadius.circular(10),
                         border: Border.all(
                           color: isSelected
-                              ? const Color(0xFF0F172A)
-                              : const Color(0xFFE2E8F0),
+                              ? AppColors.accentBorder
+                              : AppColors.hairlineBorder,
                         ),
                       ),
                       child: Text(
@@ -1500,8 +1473,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                           fontWeight:
                               isSelected ? FontWeight.w600 : FontWeight.w500,
                           color: isSelected
-                              ? const Color(0xFFFFFFFF)
-                              : const Color(0xFF64748B),
+                              ? AppColors.accent
+                              : AppColors.inkMuted,
                         ),
                       ),
                     ),
@@ -1606,7 +1579,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: Color(0xFF0F172A),
+                    color: AppColors.accent,
                   ),
                 ),
               ),
@@ -1671,7 +1644,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             // Filter by selected horizontal status pill
             if (_selectedQueueFilter != 'Semua') {
               filteredBookings = filteredBookings.where((b) {
-                final priority = _getBookingPriority(b, now);
+                final priority = getBookingPriority(b, now);
                 final status = (b['status'] ?? '').toString().toLowerCase();
                 switch (_selectedQueueFilter) {
                   case 'Terlambat':
@@ -1798,25 +1771,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             }
 
             // Action-Priority Sorting Hierarchy
-            filteredBookings.sort((a, b) {
-              final prioA = _getBookingPriority(a, now);
-              final prioB = _getBookingPriority(b, now);
-              if (prioA != prioB) {
-                return prioA.compareTo(prioB);
-              }
-              final endA = a['end_at'] != null
-                  ? DateTime.tryParse(a['end_at'].toString())
-                  : null;
-              final endB = b['end_at'] != null
-                  ? DateTime.tryParse(b['end_at'].toString())
-                  : null;
-              if (endA != null && endB != null) {
-                return endA.compareTo(endB);
-              }
-              final idA = int.tryParse(a['id']?.toString() ?? '0') ?? 0;
-              final idB = int.tryParse(b['id']?.toString() ?? '0') ?? 0;
-              return idB.compareTo(idA);
-            });
+            filteredBookings.sort(
+              (a, b) => bookingPriorityComparator(a, b, now),
+            );
 
             final totalFilteredCount = filteredBookings.length;
             final visibleBookings =
@@ -1828,7 +1785,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 ...visibleBookings.map((b) {
-                  final priority = _getBookingPriority(b, now);
+                  final priority = getBookingPriority(b, now);
                   return _buildQueueCard(context, ref, b, priority);
                 }),
                 const SizedBox(height: 4),

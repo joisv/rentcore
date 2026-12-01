@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -104,6 +105,7 @@ class _FakeAssetRepository extends AssetRepository {
     String? search,
     int? branchId,
     bool allBranches = false,
+    CancelToken? cancelToken,
   }) async =>
       mockAssets;
 
@@ -116,6 +118,7 @@ class _FakeAssetRepository extends AssetRepository {
     bool allBranches = false,
     int page = 1,
     int perPage = 25,
+    CancelToken? cancelToken,
   }) async {
     return PaginatedResult<Map<String, dynamic>>(
       items: mockAssets,
@@ -129,6 +132,7 @@ class _FakeAssetRepository extends AssetRepository {
   Future<List<Map<String, dynamic>>> fetchProducts({
     int? categoryId,
     String? search,
+    CancelToken? cancelToken,
   }) async =>
       mockProducts;
 
@@ -148,6 +152,7 @@ class _FakeBookingRepository extends BookingRepository {
     String? search,
     int? branchId,
     bool allBranches = false,
+    CancelToken? cancelToken,
   }) async =>
       bookings;
 
@@ -159,6 +164,7 @@ class _FakeBookingRepository extends BookingRepository {
     bool allBranches = false,
     int page = 1,
     int perPage = 20,
+    CancelToken? cancelToken,
   }) async {
     return PaginatedResult<Map<String, dynamic>>(
       items: bookings,

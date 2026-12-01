@@ -100,7 +100,7 @@ class _MockAssetRepository extends AssetRepository {
   Future<List<Map<String, dynamic>>> fetchCategories() async => [];
 
   @override
-  Future<List<Map<String, dynamic>>> fetchProducts({int? categoryId, String? search}) async => [];
+  Future<List<Map<String, dynamic>>> fetchProducts({int? categoryId, String? search, CancelToken? cancelToken}) async => [];
 
   @override
   Future<Map<String, dynamic>> updateAsset(int id, Map<String, dynamic> payload) async {

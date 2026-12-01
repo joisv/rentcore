@@ -13,8 +13,10 @@ import 'package:sewakasir/features/organization/presentation/payment_method_sett
 import 'package:sewakasir/features/payments/models/payment_context.dart';
 import 'package:sewakasir/features/payments/presentation/payment_page.dart';
 
-const kSampleStaticPayload =
-    '00020101021126580014ID.LINKAJA.WWW0118936009180000000001020712345675204581253033605802ID5911RENTCORE POS6007JAKARTA6105123406304A1B2';
+const _kSampleStaticPrefix =
+    '00020101021126580014ID.LINKAJA.WWW0118936009180000000001020712345675204581253033605802ID5911RENTCORE POS6007JAKARTA6105123406304';
+final String kSampleStaticPayload =
+    '$_kSampleStaticPrefix${QrisService.calculateCrc16(_kSampleStaticPrefix)}';
 
 class _TestAuthNotifier extends AuthNotifier {
   final AuthState _initial;

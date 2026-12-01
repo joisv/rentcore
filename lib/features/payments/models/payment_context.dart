@@ -1,4 +1,5 @@
 import '../../../core/utils/currency_formatter.dart';
+import '../../bookings/utils/duration_adjustment_calculator.dart';
 
 enum PaymentTransactionType {
   booking,
@@ -278,15 +279,7 @@ class PaymentContext {
         '';
     final affiliate = booking['affiliate'] as Map? ?? {};
     final totalBill = CurrencyFormatter.parse(booking['total_bill'] ?? booking['total_amount'] ?? 0);
-    final payments = (booking['payments'] as List?) ?? [];
-    double totalPaid = 0.0;
-    for (final p in payments) {
-      if (p['status']?.toString().toLowerCase() == 'void') continue;
-      final pType = p['type']?.toString().toLowerCase();
-      if (pType == 'settlement' || pType == 'dp' || pType == 'extension' || pType == 'rental' || pType == 'exchange') {
-        totalPaid += CurrencyFormatter.parse(p['amount']);
-      }
-    }
+    final totalPaid = calculateNetRentalPaid(booking);
 
     final primarySubtotal = booking['primary_subtotal'] != null
         ? CurrencyFormatter.parse(booking['primary_subtotal'])

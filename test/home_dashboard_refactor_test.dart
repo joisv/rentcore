@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -30,6 +31,7 @@ class _FakeBookingRepoForDashboard extends BookingRepository {
     String? search,
     int? branchId,
     bool allBranches = false,
+    CancelToken? cancelToken,
   }) async {
     var result = List<Map<String, dynamic>>.from(bookings);
     if (status != null && status != 'all') {
@@ -278,7 +280,7 @@ void main() {
       await tester.tap(find.byKey(const Key('home_header_menu_button')));
       await tester.pumpAndSettle();
       expect(find.text('Rian Kasir'), findsOneWidget);
-      expect(find.text('OWNER'), findsOneWidget);
+      expect(find.text('Owner'), findsOneWidget);
     });
 
     testWidgets('2. 2x2 Daily Operations Summary Grid', (tester) async {

@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sewakasir/features/cashier/data/cashier_repository.dart';
 import 'package:sewakasir/features/cashier/providers/cashier_provider.dart';
 import 'package:sewakasir/features/inventory/presentation/inventory_screen.dart';
-import 'package:sewakasir/features/payments/data/payment_repository.dart';
 import 'package:sewakasir/features/payments/models/payment_context.dart';
 import 'package:sewakasir/features/payments/presentation/payment_page.dart';
 
@@ -205,7 +204,7 @@ void main() {
         expect(find.text('Pembayaran sewa unit berhasil diselesaikan.'), findsOneWidget);
 
         // 2. Verify normalized method display name
-        expect(find.text('QRIS Dinamis'), findsOneWidget);
+        expect(find.text('QRIS'), findsOneWidget);
         expect(find.text('QRIS Dinamis / Statis'), findsNothing);
 
         // 3. Verify cash breakdown is HIDDEN

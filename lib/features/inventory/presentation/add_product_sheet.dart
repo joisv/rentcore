@@ -1,6 +1,6 @@
-import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../core/constants/api_constants.dart';
@@ -1558,6 +1558,7 @@ class _AddProductSheetState extends ConsumerState<AddProductSheet> {
                                   key: Key('rate_tier_price_$idx'),
                                   controller: rate.priceController,
                                   keyboardType: TextInputType.number,
+                                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                                   style: const TextStyle(
                                     fontWeight: FontWeight.w600,
                                     fontSize: 13.5,
@@ -1729,6 +1730,7 @@ class _AddProductSheetState extends ConsumerState<AddProductSheet> {
                                 key: const Key('model_hourly_late_fee_input'),
                                 controller: _hourlyLateFeeController,
                                 keyboardType: TextInputType.number,
+                                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                                 style: const TextStyle(
                                   fontSize: 13.5,
                                   fontWeight: FontWeight.w600,

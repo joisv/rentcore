@@ -175,9 +175,6 @@ final currentShiftProvider = FutureProvider.autoDispose<Map<String, dynamic>>((
   return repo.fetchCurrentShift(branchId: effectiveBranchId);
 });
 
-/// Alias for activeShiftProvider
-final activeShiftProvider = currentShiftProvider;
-
 /// Extracts whether cashier shift enforcement is enabled for the active branch/business.
 bool isShiftEnforcementEnabledFromPayload(Map<String, dynamic>? data) {
   if (data == null) return true;
@@ -188,15 +185,6 @@ bool isShiftEnforcementEnabledFromPayload(Map<String, dynamic>? data) {
   if (raw is String) return raw.toLowerCase() != 'false' && raw != '0';
   return true;
 }
-
-final shiftEnforcementEnabledProvider = Provider.autoDispose.family<bool, int?>((
-  ref,
-  branchId,
-) {
-  final branchShift = ref.watch(currentShiftByBranchProvider(branchId)).asData?.value;
-  final generalShift = ref.watch(currentShiftProvider).asData?.value;
-  return isShiftEnforcementEnabledFromPayload(branchShift ?? generalShift);
-});
 
 final currentShiftByBranchProvider = FutureProvider.autoDispose.family<Map<String, dynamic>, int?>((
   ref,

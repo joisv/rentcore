@@ -20,48 +20,12 @@ import '../../printer/providers/printer_provider.dart';
 import '../../../core/services/thermal_printer_service.dart';
 import '../../../shared/widgets/thermal_receipt_preview_dialog.dart';
 import '../providers/booking_provider.dart';
+import '../utils/booking_priority.dart';
 import 'direct_rental_screen.dart';
 import 'exchange_history_sheet.dart';
 import 'exchange_wizard_screen.dart';
 import 'rental_queue_actions.dart';
 import 'return_wizard_screen.dart';
-
-int _getBookingPriority(Map<String, dynamic> b, DateTime now) {
-  final status = (b['status'] ?? '').toString().toLowerCase();
-  final endAt = b['end_at'] != null
-      ? DateTime.tryParse(b['end_at'].toString())?.toLocal()
-      : null;
-
-  if (status == 'returned' || status == 'completed') return 5; // Completed
-  if (status == 'no_show') return 6;
-  if (status == 'cancelled') return 7;
-
-  // 3. Awaiting Handover (Booked / Reserved)
-  if (status == 'pending' ||
-      status == 'confirmed' ||
-      status == 'waiting_handover' ||
-      status == 'booked' ||
-      status == 'reserved') {
-    return 3;
-  }
-
-  // 1. Overdue active rental first
-  if (endAt != null && endAt.isBefore(now)) {
-    return 1;
-  }
-  // 2. Due Today
-  if (endAt != null &&
-      endAt.year == now.year &&
-      endAt.month == now.month &&
-      endAt.day == now.day) {
-    return 2;
-  }
-  // 4. Active
-  if (status == 'rented' || status == 'active') {
-    return 4;
-  }
-  return 8;
-}
 
 IconData _getItemCategoryIcon({
   Map<String, dynamic>? model,
@@ -550,25 +514,9 @@ class _BookingsScreenState extends ConsumerState<BookingsScreen> {
 
                 final combinedBookings = [...bookings, ..._extraBookings];
                 final now = DateTime.now();
-                combinedBookings.sort((a, b) {
-                  final prioA = _getBookingPriority(a, now);
-                  final prioB = _getBookingPriority(b, now);
-                  if (prioA != prioB) {
-                    return prioA.compareTo(prioB);
-                  }
-                  final endA = a['end_at'] != null
-                      ? DateTime.tryParse(a['end_at'].toString())
-                      : null;
-                  final endB = b['end_at'] != null
-                      ? DateTime.tryParse(b['end_at'].toString())
-                      : null;
-                  if (endA != null && endB != null) {
-                    return endA.compareTo(endB);
-                  }
-                  final idA = int.tryParse(a['id']?.toString() ?? '0') ?? 0;
-                  final idB = int.tryParse(b['id']?.toString() ?? '0') ?? 0;
-                  return idB.compareTo(idA);
-                });
+                combinedBookings.sort(
+                  (a, b) => bookingPriorityComparator(a, b, now),
+                );
 
                 return RefreshIndicator(
                   onRefresh: () async {
@@ -1755,17 +1703,17 @@ class _BookingsScreenState extends ConsumerState<BookingsScreen> {
         _resetBookingPagination();
         ref.read(bookingFilterStatusProvider.notifier).setFilter(value);
       },
-      selectedColor: AppColors.obsidian,
-      backgroundColor: AppColors.surface,
+      selectedColor: AppColors.accentSoft,
+      backgroundColor: AppColors.canvas,
       labelStyle: TextStyle(
-        color: isSelected ? Colors.white : AppColors.textPrimary,
+        color: isSelected ? AppColors.accent : AppColors.inkPrimary,
         fontSize: 12,
         fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
       ),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(8),
         side: BorderSide(
-          color: isSelected ? AppColors.obsidian : AppColors.border,
+          color: isSelected ? AppColors.accentBorder : AppColors.hairlineBorder,
         ),
       ),
       showCheckmark: false,

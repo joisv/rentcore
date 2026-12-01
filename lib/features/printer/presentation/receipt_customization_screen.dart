@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/services/thermal_printer_service.dart';
@@ -175,7 +176,7 @@ class _ReceiptCustomizationScreenState extends ConsumerState<ReceiptCustomizatio
         ],
       ),
       body: ListView(
-        cacheExtent: 2500,
+        scrollCacheExtent: const ScrollCacheExtent.pixels(2500),
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 40),
         children: [
           // Preview Card Section

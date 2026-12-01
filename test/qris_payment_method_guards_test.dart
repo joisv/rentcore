@@ -568,21 +568,17 @@ void main() {
 
         // Step 1 -> select candidate and advance
         await tester.tap(find.textContaining('Unit Upgrade Pro'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Lanjut ➔'));
         await tester.pumpAndSettle();
 
-        // Step 2 -> Dropdown must select CASH (1) and render QRIS item disabled
-        final dropdown = tester.widget<DropdownButton<int>>(
-          find.byType(DropdownButton<int>),
-        );
-        expect(dropdown.value, 1);
-
-        final qrisItem = dropdown.items!.firstWhere((i) => i.value == 2);
-        expect(qrisItem.enabled, isFalse);
-
-        await tester.tap(find.byType(DropdownButton<int>));
+        // Step 2 -> Upgrade surcharge launches unified PaymentPage where QRIS is disabled
+        expect(find.text('Lanjut ke Pembayaran'), findsOneWidget);
+        await tester.tap(find.text('Lanjut ke Pembayaran'));
         await tester.pumpAndSettle();
-        expect(find.text('QRIS — QRIS belum diunggah'), findsWidgets);
+
+        expect(find.byKey(const Key('payment_method_card_qris')), findsOneWidget);
+        expect(find.text('QRIS belum diunggah'), findsOneWidget);
       },
     );
   });

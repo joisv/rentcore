@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -20,6 +21,7 @@ class _FakeAssetRepository extends AssetRepository {
     int? categoryId,
     int? branchId,
     bool allBranches = false,
+    CancelToken? cancelToken,
   }) async {
     recordedBranchRequests.add(branchId);
     if (branchId == null) {

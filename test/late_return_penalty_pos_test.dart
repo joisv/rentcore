@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -6,7 +7,7 @@ import 'package:sewakasir/features/bookings/data/booking_repository.dart';
 import 'package:sewakasir/features/bookings/presentation/bookings_screen.dart';
 import 'package:sewakasir/features/bookings/providers/booking_provider.dart';
 import 'package:sewakasir/features/cashier/data/cashier_repository.dart';
-import 'package:sewakasir/features/cashier/presentation/cashier_screen.dart';
+import 'package:sewakasir/features/cashier/presentation/revenue_report_screen.dart';
 import 'package:sewakasir/features/cashier/presentation/pos_transaction_detail_sheet.dart';
 import 'package:sewakasir/features/cashier/providers/cashier_provider.dart';
 
@@ -220,6 +221,7 @@ class _FakeBookingRepositoryForQueue extends BookingRepository {
     String? search,
     int? branchId,
     bool allBranches = false,
+    CancelToken? cancelToken,
   }) async {
     return returnData;
   }
@@ -253,22 +255,14 @@ void main() {
             businessProvider.overrideWith(() => _TestBusinessNotifier(businessState)),
           ],
           child: const MaterialApp(
-            home: Scaffold(
-              body: CashierScreen(),
-            ),
+            home: RevenueReportScreen(),
           ),
         ),
       );
 
       await tester.pumpAndSettle();
 
-      // Switch to Tab 2: Rekap Shift & Closing
-      final closingTabFinder = find.text('Shift Aktif');
-      expect(closingTabFinder, findsOneWidget);
-      await tester.tap(closingTabFinder);
-      await tester.pumpAndSettle();
-
-      // Verify Income Type section header is displayed
+      // Verify Income Type section header is displayed on Omset / RevenueReportScreen
       expect(find.text('Sumber Pendapatan'), findsOneWidget);
 
       // Verify Rental & Penalty Breakdown rows

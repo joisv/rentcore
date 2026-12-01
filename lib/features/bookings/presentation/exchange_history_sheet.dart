@@ -663,7 +663,6 @@ class ExchangeHistorySheet extends ConsumerWidget {
 
     final printerState = ref.read(printerProvider);
     final bizState = ref.read(businessProvider);
-    final printerService = ThermalPrinterService();
     final settings = printerState.settings;
     final shopName = bizState.resolvedStoreName;
     final rawBranch = (affiliate['name']?.toString() ?? bizState.resolvedBranchName).trim();
@@ -673,88 +672,64 @@ class ExchangeHistorySheet extends ConsumerWidget {
 
     final diff = CurrencyFormatter.parse(exc['price_differential']);
     final feeWaived = exc['fee_waived'] == true;
+    final effectiveDiff = feeWaived ? 0.0 : diff;
     final paymentMethodName = feeWaived
         ? 'Bebas Biaya (Disetujui)'
         : (diff > 0
             ? (payment['payment_method'] is Map ? payment['payment_method']['name'] : (payment['payment_method'] ?? 'Tunai'))
             : 'Tanpa Biaya (Setara)');
+    final receiptNumber = (exc['exchange_reference'] ?? 'EXC-${exc['id']}').toString();
+    final bookingCode = booking['booking_code']?.toString();
+    final oldUnitName = (oldModel['name'] ?? 'Unit Lama').toString();
+    final oldUnitSerial = (oldAsset['serial_number'] ?? oldAsset['asset_code'] ?? '-').toString();
+    final exchangeReason = (exc['customer_complaint'] ?? _categoryLabels[exc['reported_issue_category']] ?? 'Kendala Teknis').toString();
+    final newUnitName = (newModel['name'] ?? 'Unit Pengganti').toString();
+    final newUnitSerial = (newAsset['serial_number'] ?? newAsset['asset_code'] ?? '-').toString();
+    final cashReceived = payment['cash_received'] != null ? CurrencyFormatter.parse(payment['cash_received']) : effectiveDiff;
+    final cashChange = payment['cash_change'] != null ? CurrencyFormatter.parse(payment['cash_change']) : 0.0;
 
-    final doc = ReceiptDataModel(
-      type: ReceiptType.rentalExchange,
-      title: 'BUKTI PENGGANTIAN UNIT',
-      shopName: shopName.isNotEmpty ? shopName : null,
+    final receiptDoc = ReceiptDocumentData(
+      storeName: shopName.isNotEmpty ? shopName : 'Toko Rental',
+      storeAddress: branchAddress,
+      storePhone: branchPhone,
       branchName: resolvedBranch,
-      branchAddress: branchAddress.isNotEmpty ? branchAddress : null,
-      branchPhone: branchPhone.isNotEmpty ? branchPhone : null,
-      receiptNumber: exc['exchange_reference'] ?? 'EXC-${exc['id']}',
-      bookingCode: booking['booking_code'],
-      customerName: customer['name'] ?? 'Pelanggan',
-      customerPhone: customer['phone'] ?? '-',
-      cashierName: handler['name'] ?? 'Staff',
-      oldUnitName: oldModel['name'] ?? 'Unit Lama',
-      oldUnitSerial: oldAsset['serial_number'] ?? oldAsset['asset_code'] ?? '-',
-      exchangeReason: exc['customer_complaint'] ?? _categoryLabels[exc['reported_issue_category']] ?? 'Kendala Teknis',
-      unitName: newModel['name'] ?? 'Unit Pengganti',
-      unitSerial: newAsset['serial_number'] ?? newAsset['asset_code'] ?? '-',
-      rentalEndDate: booking['end_at'],
-      priceDifferential: feeWaived ? 0.0 : diff,
-      totalAmount: feeWaived ? 0.0 : diff,
-      paymentMethod: paymentMethodName.toString(),
-      cashReceived: payment['cash_received'] != null ? CurrencyFormatter.parse(payment['cash_received']) : null,
-      cashChange: payment['cash_change'] != null ? CurrencyFormatter.parse(payment['cash_change']) : null,
-    );
-
-    final escposBytes = printerService.buildPosPaymentSlipBytes(doc, settings);
+      title: 'BUKTI PENGGANTIAN UNIT',
+      transactionCode: receiptNumber,
+      bookingCode: bookingCode,
+      printedAt: DateFormatter.formatFull(DateTime.now()),
+      cashierName: (handler['name'] ?? 'Staff').toString(),
+      customerName: (customer['name'] ?? 'Pelanggan').toString(),
+      customerPhone: (customer['phone'] ?? '').toString(),
+      rentalPeriodLabel: booking['end_at'] != null ? 'Batas Sewa: ${DateFormatter.formatShort(booking['end_at'])}' : '',
+      isReprint: true,
+      items: [
+        ReceiptDocumentItem(
+          name: 'Unit Lama: $oldUnitName',
+          variantOrCode: oldUnitSerial,
+          durationLabel: 'Kendala: $exchangeReason',
+          unitPrice: 0,
+          totalPrice: 0,
+        ),
+        ReceiptDocumentItem(
+          name: 'Unit Baru: $newUnitName',
+          variantOrCode: newUnitSerial,
+          unitPrice: effectiveDiff,
+          totalPrice: effectiveDiff,
+        ),
+      ],
+      subtotal: effectiveDiff,
+      totalAmount: effectiveDiff,
+      paidAmount: cashReceived,
+      changeAmount: cashChange,
+      paymentMethodLabel: paymentMethodName.toString(),
+      qrData: bookingCode ?? receiptNumber,
+    ).applySettings(settings, business: bizState);
 
     showDialog(
       context: context,
-      builder: (ctx) => ThermalReceiptPreviewDialog(
+      builder: (ctx) => ThermalReceiptPreviewDialog.fromDocument(
         title: 'Bukti Penggantian Unit',
-        shopName: shopName.isNotEmpty ? shopName : null,
-        branchName: doc.branchName,
-        branchAddress: branchAddress.isNotEmpty ? branchAddress : null,
-        branchPhone: branchPhone.isNotEmpty ? branchPhone : null,
-        qrData: doc.bookingCode,
-        escposBytes: escposBytes,
-        content: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text('No: ${doc.receiptNumber}', style: const TextStyle(fontSize: 11)),
-            Text('Booking: ${doc.bookingCode}', style: const TextStyle(fontSize: 11)),
-            Text('Pelanggan: ${doc.customerName}', style: const TextStyle(fontSize: 11)),
-            const Divider(height: 16, thickness: 1, color: _kBorderColor),
-            const Text('UNIT LAMA (DIKEMBALIKAN):', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11)),
-            Text('${doc.oldUnitName}', style: const TextStyle(fontSize: 12)),
-            Text('No. Seri / Identitas: ${doc.oldUnitSerial}', style: const TextStyle(fontSize: 11, fontFamily: 'monospace')),
-            Text('Kendala: ${doc.exchangeReason}', style: const TextStyle(fontSize: 11, fontStyle: FontStyle.italic)),
-            const SizedBox(height: 8),
-            const Text('UNIT BARU (PENGGANTI):', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11)),
-            Text('${doc.unitName}', style: const TextStyle(fontSize: 12)),
-            Text('No. Seri / Identitas: ${doc.unitSerial}', style: const TextStyle(fontSize: 11, fontFamily: 'monospace')),
-            const Divider(height: 16, thickness: 1, color: _kBorderColor),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text('Selisih Biaya', style: TextStyle(fontSize: 12)),
-                Text(
-                  doc.priceDifferential != null && doc.priceDifferential! > 0
-                      ? CurrencyFormatter.format(doc.priceDifferential)
-                      : 'Rp 0',
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-                ),
-              ],
-            ),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text('Metode:', style: TextStyle(fontSize: 11, color: _kSecondaryInk)),
-                Text('${doc.paymentMethod}', style: const TextStyle(fontSize: 11)),
-              ],
-            ),
-            const Divider(height: 16, thickness: 1, color: _kBorderColor),
-            Text('Petugas: ${doc.cashierName}', style: const TextStyle(fontSize: 10, color: _kSecondaryInk)),
-          ],
-        ),
+        document: receiptDoc,
       ),
     );
   }

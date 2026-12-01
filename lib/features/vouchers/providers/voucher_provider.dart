@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../auth/providers/business_provider.dart';
 import '../data/voucher_repository.dart';
@@ -47,16 +49,34 @@ class VoucherState {
 
 class VoucherNotifier extends Notifier<VoucherState> {
   VoucherRepository get _repository => ref.read(voucherRepositoryProvider);
+  Timer? _searchDebounce;
+  int _loadSeq = 0;
+  bool _hasStartedLoad = false;
 
   @override
   VoucherState build() {
-    ref.watch(businessProvider.select((s) => s.activeBusinessId));
-    Future.microtask(() => loadVouchers());
+    final activeBusinessId = ref.watch(
+      businessProvider.select((s) => s.activeBusinessId),
+    );
+    _hasStartedLoad = false;
+    ref.onDispose(() {
+      _searchDebounce?.cancel();
+      _searchDebounce = null;
+    });
+    if (activeBusinessId != null) {
+      Future.microtask(() {
+        if (ref.mounted && !_hasStartedLoad) {
+          loadVouchers();
+        }
+      });
+    }
     return const VoucherState();
   }
 
   Future<void> loadVouchers() async {
     if (!ref.mounted) return;
+    _hasStartedLoad = true;
+    final seq = ++_loadSeq;
     state = state.copyWith(isLoading: true, error: null);
     try {
       final list = await _repository.fetchVouchers(
@@ -64,10 +84,10 @@ class VoucherNotifier extends Notifier<VoucherState> {
         search: state.searchQuery,
         branchId: state.selectedBranchId,
       );
-      if (!ref.mounted) return;
+      if (!ref.mounted || seq != _loadSeq) return;
       state = state.copyWith(isLoading: false, vouchers: list);
     } catch (e) {
-      if (!ref.mounted) return;
+      if (!ref.mounted || seq != _loadSeq) return;
       state = state.copyWith(
         isLoading: false,
         error: e.toString().replaceAll('Exception: ', ''),
@@ -82,8 +102,18 @@ class VoucherNotifier extends Notifier<VoucherState> {
   }
 
   void setSearchQuery(String query) {
+    if (state.searchQuery == query) return;
     state = state.copyWith(searchQuery: query);
-    loadVouchers();
+    _searchDebounce?.cancel();
+    if (query.trim().isEmpty) {
+      loadVouchers();
+      return;
+    }
+    _searchDebounce = Timer(const Duration(milliseconds: 300), () {
+      if (ref.mounted) {
+        loadVouchers();
+      }
+    });
   }
 
   void setBranchFilter(dynamic branchId) {
@@ -155,9 +185,3 @@ class VoucherNotifier extends Notifier<VoucherState> {
 }
 
 final voucherProvider = NotifierProvider<VoucherNotifier, VoucherState>(VoucherNotifier.new);
-
-/// Backward-compatible provider for legacy consumers
-final vouchersListProvider = FutureProvider.autoDispose<List<Map<String, dynamic>>>((ref) async {
-  final repo = ref.watch(voucherRepositoryProvider);
-  return repo.fetchVouchers();
-});

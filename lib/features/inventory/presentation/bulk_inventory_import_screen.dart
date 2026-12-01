@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -58,6 +58,7 @@ class _BulkInventoryImportScreenState
   final Map<String, TextEditingController> _groupRateControllers = {};
   final Map<String, TextEditingController> _unitCodeControllers = {};
   final Map<String, Uint8List> _groupPhotoBytes = {};
+  final Map<String, String> _groupPhotoDataUris = {};
 
   String? _detectedClipboardText;
   bool _showClipboardBanner = false;
@@ -121,15 +122,7 @@ class _BulkInventoryImportScreenState
     _groupRateControllers.clear();
     _unitCodeControllers.clear();
     _groupPhotoBytes.clear();
-  }
-
-  static String _formatThousandDots(double value) {
-    final intVal = value.round();
-    if (intVal <= 0) return '0';
-    return intVal.toString().replaceAllMapped(
-      RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
-      (m) => '${m[1]}.',
-    );
+    _groupPhotoDataUris.clear();
   }
 
   void _populateDraftItems(List<BulkImportDraftItem> parsedItems) {
@@ -154,7 +147,9 @@ class _BulkInventoryImportScreenState
       _groupRateControllers.putIfAbsent(
         groupKey,
         () => TextEditingController(
-          text: _formatThousandDots(item.dailyRate),
+          text: CurrencyFormatter.formatNumber(
+            item.dailyRate <= 0 ? 0 : item.dailyRate.round(),
+          ),
         ),
       );
       _unitCodeControllers[item.id] = TextEditingController(
@@ -222,16 +217,13 @@ class _BulkInventoryImportScreenState
       if (widget.onPickFileOverride != null) {
         picked = await widget.onPickFileOverride!();
       } else {
-        const typeGroup = XTypeGroup(
-          label: 'Spreadsheet (CSV / Excel)',
-          extensions: <String>['csv', 'xlsx'],
+        final pickedFile = await FilePicker.pickFile(
+          type: FileType.custom,
+          allowedExtensions: const <String>['csv', 'xlsx', 'xls'],
         );
-        final xFile = await FileSelectorPlatform.instance.openFile(
-          acceptedTypeGroups: const <XTypeGroup>[typeGroup],
-        );
-        if (xFile != null) {
-          final bytes = await xFile.readAsBytes();
-          picked = (fileName: xFile.name, bytes: bytes);
+        if (pickedFile != null) {
+          final bytes = await pickedFile.readAsBytes();
+          picked = (fileName: pickedFile.name, bytes: bytes);
         }
       }
 
@@ -299,13 +291,7 @@ class _BulkInventoryImportScreenState
       final dataUri = 'data:image/jpeg;base64,${base64Encode(bytes)}';
       setState(() {
         _groupPhotoBytes[groupKey] = bytes!;
-        for (var i = 0; i < _draftRows.length; i++) {
-          if (_draftRows[i].groupKey == groupKey) {
-            _draftRows[i] = _draftRows[i].copyWith(
-              item: _draftRows[i].item.copyWith(imageBase64: dataUri),
-            );
-          }
-        }
+        _groupPhotoDataUris[groupKey] = dataUri;
       });
     } catch (e) {
       if (!mounted) return;
@@ -479,7 +465,9 @@ class _BulkInventoryImportScreenState
                 ),
           );
           _groupRateControllers[groupKey]?.text =
-              _formatThousandDots(newPrimaryRate);
+              CurrencyFormatter.formatNumber(
+                newPrimaryRate <= 0 ? 0 : newPrimaryRate.round(),
+              );
         }
       }
     });
@@ -565,7 +553,23 @@ class _BulkInventoryImportScreenState
     try {
       final bizState = ref.read(businessProvider);
       final repo = ref.read(assetRepositoryProvider);
-      final payloadItems = _draftRows.map((r) => r.item.toApiJson()).toList();
+      final seenPhotoGroups = <String>{};
+      final payloadItems = _draftRows.map((r) {
+        final json = r.item.toApiJson();
+        final groupPhoto = _groupPhotoDataUris[r.groupKey];
+        if (groupPhoto != null && groupPhoto.isNotEmpty) {
+          if (seenPhotoGroups.add(r.groupKey)) {
+            json['image_base64'] = groupPhoto;
+          } else {
+            json.remove('image_base64');
+          }
+        } else if (json.containsKey('image_base64')) {
+          if (!seenPhotoGroups.add(r.groupKey)) {
+            json.remove('image_base64');
+          }
+        }
+        return json;
+      }).toList();
 
       final res = await repo.bulkImportInventory(
         items: payloadItems,
@@ -921,10 +925,10 @@ class _BulkInventoryImportScreenState
                       vertical: 5,
                     ),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFFFFFFF),
+                      color: AppColors.accentSoft,
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(
-                        color: const Color(0xFFE2E8F0),
+                        color: AppColors.accentBorder,
                         width: 1,
                       ),
                     ),
@@ -933,7 +937,7 @@ class _BulkInventoryImportScreenState
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
-                        color: Color(0xFF0F172A),
+                        color: AppColors.accent,
                       ),
                     ),
                   ),
@@ -1018,7 +1022,7 @@ class _BulkInventoryImportScreenState
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
               borderSide: const BorderSide(
-                color: Color(0xFF0F172A),
+                color: AppColors.accent,
                 width: 1.5,
               ),
             ),
@@ -1673,7 +1677,7 @@ class _BulkInventoryImportScreenState
                 child: ElevatedButton(
                   key: const Key('bulk_import_submit_button'),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF0F172A),
+                    backgroundColor: AppColors.accent,
                     disabledBackgroundColor: const Color(0xFFCBD5E1),
                     foregroundColor: Colors.white,
                     disabledForegroundColor: Colors.white,
@@ -1743,10 +1747,7 @@ class _ThousandSeparatorInputFormatter extends TextInputFormatter {
       );
     }
     final parsed = int.tryParse(digitsOnly) ?? 0;
-    final formatted = parsed.toString().replaceAllMapped(
-      RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
-      (m) => '${m[1]}.',
-    );
+    final formatted = CurrencyFormatter.formatNumber(parsed);
     return TextEditingValue(
       text: formatted,
       selection: TextSelection.collapsed(offset: formatted.length),

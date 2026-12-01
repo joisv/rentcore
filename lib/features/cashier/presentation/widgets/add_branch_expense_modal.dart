@@ -3,7 +3,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/network/api_client.dart';
 import '../../../../core/utils/currency_formatter.dart';
+import '../../../../core/utils/idempotency_helper.dart';
 import '../../../auth/providers/business_provider.dart';
 import '../../providers/cashier_provider.dart';
 
@@ -33,6 +35,7 @@ class _AddBranchExpenseModalState extends ConsumerState<AddBranchExpenseModal> {
   String _selectedPaymentSource = 'cash_drawer';
   bool _isLoading = false;
   String? _errorMessage;
+  String? _expenseIdempotencyKey;
 
   static const List<Map<String, String>> _categories = [
     {'key': 'operational', 'label': 'Operasional Toko'},
@@ -58,10 +61,7 @@ class _AddBranchExpenseModalState extends ConsumerState<AddBranchExpenseModal> {
   }
 
   double get _threshold {
-    final bizState = ref.read(businessProvider);
-    final activeBiz = bizState.businesses
-        .where((b) => b['id'] == bizState.activeBusinessId)
-        .firstOrNull;
+    final activeBiz = ref.read(businessProvider).currentBusiness;
     final dynamic thresholdVal = activeBiz?['expense_pin_threshold'];
     return thresholdVal != null
         ? (double.tryParse(thresholdVal.toString()) ?? 100000.0)
@@ -71,8 +71,10 @@ class _AddBranchExpenseModalState extends ConsumerState<AddBranchExpenseModal> {
   bool get _requiresManagerPin => _currentAmount > _threshold;
 
   Future<void> _submit() async {
+    if (_isLoading) return;
     if (!_formKey.currentState!.validate()) return;
 
+    _expenseIdempotencyKey ??= IdempotencyHelper.generateUuidV4();
     setState(() {
       _isLoading = true;
       _errorMessage = null;
@@ -98,7 +100,9 @@ class _AddBranchExpenseModalState extends ConsumerState<AddBranchExpenseModal> {
             ? null
             : _notesController.text.trim(),
         managerPin: _requiresManagerPin ? _pinController.text.trim() : null,
+        idempotencyKey: _expenseIdempotencyKey,
       );
+      _expenseIdempotencyKey = null;
 
       if (!mounted) return;
 
@@ -120,10 +124,7 @@ class _AddBranchExpenseModalState extends ConsumerState<AddBranchExpenseModal> {
       if (!mounted) return;
       setState(() {
         _isLoading = false;
-        _errorMessage = e.toString().replaceFirst(
-          RegExp(r'^Exception:\s*'),
-          '',
-        );
+        _errorMessage = ApiClient.extractErrorMessage(e);
       });
     }
   }
@@ -272,8 +273,9 @@ class _AddBranchExpenseModalState extends ConsumerState<AddBranchExpenseModal> {
                   ),
                 ),
                 validator: (val) {
-                  if (val == null || val.trim().isEmpty)
+                  if (val == null || val.trim().isEmpty) {
                     return 'Judul pengeluaran wajib diisi.';
+                  }
                   return null;
                 },
               ),
@@ -308,8 +310,9 @@ class _AddBranchExpenseModalState extends ConsumerState<AddBranchExpenseModal> {
                 ),
                 onChanged: (_) => setState(() {}),
                 validator: (_) {
-                  if (_currentAmount <= 0)
+                  if (_currentAmount <= 0) {
                     return 'Nominal pengeluaran harus lebih dari 0.';
+                  }
                   return null;
                 },
               ),
@@ -370,10 +373,11 @@ class _AddBranchExpenseModalState extends ConsumerState<AddBranchExpenseModal> {
                       ),
                       selected: _selectedPaymentSource == 'cash_drawer',
                       onSelected: (sel) {
-                        if (sel)
+                        if (sel) {
                           setState(
                             () => _selectedPaymentSource = 'cash_drawer',
                           );
+                        }
                       },
                     ),
                   ),
@@ -390,10 +394,11 @@ class _AddBranchExpenseModalState extends ConsumerState<AddBranchExpenseModal> {
                       ),
                       selected: _selectedPaymentSource == 'bank_transfer',
                       onSelected: (sel) {
-                        if (sel)
+                        if (sel) {
                           setState(
                             () => _selectedPaymentSource = 'bank_transfer',
                           );
+                        }
                       },
                     ),
                   ),

@@ -147,18 +147,21 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      // Verify Tab 1: Shift Aktif
-      await tester.tap(find.text('Shift Aktif'));
+      // Verify Tab 1: Kasir
+      await tester.tap(find.text('Kasir'));
       await tester.pumpAndSettle();
 
       // Verify no RenderFlex errors were recorded
       expect(tester.takeException(), isNull);
 
-      // 1. Verify Sentence Case Section Headers
-      expect(find.text('Cakupan:'), findsOneWidget);
+      // 1. Verify Compact Branch Pill & Sentence Case Section Headers (no standalone Cakupan: banner)
+      expect(find.text('Cakupan:'), findsNothing);
+      expect(find.byKey(const Key('report_branch_scope_pill')), findsOneWidget);
       expect(find.text('Rekonsiliasi Kas Laci & Beban'), findsOneWidget);
-      expect(find.text('Rincian Metode Pembayaran'), findsOneWidget);
-      expect(find.text('Transaksi Terbaru'), findsOneWidget);
+
+      // Verify duplicated payment/transaction lists are NOT in Kasir tab
+      expect(find.text('Rincian Metode Pembayaran'), findsNothing);
+      expect(find.text('Transaksi Terbaru'), findsNothing);
 
       // Verify all-caps old labels are NOT present
       expect(find.text('CAKUPAN POS & REKAP KASIR'), findsNothing);
@@ -170,26 +173,19 @@ void main() {
       // 2. Verify Shift badge is displayed
       expect(find.textContaining('Shift #SHF-20261030-99999-EXTRALONG-IDENTIFIER • Aktif'), findsOneWidget);
 
-      // 3. Verify Cash Drawer Reconciliation structure & "+ Catat Beban Pengeluaran" button
-      expect(find.text('Kas Masuk Bersih (Sistem)'), findsOneWidget);
+      // 3. Verify Cash Drawer Reconciliation structure & "+ Catat Kas Keluar" button
+      expect(find.text('Kas Masuk Tunai'), findsOneWidget);
+      expect(find.text('Kas Masuk Bersih (Sistem)'), findsNothing);
+      expect(find.text('Total Non-Tunai'), findsOneWidget);
       expect(find.text('Total Kas Wajib di Laci'), findsOneWidget);
-      expect(find.text('Total Fisik Kas Wajib di Laci'), findsOneWidget);
-      expect(find.text('+ Catat Beban Pengeluaran'), findsOneWidget);
+      expect(find.text('Total Fisik Kas Wajib di Laci'), findsNothing);
+      expect(find.text('+ Catat Kas Keluar'), findsOneWidget);
 
-      // 4. Verify Payment Methods in shift reconciliation
-      expect(find.text('Tunai (Cash)'), findsWidgets);
-      expect(find.text('QRIS'), findsOneWidget);
-      expect(find.text('Transfer Bank'), findsOneWidget);
-
-      // 5. Verify Sticky Bottom Navigation Bar buttons
+      // 4. Verify Inline Bottom Action Bar buttons
       expect(find.text('Cetak Struk'), findsOneWidget);
       expect(find.text('Tutup Shift'), findsOneWidget);
 
-      // 6. Verify single clean text link for Buku Kas Lengkap
-      expect(find.text('Buku Kas Lengkap'), findsOneWidget);
-      expect(find.text('Buku Kas Lengkap (Audit Ledger Finansial)'), findsNothing);
-
-      // 7. Verify Revenue Analytics & Redundant buttons cleanly moved out of Shift Aktif tab
+      // 5. Verify Revenue Analytics & Redundant buttons cleanly stay out of Kasir tab
       expect(find.text('Sumber Pendapatan'), findsNothing);
       expect(find.text('Kontribusi Omset per Cabang'), findsNothing);
       expect(find.text('Keluar dari Akun Kasir'), findsNothing);
@@ -221,8 +217,8 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      // Verify Tab 1: Shift Aktif
-      await tester.tap(find.text('Shift Aktif'));
+      // Verify Tab 1: Kasir
+      await tester.tap(find.text('Kasir'));
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);

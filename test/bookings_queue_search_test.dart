@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -18,6 +19,7 @@ class _FakeSearchBookingRepository extends BookingRepository {
     String? search,
     int? branchId,
     bool allBranches = false,
+    CancelToken? cancelToken,
   }) async {
     lastStatus = status;
     lastSearch = search;

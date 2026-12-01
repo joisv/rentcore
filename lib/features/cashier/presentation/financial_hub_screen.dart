@@ -3,11 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'cashier_screen.dart';
 import 'revenue_report_screen.dart';
+import 'widgets/report_shared_widgets.dart';
 
-/// Tab 2 ("Laporan") Hub Screen consolidating Financial Reports & Cashier Shifts.
-///
-/// Features a clean top 2-tab switcher (`Pendapatan` | `Kasir & Shift`) so owners
-/// and cashiers can access revenue analytics and shift drawer reconciliation in 1 tap.
+/// Tab 2 ("Laporan") Hub Screen consolidating Daily Revenue, Active Cashier Drawer,
+/// and Shift Audit History under 3 flat top-level tabs (`Omset` | `Kasir` | `Riwayat Shift`).
 class FinancialHubScreen extends ConsumerStatefulWidget {
   final int initialTabIndex;
 
@@ -28,9 +27,9 @@ class _FinancialHubScreenState extends ConsumerState<FinancialHubScreen>
   void initState() {
     super.initState();
     _tabController = TabController(
-      length: 2,
+      length: 3,
       vsync: this,
-      initialIndex: widget.initialTabIndex.clamp(0, 1),
+      initialIndex: widget.initialTabIndex.clamp(0, 2),
     );
   }
 
@@ -51,18 +50,29 @@ class _FinancialHubScreenState extends ConsumerState<FinancialHubScreen>
         surfaceTintColor: Colors.transparent,
         centerTitle: false,
         automaticallyImplyLeading: false,
-        titleSpacing: 20,
-        title: const Text(
-          'Laporan',
-          style: TextStyle(
-            fontSize: 22,
-            fontWeight: FontWeight.w700,
-            letterSpacing: -0.4,
-            color: Color(0xFF0F172A),
-          ),
+        titleSpacing: 16,
+        title: const Row(
+          children: [
+            Text(
+              'Laporan',
+              style: TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.4,
+                color: Color(0xFF0F172A),
+              ),
+            ),
+            SizedBox(width: 12),
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: ReportBranchScopePill(),
+              ),
+            ),
+          ],
         ),
         bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(57),
+          preferredSize: const Size.fromHeight(56),
           child: Container(
             decoration: const BoxDecoration(
               color: Colors.white,
@@ -70,13 +80,17 @@ class _FinancialHubScreenState extends ConsumerState<FinancialHubScreen>
                 bottom: BorderSide(color: Color(0xFFF1F5F9), width: 1),
               ),
             ),
-            padding: const EdgeInsets.fromLTRB(20, 2, 20, 12),
+            padding: const EdgeInsets.fromLTRB(16, 2, 16, 12),
             child: Container(
               height: 42,
               padding: const EdgeInsets.all(4),
               decoration: BoxDecoration(
-                color: const Color(0xFFF1F5F9),
+                color: const Color(0xFFF8FAFC),
                 borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: const Color(0xFFE2E8F0),
+                  width: 1,
+                ),
               ),
               child: TabBar(
                 controller: _tabController,
@@ -90,19 +104,21 @@ class _FinancialHubScreenState extends ConsumerState<FinancialHubScreen>
                 ),
                 indicatorSize: TabBarIndicatorSize.tab,
                 dividerColor: Colors.transparent,
+                labelPadding: const EdgeInsets.symmetric(horizontal: 4),
                 labelColor: const Color(0xFF0F172A),
                 unselectedLabelColor: const Color(0xFF64748B),
                 labelStyle: const TextStyle(
                   fontWeight: FontWeight.w600,
-                  fontSize: 13,
+                  fontSize: 12.5,
                 ),
                 unselectedLabelStyle: const TextStyle(
                   fontWeight: FontWeight.w500,
-                  fontSize: 13,
+                  fontSize: 12.5,
                 ),
                 tabs: const [
-                  Tab(text: 'Pendapatan'),
-                  Tab(text: 'Kasir & Shift'),
+                  Tab(text: 'Omset'),
+                  Tab(text: 'Kasir'),
+                  Tab(text: 'Riwayat Shift'),
                 ],
               ),
             ),
@@ -114,6 +130,7 @@ class _FinancialHubScreenState extends ConsumerState<FinancialHubScreen>
         children: const [
           RevenueReportView(embedded: true),
           CashierShiftView(embedded: true),
+          ShiftHistoryView(embedded: true),
         ],
       ),
     );

@@ -213,11 +213,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Top Filter Bar concise labels
+      // Top Filter Bar concise labels (Hari Ini, Minggu Ini, Bulan Ini, Kustom)
       expect(find.text('Hari Ini'), findsOneWidget);
       expect(find.text('Minggu Ini'), findsOneWidget);
       expect(find.text('Bulan Ini'), findsOneWidget);
-      expect(find.text('Bulan Lalu'), findsOneWidget);
       expect(find.text('Kustom'), findsOneWidget);
 
       // Verify no RenderFlex errors
@@ -242,13 +241,13 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Total Omset (Hari Ini)'), findsOneWidget);
+      expect(find.textContaining('Total Omset •'), findsOneWidget);
       expect(find.text('Konsolidasi'), findsOneWidget);
       expect(find.text('Rp 12.500.000'), findsOneWidget);
       expect(find.text('18 transaksi berhasil diselesaikan'), findsOneWidget);
 
       // Tunai vs Non-Tunai breakdown
-      expect(find.text('Tunai (Cash)'), findsOneWidget);
+      expect(find.text('Tunai'), findsWidgets);
       expect(find.text('Rp 4.500.000'), findsWidgets);
       expect(find.text('Non-Tunai'), findsOneWidget);
       expect(find.text('Rp 8.000.000'), findsWidgets);
@@ -343,13 +342,15 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Line 1: Customer Name • Unit Model
+      // Rental row: Customer • Item and Payment • Category
       expect(find.text('Ahmad Fauzi • MacBook Pro M3 Max 16"'), findsOneWidget);
-      expect(find.text('Siti Rahma • Sony A7 IV Body Only'), findsOneWidget);
-
-      // Line 2: Payment Method • Category (Sewa/Denda)
       expect(find.text('Tunai • Sewa'), findsOneWidget);
-      expect(find.text('QRIS • Denda'), findsOneWidget);
+
+      // Penalty row: avoids duplicating "Denda" in badge + subtitle
+      expect(find.text('Denda'), findsOneWidget);
+      expect(find.text('Siti Rahma • QRIS'), findsOneWidget);
+      expect(find.text('Sony A7 IV Body Only'), findsOneWidget);
+      expect(find.text('QRIS • Denda'), findsNothing);
 
       // In single-branch view, repetitive branch pill is NOT shown
       expect(find.text('REC-PST-0001'), findsOneWidget);
@@ -373,11 +374,11 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.drag(find.byType(SingleChildScrollView), const Offset(0, -400));
-      await tester.pumpAndSettle();
-
       final recItem = find.text('REC-PST-0001');
       expect(recItem, findsOneWidget);
+
+      await tester.ensureVisible(recItem);
+      await tester.pumpAndSettle();
 
       await tester.tap(recItem);
       await tester.pumpAndSettle();
@@ -404,33 +405,36 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Title is Kasir & Shift
+      // Title is Kasir & Shift with flat Kasir & Riwayat Shift tabs
       expect(find.text('Kasir & Shift'), findsOneWidget);
-      expect(find.text('Shift Aktif'), findsOneWidget);
+      expect(find.text('Kasir'), findsOneWidget);
       expect(find.text('Riwayat Shift'), findsOneWidget);
 
-      // Shift Aktif Tab MUST NOT contain multi-date filter pills
+      // Kasir Tab MUST NOT contain multi-date filter pills
       expect(find.text('7 Hari Terakhir'), findsNothing); // only in Tab 2
 
-      // Shift Aktif Tab MUST NOT contain Black Revenue Card
-      expect(find.textContaining('Total Omset ('), findsNothing);
+      // Kasir Tab MUST NOT contain Black Revenue Card
+      expect(find.textContaining('Total Omset •'), findsNothing);
 
-      // Shift Aktif Tab MUST NOT contain Sumber Pendapatan breakdown
+      // Kasir Tab MUST NOT contain Sumber Pendapatan, Rincian Metode Pembayaran, or Transaksi Terbaru
       expect(find.text('Sumber Pendapatan'), findsNothing);
+      expect(find.text('Rincian Metode Pembayaran'), findsNothing);
+      expect(find.text('Transaksi Terbaru'), findsNothing);
 
-      // Shift Aktif Tab MUST NOT contain red Logout button
+      // Kasir Tab MUST NOT contain red Logout button
       expect(find.text('Keluar dari Akun Kasir'), findsNothing);
 
-      // Shift Aktif Tab MUST NOT contain duplicate Tutup Shift & Closing button inside scroll body
+      // Kasir Tab MUST NOT contain duplicate Tutup Shift & Closing button inside scroll body
       expect(find.text('Tutup Shift & Closing'), findsNothing);
 
-      // Text truncation fix: Total Kas Wajib di Laci
+      // Text truncation fix: Total Kas Wajib di Laci & Total Non-Tunai
       expect(find.text('Total Kas Wajib di Laci'), findsOneWidget);
+      expect(find.text('Total Non-Tunai'), findsOneWidget);
 
-      // Quick action bar only has + Catat Beban Pengeluaran
-      expect(find.text('+ Catat Beban Pengeluaran'), findsOneWidget);
+      // Open shift action bar has + Catat Kas Keluar
+      expect(find.text('+ Catat Kas Keluar'), findsOneWidget);
 
-      // Sticky Bottom Bar has [ Cetak Struk ] and [ Tutup Shift ]
+      // Inline action row has [ Cetak Struk ] and [ Tutup Shift ]
       expect(find.text('Cetak Struk'), findsOneWidget);
       expect(find.text('Tutup Shift'), findsOneWidget);
     });
@@ -529,26 +533,30 @@ void main() {
       expect(titleText.style?.fontWeight, FontWeight.w700);
       expect(titleText.style?.color, const Color(0xFF0F172A));
 
-      // Title-cased branch name + Cakupan: + Terkunci
-      expect(find.text('Cakupan:'), findsOneWidget);
+      // Title-cased branch name in compact AppBar pill (no standalone Cakupan: banner)
+      expect(find.text('Cakupan:'), findsNothing);
       expect(find.text('Siliragung'), findsOneWidget);
       expect(find.text('siliragung'), findsNothing);
-      expect(find.text('Terkunci'), findsOneWidget);
 
-      // Hari Ini pill starts cleanly at 20dp left edge (never clipped)
+      // Hari Ini pill starts cleanly at 16dp left edge (never clipped)
       final hariIniRect = tester.getRect(find.text('Hari Ini'));
-      expect(hariIniRect.left, greaterThanOrEqualTo(20.0));
+      expect(hariIniRect.left, greaterThanOrEqualTo(16.0));
 
       // Transaksi Terbaru & Buku Kas Lengkap link
       expect(find.text('Transaksi Terbaru'), findsOneWidget);
       expect(find.text('Buku Kas Lengkap'), findsOneWidget);
 
-      // Switch to Kasir & Shift and verify secondary segmented pill tabs
-      await tester.tap(find.text('Kasir & Shift'));
+      // 3 flat top-level tabs: Omset | Kasir | Riwayat Shift
+      expect(find.text('Omset'), findsOneWidget);
+      expect(find.text('Kasir'), findsOneWidget);
+      expect(find.text('Riwayat Shift'), findsOneWidget);
+
+      // Switch to Kasir and verify active shift without nested sub-tabs
+      await tester.tap(find.text('Kasir'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Shift Aktif'), findsOneWidget);
-      expect(find.text('Riwayat Shift'), findsOneWidget);
+      expect(find.byType(TabBar), findsOneWidget);
+      expect(find.text('Shift Aktif'), findsNothing);
       expect(
         find.textContaining('Shift #SHF-20261112-001 • Aktif'),
         findsOneWidget,

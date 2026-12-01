@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -25,7 +26,7 @@ class _LivePayloadAssetRepository extends AssetRepository {
   Future<List<Map<String, dynamic>>> fetchCategories() async => [];
 
   @override
-  Future<List<Map<String, dynamic>>> fetchProducts({int? categoryId, String? search}) async => [];
+  Future<List<Map<String, dynamic>>> fetchProducts({int? categoryId, String? search, CancelToken? cancelToken}) async => [];
 
   @override
   Future<List<Map<String, dynamic>>> fetchModels({int? categoryId}) async => [];
@@ -37,6 +38,7 @@ class _LivePayloadAssetRepository extends AssetRepository {
     int? categoryId,
     int? branchId,
     bool allBranches = false,
+    CancelToken? cancelToken,
   }) async {
     requestedBranches.add(branchId);
     requestedStatuses.add(status);

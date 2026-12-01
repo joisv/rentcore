@@ -3,10 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/constants/api_constants.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/network/api_client.dart';
-import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/debounced_search_controller.dart';
 import '../../../core/widgets/skeleton_loading.dart';
 import '../../../core/widgets/spotlight_tour_overlay.dart';
@@ -18,6 +16,10 @@ import '../../home/providers/dashboard_provider.dart';
 import '../providers/asset_provider.dart';
 import 'add_product_sheet.dart';
 import 'bulk_inventory_import_screen.dart';
+import 'widgets/add_asset_sheet.dart';
+import 'widgets/edit_asset_sheet.dart';
+import 'widgets/filter_aset_bottom_sheet.dart';
+import 'widgets/inventory_sheet_helpers.dart';
 
 class InventoryScreen extends ConsumerStatefulWidget {
   final String? initialStatusFilter;
@@ -222,7 +224,6 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
       try {
         final nextPage = _currentAssetPage + 1;
         final cancelToken = _searchDebouncer.nextCancelToken('Pagination superseded');
-        repo.attachCancelToken(cancelToken);
         final res = await repo.fetchAssetsPaginated(
           status: status,
           categoryId: categoryId,
@@ -230,6 +231,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
           branchId: bizState.activeBranchId,
           allBranches: bizState.isConsolidated,
           page: nextPage,
+          cancelToken: cancelToken,
         );
 
         if (mounted) {
@@ -515,95 +517,113 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
               automaticallyImplyLeading: false,
               titleSpacing: 16,
               toolbarHeight: 62,
-              title: const Text(
-                'Daftar Aset',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontWeight: FontWeight.w700,
-                  fontSize: 22,
-                  color: Color(0xFF0F172A),
-                  letterSpacing: -0.4,
-                ),
-              ),
-              actions: [
-                Center(
-                  child: ScreenTourManager.buildHelpActionButton(
-                    key: const Key('inventory_tour_help_button'),
-                    tooltip: 'Panduan Daftar Aset',
-                    onPressed: () => _startInventorySpotlightTour(force: true),
-                  ),
-                ),
-                if (bizState.canRegisterUnits && !isEmptyState) ...[
-                  Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: Center(
-                      child: SizedBox(
-                        key: _populatedImportSpotlightKey,
-                        height: 38,
-                        child: OutlinedButton.icon(
-                          key: const Key('inventory_import_button'),
-                          style: OutlinedButton.styleFrom(
-                            backgroundColor: Colors.white,
-                            foregroundColor: const Color(0xFF0F172A),
-                            elevation: 0,
-                            side: const BorderSide(
-                              color: Color(0xFFE2E8F0),
-                              width: 1,
-                            ),
-                            padding: const EdgeInsets.symmetric(horizontal: 10),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          onPressed: () => _openBulkImportScreen(context),
-                          icon: const Icon(
-                            Icons.upload_file_outlined,
-                            size: 16,
-                            color: Color(0xFF0F172A),
-                          ),
-                          label: const Text(
-                            'Impor',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
+              title: Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Daftar Aset',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 20,
+                        color: Color(0xFF0F172A),
+                        letterSpacing: -0.4,
                       ),
                     ),
                   ),
-                  Padding(
-                    padding: const EdgeInsets.only(right: 14),
-                    child: Center(
-                      child: SizedBox(
-                        key: _populatedAddModelSpotlightKey,
-                        height: 38,
-                        child: ElevatedButton(
-                          key: const Key('inventory_add_model_button'),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF0F172A),
-                            foregroundColor: Colors.white,
-                            elevation: 0,
-                            padding: const EdgeInsets.symmetric(horizontal: 12),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10),
-                            ),
+                  const SizedBox(width: 4),
+                  Flexible(
+                    flex: 2,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerRight,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          ScreenTourManager.buildHelpActionButton(
+                            key: const Key('inventory_tour_help_button'),
+                            tooltip: 'Panduan Daftar Aset',
+                            onPressed: () =>
+                                _startInventorySpotlightTour(force: true),
                           ),
-                          onPressed: () => _openAddProductSheet(context),
-                          child: const Text(
-                            '+ Model Baru',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
+                          if (bizState.canRegisterUnits && !isEmptyState) ...[
+                            const SizedBox(width: 4),
+                            SizedBox(
+                              key: _populatedImportSpotlightKey,
+                              height: 36,
+                              child: OutlinedButton.icon(
+                                key: const Key('inventory_import_button'),
+                                style: OutlinedButton.styleFrom(
+                                  backgroundColor: Colors.white,
+                                  foregroundColor: const Color(0xFF0F172A),
+                                  elevation: 0,
+                                  side: const BorderSide(
+                                    color: Color(0xFFE2E8F0),
+                                    width: 1,
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                  ),
+                                  minimumSize: Size.zero,
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                ),
+                                onPressed: () => _openBulkImportScreen(context),
+                                icon: const Icon(
+                                  Icons.upload_file_outlined,
+                                  size: 16,
+                                  color: Color(0xFF0F172A),
+                                ),
+                                label: const Text(
+                                  'Impor',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
                             ),
-                          ),
-                        ),
+                            const SizedBox(width: 6),
+                            SizedBox(
+                              key: _populatedAddModelSpotlightKey,
+                              height: 36,
+                              child: ElevatedButton(
+                                key: const Key('inventory_add_model_button'),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: const Color(0xFF0F172A),
+                                  foregroundColor: Colors.white,
+                                  elevation: 0,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                  ),
+                                  minimumSize: Size.zero,
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                ),
+                                onPressed: () => _openAddProductSheet(context),
+                                child: const Text(
+                                  '+ Model Baru',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                     ),
                   ),
                 ],
-              ],
+              ),
             )
           : null,
       body: !hasBusiness
@@ -740,14 +760,14 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
-                        color: AppColors.info,
+                        color: AppColors.accent,
                       ),
                     ),
                     SizedBox(width: 2),
                     Icon(
                       Icons.keyboard_arrow_down_rounded,
                       size: 16,
-                      color: AppColors.info,
+                      color: AppColors.accent,
                     ),
                   ],
                 ),
@@ -1270,12 +1290,12 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 14),
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: selected ? const Color(0xFF0F172A) : Colors.white,
+            color: selected ? AppColors.accentSoft : AppColors.canvas,
             borderRadius: BorderRadius.circular(10),
             border: Border.all(
               color: selected
-                  ? const Color(0xFF0F172A)
-                  : const Color(0xFFE2E8F0),
+                  ? AppColors.accentBorder
+                  : AppColors.hairlineBorder,
               width: 1,
             ),
           ),
@@ -1284,7 +1304,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
             style: TextStyle(
               fontSize: 12.5,
               fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-              color: selected ? Colors.white : const Color(0xFF475569),
+              color: selected ? AppColors.accent : AppColors.inkSecondary,
             ),
           ),
         ),
@@ -1495,7 +1515,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
   }) {
     final product = group.model;
     final name = product['name']?.toString() ?? '-';
-    final imageUrl = _extractModelImageUrl(product);
+    final imageUrl = extractModelImageUrl(product);
     final rawTiers = product['pricing_tiers'] ?? product['pricingTiers'];
     final tiers = rawTiers is List
         ? rawTiers
@@ -1504,7 +1524,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
               .toList()
         : <Map<String, dynamic>>[];
 
-    final dailyRateText = _extractModelPrimaryRate(product, tiersOverride: tiers);
+    final dailyRateText = extractModelPrimaryRate(product, tiersOverride: tiers);
     final metadataText = _buildModelMetadata(product);
     final modelId = int.tryParse(product['id']?.toString() ?? '');
 
@@ -1536,7 +1556,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _buildModelThumbnailWidget(name, imageUrl, size: 44),
+                    buildModelThumbnailWidget(name, imageUrl, size: 44),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(
@@ -2004,7 +2024,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
               key: const Key('reject_unit_reason_field'),
               onChanged: (val) => reasonDraft = val,
               maxLines: 2,
-              decoration: _airyAssetInputDecoration(
+              decoration: airyAssetInputDecoration(
                 hintText: 'Alasan penolakan (opsional)...',
               ),
             ),
@@ -2263,7 +2283,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (ctx) => const _FilterAsetBottomSheet(),
+      builder: (ctx) => const FilterAsetBottomSheet(),
     );
   }
 
@@ -2501,7 +2521,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                             child: ElevatedButton(
                               key: const Key('inventory_empty_primary_cta'),
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: const Color(0xFF0F172A),
+                                backgroundColor: AppColors.accent,
                                 foregroundColor: Colors.white,
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(12),
@@ -2639,7 +2659,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (ctx) => _AddAssetSheet(
+      builder: (ctx) => AddAssetSheet(
         initialModelId: initialModelId,
         onSuccess: _refreshAll,
       ),
@@ -2654,7 +2674,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (ctx) => _EditAssetSheet(asset: asset, onSuccess: _refreshAll),
+      builder: (ctx) => EditAssetSheet(asset: asset, onSuccess: _refreshAll),
     );
   }
 
@@ -2731,1749 +2751,6 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
   }
 }
 
-// ==========================================
-// SHARED MODEL DISPLAY HELPERS
-// ==========================================
-String? _extractModelImageUrl(Map<String, dynamic>? model) {
-  if (model == null) return null;
-  final candidates = [
-    model['image_url'],
-    model['image'],
-    model['photo_url'],
-    model['thumbnail'],
-    model['image_path'],
-  ];
-  for (final candidate in candidates) {
-    final resolved = ApiConstants.resolveMediaUrl(candidate?.toString());
-    if (resolved != null && resolved.isNotEmpty) {
-      return resolved;
-    }
-  }
-  return null;
-}
-
-String? _extractModelPrimaryRate(
-  Map<String, dynamic> model, {
-  List<Map<String, dynamic>>? tiersOverride,
-}) {
-  final rawTiers = tiersOverride ?? model['pricing_tiers'] ?? model['pricingTiers'];
-  final tiers = rawTiers is List
-      ? rawTiers.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList()
-      : <Map<String, dynamic>>[];
-
-  if (tiers.isNotEmpty) {
-    final day1Tier = tiers.firstWhere(
-      (t) {
-        final unit = t['duration_unit']?.toString().toLowerCase();
-        final val = t['duration_value']?.toString();
-        return unit == 'day' && (val == '1' || val == null);
-      },
-      orElse: () => tiers.firstWhere(
-        (t) => t['duration_unit']?.toString().toLowerCase() == 'day',
-        orElse: () => tiers.first,
-      ),
-    );
-
-    final priceVal = day1Tier['price'];
-    if (priceVal != null) {
-      final priceNum = num.tryParse(priceVal.toString()) ?? 0;
-      final unitStr = day1Tier['duration_unit']?.toString().toLowerCase();
-      final valStr = day1Tier['duration_value']?.toString() ?? '1';
-      final suffix = switch (unitStr) {
-        'day' => valStr == '1' ? '/ hari' : '/ $valStr hari',
-        'hour' => valStr == '1' ? '/ jam' : '/ $valStr jam',
-        'week' => valStr == '1' ? '/ minggu' : '/ $valStr minggu',
-        'month' => valStr == '1' ? '/ bulan' : '/ $valStr bulan',
-        _ => '/ hari',
-      };
-      return '${CurrencyFormatter.format(priceNum)} $suffix';
-    }
-  }
-
-  final dailyRate =
-      model['daily_rate'] ?? model['price'] ?? model['rental_price'];
-  if (dailyRate != null) {
-    final priceNum = num.tryParse(dailyRate.toString()) ?? 0;
-    if (priceNum > 0) {
-      return '${CurrencyFormatter.format(priceNum)} / hari';
-    }
-  }
-
-  return null;
-}
-
-Widget _buildModelThumbnailWidget(
-  String name,
-  String? imageUrl, {
-  double size = 44,
-}) {
-  Widget fallback() {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-      ),
-      alignment: Alignment.center,
-      child: Icon(
-        Icons.inventory_2_outlined,
-        color: const Color(0xFF64748B),
-        size: size * 0.48,
-      ),
-    );
-  }
-
-  final resolvedUrl = ApiConstants.resolveMediaUrl(imageUrl);
-  if (resolvedUrl != null && resolvedUrl.isNotEmpty) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(10),
-      child: Image.network(
-        resolvedUrl,
-        width: size,
-        height: size,
-        fit: BoxFit.cover,
-        loadingBuilder: (_, child, loadingProgress) {
-          if (loadingProgress == null) return child;
-          return fallback();
-        },
-        errorBuilder: (_, _, _) => fallback(),
-      ),
-    );
-  }
-  return fallback();
-}
-
-/// Calm read-only info chip showing the active late fee rate inherited by a physical unit
-/// under the unified 2-level hierarchy (`Model Override` -> `Store Default`).
-Widget _buildInheritedLateFeeChip({
-  required Map<String, dynamic>? model,
-  required Map<String, dynamic>? business,
-}) {
-  final rawModelRate = model?['late_fee_per_hour'] ?? model?['hourly_late_fee'];
-  final modelRate = rawModelRate != null
-      ? double.tryParse(rawModelRate.toString())
-      : null;
-
-  final rawBizRate = business?['late_fee_default_rate'] ??
-      business?['default_hourly_late_fee'];
-  final bizDefaultRate =
-      rawBizRate != null ? double.tryParse(rawBizRate.toString()) : null;
-  final bizDefaultType =
-      business?['late_fee_default_type']?.toString() ?? 'fixed';
-
-  double? modelDailyPrice;
-  final rawTiers = model?['pricing_tiers'] ?? model?['pricingTiers'];
-  if (rawTiers is List) {
-    for (final t in rawTiers.whereType<Map>()) {
-      final isOneDay = (t['duration_unit']?.toString().toLowerCase() == 'day' &&
-              int.tryParse(t['duration_value']?.toString() ?? '') == 1) ||
-          int.tryParse(t['duration_hours']?.toString() ?? '') == 24;
-      if (isOneDay && t['price'] != null) {
-        final parsed = double.tryParse(t['price'].toString());
-        if (parsed != null && parsed > 0) {
-          modelDailyPrice = parsed;
-          break;
-        }
-      }
-    }
-  }
-
-  final String rateLabel;
-  if (modelRate != null && modelRate > 0) {
-    rateLabel = 'Tarif Denda Model: ${CurrencyFormatter.format(modelRate)}/jam';
-  } else if (bizDefaultRate != null && bizDefaultRate > 0) {
-    if (bizDefaultType == 'percent_daily') {
-      if (modelDailyPrice != null && modelDailyPrice > 0) {
-        final computed = ((modelDailyPrice * bizDefaultRate) / 100).roundToDouble();
-        rateLabel = 'Mengikuti Tarif Toko: ${CurrencyFormatter.format(computed)}/jam';
-      } else {
-        final pctText = bizDefaultRate % 1 == 0
-            ? bizDefaultRate.toInt().toString()
-            : bizDefaultRate.toString();
-        rateLabel = 'Mengikuti Tarif Toko: $pctText% tarif harian/jam';
-      }
-    } else {
-      rateLabel =
-          'Mengikuti Tarif Toko: ${CurrencyFormatter.format(bizDefaultRate)}/jam';
-    }
-  } else {
-    rateLabel = 'Mengikuti Tarif Toko: Rp 0/jam (Belum diatur)';
-  }
-
-  return Container(
-    key: const Key('unit_inherited_late_fee_chip'),
-    width: double.infinity,
-    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-    decoration: BoxDecoration(
-      color: const Color(0xFFF8FAFC),
-      borderRadius: BorderRadius.circular(10),
-      border: Border.all(color: const Color(0xFFE2E8F0), width: 1),
-    ),
-    child: Row(
-      children: [
-        const Icon(
-          Icons.info_outline_rounded,
-          size: 15,
-          color: Color(0xFF64748B),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            rateLabel,
-            style: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: Color(0xFF334155),
-              fontFeatures: [FontFeature.tabularFigures()],
-            ),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
-// ==========================================
-// ADAPTIVE FIELD HELPERS
-// ==========================================
-bool _checkImeiRelevant(
-  Map<String, dynamic>? model,
-  List<String> bizCategories,
-) {
-  if (model != null) {
-    if (model['requires_frp_check'] == true) return true;
-    final cat = model['category'];
-    final catSlug = (cat is Map ? cat['slug']?.toString() ?? '' : '')
-        .toLowerCase();
-    final catName = (cat is Map ? cat['name']?.toString() ?? '' : '')
-        .toLowerCase();
-    final modelName = (model['name']?.toString() ?? '').toLowerCase();
-    if (catSlug.contains('phone') ||
-        catSlug.contains('cellular') ||
-        catSlug.contains('hp') ||
-        catName.contains('phone') ||
-        catName.contains('hp') ||
-        catName.contains('ponsel') ||
-        catName.contains('smartphone') ||
-        modelName.contains('iphone') ||
-        modelName.contains('galaxy') ||
-        modelName.contains('pixel')) {
-      return true;
-    }
-    if (catSlug.contains('tenda') ||
-        catSlug.contains('kursi') ||
-        catSlug.contains('meja') ||
-        catSlug.contains('mobil') ||
-        catSlug.contains('motor') ||
-        catSlug.contains('perkakas') ||
-        catSlug.contains('alat') ||
-        catSlug.contains('kamera') ||
-        catSlug.contains('drone')) {
-      return false;
-    }
-  }
-  return bizCategories.isEmpty ||
-      bizCategories.contains('electronics') ||
-      bizCategories.contains('other');
-}
-
-bool _checkBatteryRelevant(
-  Map<String, dynamic>? model,
-  List<String> bizCategories,
-) {
-  if (model != null) {
-    final cat = model['category'];
-    final catSlug = (cat is Map ? cat['slug']?.toString() ?? '' : '')
-        .toLowerCase();
-    final catName = (cat is Map ? cat['name']?.toString() ?? '' : '')
-        .toLowerCase();
-    final combined = '$catSlug $catName ${(model['name'] ?? '')}'.toLowerCase();
-    if (combined.contains('tenda') ||
-        combined.contains('kursi') ||
-        combined.contains('meja') ||
-        combined.contains('panggung') ||
-        combined.contains('dekor') ||
-        combined.contains('kostum') ||
-        combined.contains('mobil') ||
-        combined.contains('motor') ||
-        combined.contains('sepeda') ||
-        combined.contains('kabel') ||
-        combined.contains('tripod') ||
-        combined.contains('stand')) {
-      return false;
-    }
-    if (combined.contains('phone') ||
-        combined.contains('kamera') ||
-        combined.contains('camera') ||
-        combined.contains('drone') ||
-        combined.contains('laptop') ||
-        combined.contains('tablet') ||
-        combined.contains('gadget') ||
-        combined.contains('audio') ||
-        combined.contains('speaker') ||
-        combined.contains('gimbal')) {
-      return true;
-    }
-  }
-  if (bizCategories.isNotEmpty) {
-    final hasElectronic =
-        bizCategories.contains('electronics') ||
-        bizCategories.contains('cameras') ||
-        bizCategories.contains('other');
-    if (!hasElectronic) return false;
-  }
-  return true;
-}
-
-// ==========================================
-// ADD ASSET SHEET (REGISTER NEW UNIT)
-// ==========================================
-class _AddAssetSheet extends ConsumerStatefulWidget {
-  final int? initialModelId;
-  final VoidCallback onSuccess;
-
-  const _AddAssetSheet({this.initialModelId, required this.onSuccess});
-
-  @override
-  ConsumerState<_AddAssetSheet> createState() => _AddAssetSheetState();
-}
-
-class _AddAssetSheetState extends ConsumerState<_AddAssetSheet> {
-  final _formKey = GlobalKey<FormState>();
-  int? _selectedModelId;
-  final _assetCodeController = TextEditingController();
-  final _serialNumberController = TextEditingController();
-  final _imei1Controller = TextEditingController();
-  final _batteryHealthController = TextEditingController();
-  final _notesController = TextEditingController();
-  String _grade = 'A';
-  bool _isLoading = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _selectedModelId = widget.initialModelId;
-    _assetCodeController.text =
-        'AST-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}';
-  }
-
-  @override
-  void dispose() {
-    _assetCodeController.dispose();
-    _serialNumberController.dispose();
-    _imei1Controller.dispose();
-    _batteryHealthController.dispose();
-    _notesController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final modelsAsync = ref.watch(allCatalogModelsProvider);
-    final bizState = ref.watch(businessProvider);
-    final models = modelsAsync.asData?.value ?? [];
-    final selectedModel = models
-        .where((m) => m['id'] == _selectedModelId)
-        .firstOrNull;
-    final bool hasSerial =
-        selectedModel == null || selectedModel['has_serial_number'] != false;
-    final bizCategories = bizState.activeBusinessCategories;
-    final isImeiApplicable =
-        _checkImeiRelevant(selectedModel, bizCategories) ||
-        _imei1Controller.text.trim().isNotEmpty;
-    final isBatteryApplicable =
-        _checkBatteryRelevant(selectedModel, bizCategories) ||
-        _batteryHealthController.text.trim().isNotEmpty;
-
-    return Padding(
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.viewInsetsOf(context).bottom,
-        left: 20,
-        right: 20,
-        top: 10,
-      ),
-      child: Form(
-        key: _formKey,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _buildAiryModalHeader(
-                context,
-                title: 'Registrasi Unit Baru',
-              ),
-              const SizedBox(height: 16),
-              // Searchable Model Selector
-              const Text(
-                'Jenis / Model Barang',
-                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: Color(0xFF0F172A)),
-              ),
-              const SizedBox(height: 6),
-              modelsAsync.when(
-                data: (models) {
-                  return FormField<int>(
-                    key: ValueKey(_selectedModelId),
-                    initialValue: _selectedModelId,
-                    validator: (val) =>
-                        val == null ? 'Pilih tipe model terlebih dahulu' : null,
-                    builder: (field) {
-                      final hasSelection = selectedModel != null;
-                      final modelTitle =
-                          selectedModel?['name']?.toString() ?? '-';
-                      final modelBrand =
-                          selectedModel?['brand']?.toString().trim() ?? '';
-                      final rawCat = selectedModel?['category'];
-                      final modelCategory = rawCat is Map
-                          ? (rawCat['name']?.toString().trim() ?? '')
-                          : '';
-                      final modelRate = hasSelection
-                          ? _extractModelPrimaryRate(selectedModel)
-                          : null;
-                      final modelImage = _extractModelImageUrl(selectedModel);
-
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          InkWell(
-                            key: const Key('register_unit_model_selector'),
-                            borderRadius: BorderRadius.circular(12),
-                            onTap: () async {
-                              final pickedId =
-                                  await showModalBottomSheet<int>(
-                                context: context,
-                                isScrollControlled: true,
-                                useSafeArea: true,
-                                backgroundColor: Colors.white,
-                                shape: const RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.vertical(
-                                    top: Radius.circular(20),
-                                  ),
-                                ),
-                                builder: (ctx) => _ModelPickerBottomSheet(
-                                  models: models,
-                                  selectedModelId: _selectedModelId,
-                                  canCreateModel: bizState.canRegisterUnits,
-                                  onModelCreated: () {
-                                    ref.invalidate(allCatalogModelsProvider);
-                                    widget.onSuccess();
-                                  },
-                                ),
-                              );
-                              if (pickedId != null && mounted) {
-                                setState(() => _selectedModelId = pickedId);
-                                field.didChange(pickedId);
-                              }
-                            },
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 12,
-                              ),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFF8FAFC),
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(
-                                  color: field.hasError
-                                      ? AppColors.danger
-                                      : const Color(0xFFE2E8F0),
-                                  width: 1,
-                                ),
-                              ),
-                              child: Row(
-                                children: [
-                                  if (hasSelection) ...[
-                                    _buildModelThumbnailWidget(
-                                      modelTitle,
-                                      modelImage,
-                                      size: 40,
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            modelTitle,
-                                            style: const TextStyle(
-                                              fontWeight: FontWeight.w600,
-                                              fontSize: 14,
-                                              color: Color(0xFF0F172A),
-                                            ),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                          Text(
-                                            [
-                                              if (modelBrand.isNotEmpty)
-                                                modelBrand,
-                                              if (modelCategory.isNotEmpty)
-                                                modelCategory,
-                                              ?modelRate,
-                                            ].join(' • '),
-                                            style: const TextStyle(
-                                              fontSize: 12,
-                                              color: Color(0xFF64748B),
-                                            ),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ] else
-                                    const Expanded(
-                                      child: Padding(
-                                        padding: EdgeInsets.symmetric(
-                                          vertical: 3,
-                                        ),
-                                        child: Text(
-                                          'Pilih atau cari jenis / model barang...',
-                                          style: TextStyle(
-                                            fontSize: 13.5,
-                                            color: Color(0xFF94A3B8),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  const SizedBox(width: 8),
-                                  const Icon(
-                                    Icons.search_rounded,
-                                    size: 18,
-                                    color: Color(0xFF64748B),
-                                  ),
-                                  const SizedBox(width: 2),
-                                  const Icon(
-                                    Icons.keyboard_arrow_down_rounded,
-                                    size: 20,
-                                    color: Color(0xFF64748B),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                          if (field.hasError) ...[
-                            const SizedBox(height: 6),
-                            Padding(
-                              padding: const EdgeInsets.only(left: 12),
-                              child: Text(
-                                field.errorText!,
-                                style: const TextStyle(
-                                  color: AppColors.danger,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ],
-                      );
-                    },
-                  );
-                },
-                loading: () => const LinearProgressIndicator(),
-                error: (e, _) => Text(
-                  'Gagal memuat model: $e',
-                  style: const TextStyle(color: AppColors.danger),
-                ),
-              ),
-              if (selectedModel != null) ...[
-                const SizedBox(height: 10),
-                _buildInheritedLateFeeChip(
-                  model: selectedModel,
-                  business: bizState.activeBusiness,
-                ),
-              ],
-              const SizedBox(height: 14),
-              // Asset Code
-              const Text(
-                'Kode Unit / Barcode',
-                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: Color(0xFF0F172A)),
-              ),
-              const SizedBox(height: 6),
-              TextFormField(
-                controller: _assetCodeController,
-                decoration: _airyAssetInputDecoration(),
-                validator: (val) => (val == null || val.trim().isEmpty)
-                    ? 'Kode unit wajib diisi'
-                    : null,
-              ),
-              const SizedBox(height: 14),
-              // Serial Number (Adaptive)
-              const Text(
-                'Nomor Seri / Identitas Unit (Opsional)',
-                style: TextStyle(
-                  fontWeight: FontWeight.w600,
-                  fontSize: 13,
-                  color: Color(0xFF0F172A),
-                ),
-              ),
-              const SizedBox(height: 6),
-              TextFormField(
-                controller: _serialNumberController,
-                decoration: _airyAssetInputDecoration(
-                  hintText: 'Contoh: No. Seri, Plat Nomor, atau Kode Stiker',
-                ),
-                validator: hasSerial
-                    ? (val) => (val == null || val.trim().isEmpty)
-                          ? 'Serial number wajib diisi'
-                          : null
-                    : null,
-              ),
-              // IMEI 1 (Adaptive)
-              if (isImeiApplicable) ...[
-                const SizedBox(height: 14),
-                const Text(
-                  'IMEI 1 (Opsional untuk Smartphone)',
-                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: Color(0xFF0F172A)),
-                ),
-                const SizedBox(height: 6),
-                TextFormField(
-                  controller: _imei1Controller,
-                  decoration: _airyAssetInputDecoration(hintText: '15 digit IMEI'),
-                ),
-              ],
-              const SizedBox(height: 14),
-              // Grade & Battery (Adaptive)
-              if (isBatteryApplicable) ...[
-                Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Kondisi Fisik',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w600,
-                              fontSize: 13,
-                              color: Color(0xFF0F172A),
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          DropdownButtonFormField<String>(
-                            initialValue: _grade,
-                            isExpanded: true,
-                            decoration: _airyAssetInputDecoration(),
-                            items: ['A', 'B', 'C']
-                                .map(
-                                  (g) => DropdownMenuItem(
-                                    value: g,
-                                    child: Text(
-                                      'Grade $g',
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                )
-                                .toList(),
-                            onChanged: (val) =>
-                                setState(() => _grade = val ?? 'A'),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Battery Health (%)',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w600,
-                              fontSize: 13,
-                              color: Color(0xFF0F172A),
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          TextFormField(
-                            controller: _batteryHealthController,
-                            keyboardType: TextInputType.number,
-                            decoration: _airyAssetInputDecoration(hintText: 'Misal: 100'),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ] else ...[
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Kondisi Fisik',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 13,
-                        color: Color(0xFF0F172A),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    DropdownButtonFormField<String>(
-                      initialValue: _grade,
-                      decoration: _airyAssetInputDecoration(),
-                      items: ['A', 'B', 'C']
-                          .map(
-                            (g) => DropdownMenuItem(
-                              value: g,
-                              child: Text('Grade $g'),
-                            ),
-                          )
-                          .toList(),
-                      onChanged: (val) => setState(() => _grade = val ?? 'A'),
-                    ),
-                  ],
-                ),
-              ],
-              const SizedBox(height: 14),
-              // Notes
-              const Text(
-                'Catatan Tambahan',
-                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: Color(0xFF0F172A)),
-              ),
-              const SizedBox(height: 6),
-              TextFormField(
-                controller: _notesController,
-                maxLines: 2,
-                decoration: _airyAssetInputDecoration(
-                  hintText: 'Kondisi fisik, kelengkapan, nomor segel...',
-                ),
-              ),
-              const SizedBox(height: 20),
-              // Submit Button
-              SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF0F172A),
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  onPressed: _isLoading
-                      ? null
-                      : () async {
-                          if (!_formKey.currentState!.validate()) return;
-                          setState(() => _isLoading = true);
-                          final messenger = ScaffoldMessenger.of(context);
-                          final nav = Navigator.of(context);
-
-                          try {
-                            final repo = ref.read(assetRepositoryProvider);
-                            final sn = _serialNumberController.text.trim();
-                            final imei = _imei1Controller.text.trim();
-                            final bh = _batteryHealthController.text.trim();
-
-                            final payload = <String, dynamic>{
-                              'model_id': _selectedModelId,
-                              'asset_code': _assetCodeController.text.trim(),
-                              if (sn.isNotEmpty) 'serial_number': sn,
-                              if (imei.isNotEmpty) 'imei_1': imei,
-                              'status': 'ready',
-                              'condition_grade': _grade,
-                              if (bh.isNotEmpty)
-                                'battery_health': int.tryParse(bh),
-                              if (_notesController.text.trim().isNotEmpty)
-                                'notes': _notesController.text.trim(),
-                              if (bizState.activeBranchId != null)
-                                'affiliate_id': bizState.activeBranchId,
-                            };
-
-                            final created = await repo.createAsset(payload);
-                            final isPending = created['status']
-                                    ?.toString()
-                                    .toLowerCase() ==
-                                'pending_approval';
-                            ref.invalidate(dashboardKpiProvider);
-                            nav.pop();
-                            widget.onSuccess();
-                            messenger.showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  isPending
-                                      ? 'Unit berhasil diajukan dan menunggu persetujuan Owner.'
-                                      : 'Unit inventaris berhasil didaftarkan!',
-                                ),
-                              ),
-                            );
-                          } catch (e) {
-                            if (mounted) {
-                              setState(() => _isLoading = false);
-                              messenger.showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    ApiClient.extractErrorMessage(
-                                      e,
-                                      fallback: 'Gagal mendaftar unit.',
-                                    ),
-                                  ),
-                                  backgroundColor: AppColors.danger,
-                                ),
-                              );
-                            }
-                          }
-                        },
-                  child: _isLoading
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(
-                            color: Colors.white,
-                            strokeWidth: 2,
-                          ),
-                        )
-                      : const Text(
-                          'Simpan & Daftarkan Unit',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 14,
-                          ),
-                        ),
-                ),
-              ),
-              const SizedBox(height: 24),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-// ==========================================
-// KEYBOARD-SAFE SEARCHABLE MODEL PICKER SHEET
-// ==========================================
-class _ModelPickerBottomSheet extends StatefulWidget {
-  final List<Map<String, dynamic>> models;
-  final int? selectedModelId;
-  final bool canCreateModel;
-  final VoidCallback onModelCreated;
-
-  const _ModelPickerBottomSheet({
-    required this.models,
-    this.selectedModelId,
-    this.canCreateModel = true,
-    required this.onModelCreated,
-  });
-
-  @override
-  State<_ModelPickerBottomSheet> createState() =>
-      _ModelPickerBottomSheetState();
-}
-
-class _ModelPickerBottomSheetState extends State<_ModelPickerBottomSheet> {
-  final _searchController = TextEditingController();
-  String _query = '';
-
-  @override
-  void dispose() {
-    _searchController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _openCreateModelSheet() async {
-    final created = await showModalBottomSheet<Map<String, dynamic>>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      useRootNavigator: true,
-      backgroundColor: AppColors.surface,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
-      builder: (ctx) => AddProductSheet(onSuccess: widget.onModelCreated),
-    );
-    if (!mounted) return;
-    final newId = (created?['id'] as num?)?.toInt();
-    if (newId != null) {
-      Navigator.pop(context, newId);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final q = _query.trim().toLowerCase();
-    final filteredModels = q.isEmpty
-        ? widget.models
-        : widget.models.where((m) {
-            final name = (m['name']?.toString() ?? '').toLowerCase();
-            final brand = (m['brand']?.toString() ?? '').toLowerCase();
-            final rawCat = m['category'];
-            final category = rawCat is Map
-                ? (rawCat['name']?.toString() ?? '').toLowerCase()
-                : (m['category_name']?.toString() ?? '').toLowerCase();
-            return name.contains(q) ||
-                brand.contains(q) ||
-                category.contains(q);
-          }).toList();
-
-    final sheetHeight = MediaQuery.sizeOf(context).height * 0.85;
-    final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
-
-    return SizedBox(
-      height: sheetHeight,
-      child: Column(
-        children: [
-          // Pinned Top Drag Handle
-          const SizedBox(height: 10),
-          Center(
-            child: Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: const Color(0xFFE2E8F0),
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-          ),
-          // Pinned Top Title & Close Button
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 12, 12, 10),
-            child: Row(
-              children: [
-                const Expanded(
-                  child: Text(
-                    'Pilih Jenis / Model Barang',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w700,
-                      fontSize: 17,
-                      color: Color(0xFF0F172A),
-                      letterSpacing: -0.2,
-                    ),
-                  ),
-                ),
-                IconButton(
-                  key: const Key('model_picker_close_button'),
-                  icon: const Icon(
-                    Icons.close_rounded,
-                    color: Color(0xFF64748B),
-                  ),
-                  onPressed: () => Navigator.pop(context),
-                ),
-              ],
-            ),
-          ),
-          // Pinned Search Field (Never Covered by Keyboard)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: SizedBox(
-              height: 44,
-              child: TextField(
-                key: const Key('model_picker_search_field'),
-                controller: _searchController,
-                autofocus: true,
-                style: const TextStyle(
-                  fontSize: 13.5,
-                  color: Color(0xFF0F172A),
-                ),
-                onChanged: (val) => setState(() => _query = val),
-                decoration: InputDecoration(
-                  hintText: 'Cari nama model, merek, atau kategori...',
-                  hintStyle: const TextStyle(
-                    fontSize: 13,
-                    color: Color(0xFF94A3B8),
-                  ),
-                  prefixIcon: const Icon(
-                    Icons.search_rounded,
-                    size: 20,
-                    color: Color(0xFF64748B),
-                  ),
-                  suffixIcon: _query.isNotEmpty
-                      ? IconButton(
-                          key: const Key('model_picker_search_clear'),
-                          icon: const Icon(
-                            Icons.close_rounded,
-                            size: 18,
-                            color: Color(0xFF64748B),
-                          ),
-                          onPressed: () {
-                            _searchController.clear();
-                            setState(() => _query = '');
-                          },
-                        )
-                      : null,
-                  isDense: true,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 11,
-                  ),
-                  filled: true,
-                  fillColor: const Color(0xFFF8FAFC),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(
-                      color: Color(0xFFE2E8F0),
-                      width: 1,
-                    ),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(
-                      color: Color(0xFFE2E8F0),
-                      width: 1,
-                    ),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(
-                      color: Color(0xFF0F172A),
-                      width: 1.4,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-          const Divider(height: 1, thickness: 1, color: Color(0xFFF1F5F9)),
-          // Keyboard-Inset-Aware Scrollable Results List
-          Expanded(
-            child: filteredModels.isEmpty
-                ? SingleChildScrollView(
-                    keyboardDismissBehavior:
-                        ScrollViewKeyboardDismissBehavior.onDrag,
-                    padding: EdgeInsets.fromLTRB(
-                      20,
-                      28,
-                      20,
-                      keyboardInset + 24,
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          Icons.search_off_rounded,
-                          size: 36,
-                          color: Color(0xFF94A3B8),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          _query.trim().isNotEmpty
-                              ? 'Model "${_query.trim()}" tidak ditemukan.'
-                              : 'Belum ada model katalog tersedia.',
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            fontSize: 13,
-                            color: Color(0xFF64748B),
-                          ),
-                        ),
-                      ],
-                    ),
-                  )
-                : ListView.separated(
-                    key: const Key('model_picker_results_list'),
-                    keyboardDismissBehavior:
-                        ScrollViewKeyboardDismissBehavior.onDrag,
-                    padding: EdgeInsets.fromLTRB(
-                      20,
-                      8,
-                      20,
-                      keyboardInset + 24,
-                    ),
-                    itemCount: filteredModels.length,
-                    separatorBuilder: (_, _) => const Divider(
-                      height: 1,
-                      thickness: 1,
-                      color: Color(0xFFF1F5F9),
-                    ),
-                    itemBuilder: (context, index) {
-                      final m = filteredModels[index];
-                      final id = (m['id'] as num?)?.toInt();
-                      final name = m['name']?.toString() ?? '-';
-                      final brand = m['brand']?.toString().trim() ?? '';
-                      final rawCat = m['category'];
-                      final category = rawCat is Map
-                          ? (rawCat['name']?.toString().trim() ?? '')
-                          : (m['category_name']?.toString().trim() ?? '');
-                      final imageUrl = _extractModelImageUrl(m);
-                      final primaryRate = _extractModelPrimaryRate(m);
-                      final isSelected =
-                          id != null && id == widget.selectedModelId;
-
-                      final subtitleParts = <String>[
-                        if (brand.isNotEmpty) brand,
-                        if (category.isNotEmpty) category,
-                        if (primaryRate != null && primaryRate.isNotEmpty)
-                          primaryRate,
-                      ];
-
-                      return InkWell(
-                        key: Key('model_picker_row_${id ?? index}'),
-                        onTap: id == null
-                            ? null
-                            : () => Navigator.pop(context, id),
-                        borderRadius: BorderRadius.circular(10),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 11,
-                          ),
-                          decoration: BoxDecoration(
-                            color: isSelected
-                                ? const Color(0xFFF8FAFC)
-                                : Colors.transparent,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Row(
-                            children: [
-                              _buildModelThumbnailWidget(
-                                name,
-                                imageUrl,
-                                size: 40,
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      name,
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w600,
-                                        fontSize: 14.5,
-                                        color: Color(0xFF0F172A),
-                                      ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                    if (subtitleParts.isNotEmpty) ...[
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        subtitleParts.join(' • '),
-                                        style: const TextStyle(
-                                          fontSize: 12,
-                                          color: Color(0xFF64748B),
-                                        ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ],
-                                  ],
-                                ),
-                              ),
-                              if (isSelected) ...[
-                                const SizedBox(width: 8),
-                                const Icon(
-                                  Icons.check_rounded,
-                                  size: 20,
-                                  color: Color(0xFF0F172A),
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-          ),
-          if (widget.canCreateModel && keyboardInset == 0)
-            SafeArea(
-              top: false,
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.fromLTRB(20, 10, 20, 14),
-                decoration: const BoxDecoration(
-                  color: Colors.white,
-                  border: Border(top: BorderSide(color: Color(0xFFF1F5F9))),
-                ),
-                child: OutlinedButton(
-                  key: const Key('model_picker_add_new_button'),
-                  onPressed: _openCreateModelSheet,
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: const Color(0xFF0F172A),
-                    side: const BorderSide(
-                      color: Color(0xFFE2E8F0),
-                      width: 1.2,
-                    ),
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  child: const Text(
-                    '+ Tambah Model Baru',
-                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-// ==========================================
-// EDIT ASSET SHEET (UPDATE EXISTING UNIT)
-// ==========================================
-class _EditAssetSheet extends ConsumerStatefulWidget {
-  final Map<String, dynamic> asset;
-  final VoidCallback onSuccess;
-
-  const _EditAssetSheet({required this.asset, required this.onSuccess});
-
-  @override
-  ConsumerState<_EditAssetSheet> createState() => _EditAssetSheetState();
-}
-
-class _EditAssetSheetState extends ConsumerState<_EditAssetSheet> {
-  final _formKey = GlobalKey<FormState>();
-  late final TextEditingController _assetCodeController;
-  late final TextEditingController _serialNumberController;
-  late final TextEditingController _imei1Controller;
-  late final TextEditingController _batteryHealthController;
-  late final TextEditingController _notesController;
-  late String _status;
-  late String _grade;
-  bool _isLoading = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _assetCodeController = TextEditingController(
-      text: widget.asset['asset_code']?.toString() ?? '',
-    );
-    _serialNumberController = TextEditingController(
-      text: widget.asset['serial_number']?.toString() ?? '',
-    );
-    _imei1Controller = TextEditingController(
-      text: widget.asset['imei_1']?.toString() ?? '',
-    );
-    _batteryHealthController = TextEditingController(
-      text: widget.asset['battery_health']?.toString() ?? '',
-    );
-    _notesController = TextEditingController(
-      text: widget.asset['notes']?.toString() ?? '',
-    );
-    _status = widget.asset['status']?.toString() ?? 'ready';
-    _grade = widget.asset['condition_grade']?.toString() ?? 'A';
-  }
-
-  @override
-  void dispose() {
-    _assetCodeController.dispose();
-    _serialNumberController.dispose();
-    _imei1Controller.dispose();
-    _batteryHealthController.dispose();
-    _notesController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final rawModel = widget.asset['model'];
-    final model = rawModel is Map ? Map<String, dynamic>.from(rawModel) : null;
-    final modelName = model?['name']?.toString() ?? 'Item Rental';
-    final isLocked = _status != 'ready' && _status != 'maintenance';
-    final bool hasSerial = model == null || model['has_serial_number'] != false;
-    final bizState = ref.watch(businessProvider);
-    final bizCategories = bizState.activeBusinessCategories;
-    final isImeiApplicable =
-        _checkImeiRelevant(model, bizCategories) ||
-        _imei1Controller.text.trim().isNotEmpty;
-    final isBatteryApplicable =
-        _checkBatteryRelevant(model, bizCategories) ||
-        _batteryHealthController.text.trim().isNotEmpty;
-
-    return Padding(
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.of(context).viewInsets.bottom,
-        left: 20,
-        right: 20,
-        top: 10,
-      ),
-      child: Form(
-        key: _formKey,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _buildAiryModalHeader(
-                context,
-                title: 'Edit Unit Inventaris',
-                subtitle: modelName,
-              ),
-              const SizedBox(height: 12),
-              _buildInheritedLateFeeChip(
-                model: model,
-                business: bizState.activeBusiness,
-              ),
-              const SizedBox(height: 14),
-              // Status Dropdown
-              const Text(
-                'Status Operasional Unit',
-                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: Color(0xFF0F172A)),
-              ),
-              const SizedBox(height: 6),
-              DropdownButtonFormField<String>(
-                initialValue: _status,
-                decoration: _airyAssetInputDecoration(),
-                items: [
-                  const DropdownMenuItem(
-                    value: 'ready',
-                    child: Text('Siap Sewa (Ready)'),
-                  ),
-                  const DropdownMenuItem(
-                    value: 'rented',
-                    child: Text('Sedang Sewa (Rented)'),
-                  ),
-                  const DropdownMenuItem(
-                    value: 'maintenance',
-                    child: Text('Dalam Perawatan (Maintenance)'),
-                  ),
-                  const DropdownMenuItem(
-                    value: 'in_transit',
-                    child: Text('Dalam Mutasi / Transfer'),
-                  ),
-                  if (![
-                    'ready',
-                    'rented',
-                    'maintenance',
-                    'in_transit',
-                  ].contains(_status))
-                    DropdownMenuItem(
-                      value: _status,
-                      child: Text('$_status (Terkunci)'),
-                    ),
-                ],
-                onChanged: isLocked
-                    ? null
-                    : (val) => setState(() => _status = val ?? 'ready'),
-              ),
-              if (_status == 'rented') ...[
-                const SizedBox(height: 8),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: AppColors.warning.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: AppColors.warning.withValues(alpha: 0.4),
-                    ),
-                  ),
-                  child: const Row(
-                    children: [
-                      Icon(
-                        Icons.lock_rounded,
-                        size: 20,
-                        color: AppColors.warning,
-                      ),
-                      SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Sedang Disewa (Terkunci)',
-                              style: TextStyle(
-                                fontWeight: FontWeight.w700,
-                                fontSize: 13,
-                                color: AppColors.textPrimary,
-                              ),
-                            ),
-                            SizedBox(height: 2),
-                            Text(
-                              'Unit sedang aktif disewa pelanggan. Status operasional tidak dapat diubah manual.',
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: AppColors.textSecondary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ] else if (_status == 'in_transit') ...[
-                const SizedBox(height: 8),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: AppColors.info.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: AppColors.info.withValues(alpha: 0.4),
-                    ),
-                  ),
-                  child: const Row(
-                    children: [
-                      Icon(
-                        Icons.local_shipping_outlined,
-                        size: 20,
-                        color: AppColors.info,
-                      ),
-                      SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Dalam Mutasi (Terkunci)',
-                              style: TextStyle(
-                                fontWeight: FontWeight.w700,
-                                fontSize: 13,
-                                color: AppColors.textPrimary,
-                              ),
-                            ),
-                            SizedBox(height: 2),
-                            Text(
-                              'Unit sedang dalam perjalanan mutasi antar cabang. Status operasional tidak dapat diubah manual.',
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: AppColors.textSecondary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-              const SizedBox(height: 14),
-              // Kode Unit
-              const Text(
-                'Kode Unit',
-                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: Color(0xFF0F172A)),
-              ),
-              const SizedBox(height: 6),
-              TextFormField(
-                controller: _assetCodeController,
-                decoration: _airyAssetInputDecoration(),
-                validator: (val) => (val == null || val.trim().isEmpty)
-                    ? 'Kode unit wajib diisi'
-                    : null,
-              ),
-              const SizedBox(height: 14),
-              // Serial Number (Adaptive)
-              const Text(
-                'Nomor Seri / Identitas Unit (Opsional)',
-                style: TextStyle(
-                  fontWeight: FontWeight.w600,
-                  fontSize: 13,
-                  color: Color(0xFF0F172A),
-                ),
-              ),
-              const SizedBox(height: 6),
-              TextFormField(
-                controller: _serialNumberController,
-                decoration: _airyAssetInputDecoration(
-                  hintText: 'Contoh: No. Seri, Plat Nomor, atau Kode Stiker',
-                ),
-                validator: hasSerial
-                    ? (val) => (val == null || val.trim().isEmpty)
-                          ? 'Serial number wajib diisi'
-                          : null
-                    : null,
-              ),
-              // IMEI 1 (Adaptive)
-              if (isImeiApplicable) ...[
-                const SizedBox(height: 14),
-                const Text(
-                  'IMEI 1',
-                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: Color(0xFF0F172A)),
-                ),
-                const SizedBox(height: 6),
-                TextFormField(
-                  controller: _imei1Controller,
-                  decoration: _airyAssetInputDecoration(),
-                ),
-              ],
-              const SizedBox(height: 14),
-              // Grade & Battery (Adaptive)
-              if (isBatteryApplicable) ...[
-                Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Kondisi Fisik',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w600,
-                              fontSize: 13,
-                              color: Color(0xFF0F172A),
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          DropdownButtonFormField<String>(
-                            initialValue: _grade,
-                            isExpanded: true,
-                            decoration: _airyAssetInputDecoration(),
-                            items: ['A', 'B', 'C']
-                                .map(
-                                  (g) => DropdownMenuItem(
-                                    value: g,
-                                    child: Text(
-                                      'Grade $g',
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                )
-                                .toList(),
-                            onChanged: (val) =>
-                                setState(() => _grade = val ?? 'A'),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Battery Health (%)',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w600,
-                              fontSize: 13,
-                              color: Color(0xFF0F172A),
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          TextFormField(
-                            controller: _batteryHealthController,
-                            keyboardType: TextInputType.number,
-                            decoration: _airyAssetInputDecoration(hintText: 'Misal: 100'),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ] else ...[
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Kondisi Fisik',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 13,
-                        color: Color(0xFF0F172A),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    DropdownButtonFormField<String>(
-                      initialValue: _grade,
-                      decoration: _airyAssetInputDecoration(),
-                      items: ['A', 'B', 'C']
-                          .map(
-                            (g) => DropdownMenuItem(
-                              value: g,
-                              child: Text('Grade $g'),
-                            ),
-                          )
-                          .toList(),
-                      onChanged: (val) => setState(() => _grade = val ?? 'A'),
-                    ),
-                  ],
-                ),
-              ],
-              const SizedBox(height: 14),
-              // Notes
-              const Text(
-                'Catatan Perangkat',
-                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: Color(0xFF0F172A)),
-              ),
-              const SizedBox(height: 6),
-              TextFormField(
-                controller: _notesController,
-                maxLines: 2,
-                decoration: _airyAssetInputDecoration(),
-              ),
-              const SizedBox(height: 20),
-              // Save Button
-              SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF0F172A),
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  onPressed: _isLoading
-                      ? null
-                      : () async {
-                          if (!_formKey.currentState!.validate()) return;
-                          setState(() => _isLoading = true);
-                          final messenger = ScaffoldMessenger.of(context);
-                          final nav = Navigator.of(context);
-
-                          try {
-                            final repo = ref.read(assetRepositoryProvider);
-                            final assetId = widget.asset['id'] as int;
-                            final sn = _serialNumberController.text.trim();
-                            final imei = _imei1Controller.text.trim();
-                            final bh = _batteryHealthController.text.trim();
-
-                            final payload = <String, dynamic>{
-                              'asset_code': _assetCodeController.text.trim(),
-                              'serial_number': sn.isNotEmpty ? sn : null,
-                              'imei_1': imei.isNotEmpty ? imei : null,
-                              if (!isLocked) 'status': _status,
-                              'condition_grade': _grade,
-                              'battery_health': bh.isNotEmpty
-                                  ? int.tryParse(bh)
-                                  : null,
-                              'notes': _notesController.text.trim(),
-                            };
-
-                            await repo.updateAsset(assetId, payload);
-                            nav.pop();
-                            widget.onSuccess();
-                            messenger.showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                  'Perubahan data unit berhasil disimpan!',
-                                ),
-                              ),
-                            );
-                          } catch (e) {
-                            if (mounted) {
-                              setState(() => _isLoading = false);
-                              messenger.showSnackBar(
-                                SnackBar(
-                                  content: Text('Gagal menyimpan: $e'),
-                                  backgroundColor: AppColors.danger,
-                                ),
-                              );
-                            }
-                          }
-                        },
-                  child: _isLoading
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(
-                            color: Colors.white,
-                            strokeWidth: 2,
-                          ),
-                        )
-                      : const Text(
-                          'Simpan Perubahan',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 14,
-                          ),
-                        ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.danger,
-                    side: const BorderSide(color: AppColors.danger),
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                  ),
-                  icon: const Icon(Icons.delete_outline_rounded, size: 18),
-                  label: const Text(
-                    'Hapus / Arsipkan Unit',
-                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
-                  ),
-                  onPressed: _isLoading ? null : () => _confirmDelete(context),
-                ),
-              ),
-              const SizedBox(height: 24),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  void _confirmDelete(BuildContext context) {
-    final assetCode = widget.asset['asset_code']?.toString() ?? '-';
-    final assetId = widget.asset['id'] as int;
-
-    showDialog(
-      context: context,
-      builder: (dialogCtx) => AlertDialog(
-        title: const Row(
-          children: [
-            Icon(
-              Icons.warning_amber_rounded,
-              color: AppColors.danger,
-              size: 24,
-            ),
-            SizedBox(width: 8),
-            Text(
-              'Hapus Unit Inventaris',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-            ),
-          ],
-        ),
-        content: Text(
-          'Apakah Anda yakin ingin menghapus unit "$assetCode"?\n\n'
-          'Unit yang belum pernah disewa akan dihapus permanen. Unit dengan riwayat sewa akan otomatis diarsipkan (status Retired) demi menjaga integritas data akuntansi.',
-          style: const TextStyle(fontSize: 13, height: 1.4),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogCtx),
-            child: const Text('Batal'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.danger,
-              foregroundColor: Colors.white,
-            ),
-            onPressed: () async {
-              Navigator.pop(dialogCtx);
-              setState(() => _isLoading = true);
-              final messenger = ScaffoldMessenger.of(context);
-              final nav = Navigator.of(context);
-
-              try {
-                final repo = ref.read(assetRepositoryProvider);
-                final res = await repo.deleteAsset(assetId);
-                nav.pop();
-                widget.onSuccess();
-                final msg =
-                    res['message']?.toString() ??
-                    'Unit inventaris berhasil diproses.';
-                messenger.showSnackBar(
-                  SnackBar(
-                    content: Text(msg),
-                    backgroundColor: AppColors.obsidian,
-                  ),
-                );
-              } catch (e) {
-                if (mounted) {
-                  setState(() => _isLoading = false);
-                  messenger.showSnackBar(
-                    SnackBar(
-                      content: Text('Gagal menghapus unit: $e'),
-                      backgroundColor: AppColors.danger,
-                    ),
-                  );
-                }
-              }
-            },
-            child: const Text('Ya, Hapus'),
-          ),
-        ],
-      ),
-    );
-  }
-}
 
 class _ModelAssetGroup {
   final String groupKey;
@@ -4491,369 +2768,4 @@ class _ModelAssetGroup {
     required this.readyCount,
     required this.totalCount,
   });
-}
-
-// ==========================================
-// AIRY MODAL SHARED HELPERS & FILTER SHEET
-// ==========================================
-Widget _buildAiryModalHeader(
-  BuildContext context, {
-  required String title,
-  String? subtitle,
-  Widget? trailingAction,
-  Key? closeKey,
-}) {
-  return Column(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Center(
-        child: Container(
-          width: 36,
-          height: 4,
-          margin: const EdgeInsets.only(bottom: 12),
-          decoration: BoxDecoration(
-            color: const Color(0xFFCBD5E1),
-            borderRadius: BorderRadius.circular(2),
-          ),
-        ),
-      ),
-      Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 17,
-                    color: Color(0xFF0F172A),
-                    letterSpacing: -0.3,
-                  ),
-                ),
-                if (subtitle != null && subtitle.isNotEmpty) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    style: const TextStyle(
-                      color: Color(0xFF64748B),
-                      fontSize: 12,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          if (trailingAction != null) ...[
-            trailingAction,
-            const SizedBox(width: 8),
-          ],
-          InkWell(
-            key: closeKey,
-            onTap: () => Navigator.pop(context),
-            borderRadius: BorderRadius.circular(16),
-            child: Container(
-              width: 32,
-              height: 32,
-              decoration: const BoxDecoration(
-                color: Color(0xFFF1F5F9),
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.close_rounded,
-                size: 18,
-                color: Color(0xFF475569),
-              ),
-            ),
-          ),
-        ],
-      ),
-    ],
-  );
-}
-
-InputDecoration _airyAssetInputDecoration({
-  String? hintText,
-  String? prefixText,
-  String? helperText,
-  int? helperMaxLines,
-}) {
-  return InputDecoration(
-    hintText: hintText,
-    hintStyle: const TextStyle(fontSize: 13.5, color: Color(0xFF94A3B8)),
-    prefixText: prefixText,
-    helperText: helperText,
-    helperMaxLines: helperMaxLines,
-    helperStyle: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
-    filled: true,
-    fillColor: const Color(0xFFF8FAFC),
-    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-    enabledBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(12),
-      borderSide: const BorderSide(color: Color(0xFFE2E8F0), width: 1),
-    ),
-    focusedBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(12),
-      borderSide: const BorderSide(color: Color(0xFF0F172A), width: 1.5),
-    ),
-    errorBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(12),
-      borderSide: const BorderSide(color: AppColors.danger, width: 1),
-    ),
-    focusedErrorBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(12),
-      borderSide: const BorderSide(color: AppColors.danger, width: 1.5),
-    ),
-  );
-}
-
-class _FilterAsetBottomSheet extends ConsumerWidget {
-  const _FilterAsetBottomSheet();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final statusFilter = ref.watch(selectedAssetStatusFilterProvider);
-    final categoryFilter = ref.watch(selectedAssetCategoryFilterProvider);
-    final categoriesAsync = ref.watch(categoriesProvider);
-    final hasActiveFilter = statusFilter != null || categoryFilter != null;
-
-    return SafeArea(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(context).height * 0.82,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 10, 20, 14),
-              child: _buildAiryModalHeader(
-                context,
-                title: 'Filter Aset',
-                trailingAction: hasActiveFilter
-                    ? TextButton(
-                        key: const Key('inventory_filter_reset_text_button'),
-                        style: TextButton.styleFrom(
-                          foregroundColor: const Color(0xFF64748B),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 4,
-                          ),
-                          minimumSize: Size.zero,
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        ),
-                        onPressed: () {
-                          ref
-                              .read(selectedAssetCategoryFilterProvider.notifier)
-                              .setFilter(null);
-                          ref
-                              .read(selectedAssetStatusFilterProvider.notifier)
-                              .setFilter(null);
-                        },
-                        child: const Text(
-                          'Reset',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFF64748B),
-                          ),
-                        ),
-                      )
-                    : null,
-              ),
-            ),
-            const Divider(height: 1, thickness: 1, color: Color(0xFFF1F5F9)),
-            Flexible(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Status Unit',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFF0F172A),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        _buildPill(
-                          selected: statusFilter == null,
-                          label: 'Semua Status',
-                          onTap: () => ref
-                              .read(selectedAssetStatusFilterProvider.notifier)
-                              .setFilter(null),
-                        ),
-                        _buildPill(
-                          selected: statusFilter == 'ready',
-                          label: 'Siap Sewa',
-                          onTap: () => ref
-                              .read(selectedAssetStatusFilterProvider.notifier)
-                              .setFilter('ready'),
-                        ),
-                        _buildPill(
-                          selected: statusFilter == 'rented',
-                          label: 'Sedang Sewa',
-                          onTap: () => ref
-                              .read(selectedAssetStatusFilterProvider.notifier)
-                              .setFilter('rented'),
-                        ),
-                        _buildPill(
-                          selected: statusFilter == 'maintenance',
-                          label: 'Perawatan',
-                          onTap: () => ref
-                              .read(selectedAssetStatusFilterProvider.notifier)
-                              .setFilter('maintenance'),
-                        ),
-                        _buildPill(
-                          selected: statusFilter == 'in_transit',
-                          label: 'Dalam Mutasi',
-                          onTap: () => ref
-                              .read(selectedAssetStatusFilterProvider.notifier)
-                              .setFilter('in_transit'),
-                        ),
-                        _buildPill(
-                          selected: statusFilter == 'pending_approval',
-                          label: 'Menunggu Persetujuan',
-                          onTap: () => ref
-                              .read(selectedAssetStatusFilterProvider.notifier)
-                              .setFilter('pending_approval'),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 20),
-                    const Divider(
-                      height: 1,
-                      thickness: 1,
-                      color: Color(0xFFF1F5F9),
-                    ),
-                    const SizedBox(height: 18),
-                    const Text(
-                      'Kategori',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFF0F172A),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    categoriesAsync.when(
-                      data: (categories) => Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          _buildPill(
-                            selected: categoryFilter == null,
-                            label: 'Semua Kategori',
-                            onTap: () => ref
-                                .read(
-                                  selectedAssetCategoryFilterProvider.notifier,
-                                )
-                                .setFilter(null),
-                          ),
-                          ...categories.map((cat) {
-                            final catId = cat['id'] as int?;
-                            final catName = cat['name']?.toString() ?? '';
-                            return _buildPill(
-                              selected: categoryFilter == catId,
-                              label: catName,
-                              onTap: () => ref
-                                  .read(
-                                    selectedAssetCategoryFilterProvider.notifier,
-                                  )
-                                  .setFilter(catId),
-                            );
-                          }),
-                        ],
-                      ),
-                      loading: () => const Padding(
-                        padding: EdgeInsets.all(12),
-                        child: Center(
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        ),
-                      ),
-                      error: (_, _) => const Text(
-                        'Gagal memuat kategori',
-                        style: TextStyle(fontSize: 12, color: AppColors.danger),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            Container(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                border: Border(
-                  top: BorderSide(color: Color(0xFFF1F5F9), width: 1),
-                ),
-              ),
-              child: SizedBox(
-                height: 48,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF0F172A),
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text(
-                    'Terapkan Filter',
-                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildPill({
-    required bool selected,
-    required String label,
-    required VoidCallback onTap,
-  }) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(10),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          decoration: BoxDecoration(
-            color: selected ? const Color(0xFF0F172A) : Colors.white,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: selected
-                  ? const Color(0xFF0F172A)
-                  : const Color(0xFFE2E8F0),
-              width: 1,
-            ),
-          ),
-          child: Text(
-            label,
-            style: TextStyle(
-              color: selected ? Colors.white : const Color(0xFF475569),
-              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-              fontSize: 12.5,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }

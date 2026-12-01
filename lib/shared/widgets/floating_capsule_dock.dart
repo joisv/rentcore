@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../core/constants/app_colors.dart';
+
 class FloatingCapsuleDock extends StatelessWidget {
   final int currentIndex;
   final ValueChanged<int> onTabSelected;
@@ -19,10 +21,10 @@ class FloatingCapsuleDock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
+      decoration: const BoxDecoration(
+        color: AppColors.canvas,
         border: Border(
-          top: BorderSide(color: Colors.grey.shade200, width: 1),
+          top: BorderSide(color: AppColors.hairlineBorder, width: 1),
         ),
       ),
       child: SafeArea(
@@ -68,17 +70,18 @@ class FloatingCapsuleDock extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
         onTap: onAddTap,
         child: Container(
+          key: const Key('nav_center_add_button_surface'),
           width: 48,
           height: 40,
           decoration: BoxDecoration(
-            color: const Color(0xFFF3F4F6),
+            color: AppColors.accent,
             borderRadius: BorderRadius.circular(12),
           ),
           alignment: Alignment.center,
           child: const Icon(
             Icons.add_rounded,
             size: 24,
-            color: Color(0xFF4B5563),
+            color: Color(0xFFFFFFFF),
           ),
         ),
       ),
@@ -113,7 +116,7 @@ class FloatingCapsuleDock extends StatelessWidget {
           child: Icon(
             isSelected ? activeIcon : icon,
             size: 24,
-            color: isSelected ? const Color(0xFF111111) : Colors.grey.shade500,
+            color: isSelected ? AppColors.accent : AppColors.inkMuted,
           ),
         ),
       ),

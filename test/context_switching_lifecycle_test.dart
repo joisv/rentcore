@@ -192,7 +192,6 @@ void main() {
 
     testWidgets('BusinessSelectorSheet correctly triggers atomic selectContext on branch tap', (tester) async {
       final businesses = await fakeAuthRepo.fetchBusinesses();
-      final employerBiz = businesses[0];
       final ownedBiz = businesses[1];
 
       final container = ProviderContainer(
@@ -231,21 +230,17 @@ void main() {
       await tester.tap(find.text('Open Sheet'));
       await tester.pumpAndSettle();
 
-      expect(find.text('PILIH USAHA RENTAL AKTIF'), findsOneWidget);
-      expect(find.text('Employer Rental A'), findsOneWidget);
-      expect(find.text('My Independent Rental B'), findsOneWidget);
+      expect(find.text('Pilih Cabang'), findsOneWidget);
+      expect(find.textContaining('Employer Rental A'), findsOneWidget);
+      expect(find.textContaining('My Independent Rental B'), findsOneWidget);
 
-      // Tap Employer Rental A expansion tile to reveal branches
-      await tester.tap(find.text('Employer Rental A'));
-      await tester.pumpAndSettle();
-
-      // Tap Cabang Sanur (Employer's Branch)
+      // Tap Cabang Sanur (Employer's Branch) directly in the flat workspace list
       expect(find.text('Cabang Sanur'), findsOneWidget);
       await tester.tap(find.text('Cabang Sanur'));
       await tester.pumpAndSettle();
 
       // Verify sheet is closed
-      expect(find.text('PILIH USAHA RENTAL AKTIF'), findsNothing);
+      expect(find.text('Pilih Cabang'), findsNothing);
 
       // Verify state was atomically switched to Employer Business 1 and Branch 10
       final state = container.read(businessProvider);

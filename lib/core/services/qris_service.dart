@@ -5,14 +5,22 @@ class _EmvTlvNode {
 }
 
 class QrisService {
+  static final RegExp _trailingCrcPattern = RegExp(r'6304.{4}$');
+
   /// Validates that the payload follows EMVCo QRIS standards:
-  /// Starts with '000201' and contains '5802ID'.
+  /// Starts with '000201', contains '5802ID', and passes CRC-16 when Tag 63 is present.
   static bool isValidQrisPayload(String? payload) {
     if (payload == null || payload.trim().isEmpty) {
       return false;
     }
     final trimmed = payload.trim();
-    return trimmed.startsWith('000201') && trimmed.contains('5802ID');
+    if (!trimmed.startsWith('000201') || !trimmed.contains('5802ID')) {
+      return false;
+    }
+    if (_trailingCrcPattern.hasMatch(trimmed) && !hasValidCrc(trimmed)) {
+      return false;
+    }
+    return true;
   }
 
   /// Calculates CRC-16/CCITT-FALSE checksum.
@@ -75,11 +83,12 @@ class QrisService {
     final amountInt = payableAmount < 0 ? 0 : payableAmount;
     final amountStr = amountInt.toString();
 
-    // 1. Strip trailing CRC Tag 63 ("6304XXXX") if present (inspecting CRC integrity)
+    // 1. Strip trailing CRC Tag 63 ("6304XXXX") after verifying its checksum
     String body = payload;
-    if (payload.length >= 8 &&
-        RegExp(r'6304[0-9A-Fa-f]{4}$').hasMatch(payload)) {
-      hasValidCrc(payload);
+    if (payload.length >= 8 && _trailingCrcPattern.hasMatch(payload)) {
+      if (!hasValidCrc(payload)) {
+        throw const FormatException('Invalid QRIS CRC checksum');
+      }
       body = payload.substring(0, payload.length - 8);
     } else if (payload.endsWith('6304')) {
       body = payload.substring(0, payload.length - 4);
@@ -150,7 +159,12 @@ class QrisService {
     if (match != null) {
       final offset = match.start;
       final existingLen = int.tryParse(match.group(1) ?? '0') ?? 0;
-      fallback = fallback.replaceRange(offset, offset + 4 + existingLen, tag54);
+      final endOffset = offset + 4 + existingLen;
+      if (endOffset <= fallback.length) {
+        fallback = fallback.replaceRange(offset, endOffset, tag54);
+      } else {
+        fallback = '${fallback.substring(0, offset)}$tag54';
+      }
     } else if (fallback.contains('5802ID')) {
       final pos = fallback.indexOf('5802ID');
       fallback = fallback.substring(0, pos) + tag54 + fallback.substring(pos);

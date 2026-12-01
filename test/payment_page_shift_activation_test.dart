@@ -6,7 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sewakasir/features/cashier/data/cashier_repository.dart';
 import 'package:sewakasir/features/cashier/presentation/widgets/quick_open_shift_modal.dart';
 import 'package:sewakasir/features/cashier/providers/cashier_provider.dart';
-import 'package:sewakasir/features/payments/data/payment_repository.dart';
 import 'package:sewakasir/features/payments/models/payment_context.dart';
 import 'package:sewakasir/features/payments/presentation/payment_page.dart';
 
@@ -46,6 +45,7 @@ class FakeCashierRepoForShiftTest extends CashierRepository {
     required double openingCashFloat,
     int? branchId,
     String? notes,
+    String? idempotencyKey,
   }) async {
     openShiftCallCount++;
     hasActiveShift = true;

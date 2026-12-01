@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -74,6 +75,7 @@ class _FakeBookingRepo extends BookingRepository {
     String? search,
     int? branchId,
     bool allBranches = false,
+    CancelToken? cancelToken,
   }) async => bookings;
 }
 
@@ -230,8 +232,9 @@ void main() {
         expect(find.byIcon(Icons.receipt_long_rounded), findsOneWidget);
         expect(find.byIcon(Icons.home_outlined), findsOneWidget);
         expect(find.byType(FinancialHubScreen), findsOneWidget);
-        expect(find.text('Pendapatan'), findsOneWidget);
-        expect(find.text('Kasir & Shift'), findsOneWidget);
+        expect(find.text('Omset'), findsOneWidget);
+        expect(find.text('Kasir'), findsOneWidget);
+        expect(find.text('Riwayat Shift'), findsOneWidget);
       },
     );
 
@@ -465,32 +468,33 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Sub-Tab 1: Pendapatan rendered by default
+        // Tab 1: Omset rendered by default
         expect(find.text('Laporan'), findsAtLeastNWidgets(1));
-        expect(find.text('Pendapatan'), findsOneWidget);
-        expect(find.text('Kasir & Shift'), findsOneWidget);
+        expect(find.text('Omset'), findsOneWidget);
+        expect(find.text('Kasir'), findsOneWidget);
+        expect(find.text('Riwayat Shift'), findsOneWidget);
         expect(find.text('Minggu Ini'), findsOneWidget);
-        expect(find.text('Bulan Lalu'), findsOneWidget);
+        expect(find.text('Bulan Ini'), findsOneWidget);
         expect(find.text('Sewa Kontrak Pokok'), findsOneWidget);
         expect(find.text('Perpanjangan Sewa'), findsOneWidget);
         expect(find.text('Denda Keterlambatan'), findsOneWidget);
         expect(find.text('RC-PAID-101'), findsOneWidget);
 
-        // 1 tap on 'Kasir & Shift' switches to Cashier drawer & closing
-        await tester.tap(find.text('Kasir & Shift'));
+        // 1 tap on 'Kasir' switches to Cashier drawer & closing without nested sub-tabs
+        await tester.tap(find.text('Kasir'));
         await tester.pumpAndSettle();
 
-        expect(find.text('Shift Aktif'), findsOneWidget);
-        expect(find.text('Riwayat Shift'), findsOneWidget);
+        expect(find.byType(TabBar), findsOneWidget);
+        expect(find.text('Shift Aktif'), findsNothing);
         expect(find.text('Tutup Shift'), findsOneWidget);
         expect(find.text('Cetak Struk'), findsOneWidget);
 
-        // Verify sticky 'Tutup Shift' button is positioned above FloatingCapsuleDock (zero overlap)
+        // Verify 'Tutup Shift' button is positioned above FloatingCapsuleDock (zero overlap)
         final tutupBottom = tester.getBottomLeft(find.text('Tutup Shift')).dy;
         final dockTop = tester.getTopLeft(find.byType(FloatingCapsuleDock)).dy;
         expect(tutupBottom, lessThan(dockTop));
 
-        // 1 tap on 'Riwayat Shift' loads closing history
+        // 1 tap on top-level 'Riwayat Shift' loads closing history directly
         await tester.tap(find.text('Riwayat Shift'));
         await tester.pumpAndSettle();
         expect(find.textContaining('Kasir Pagi'), findsOneWidget);

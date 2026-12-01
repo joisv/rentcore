@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -6,7 +7,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:sewakasir/core/constants/navigation_keys.dart';
 import 'package:sewakasir/core/theme/app_theme.dart';
-import 'package:sewakasir/features/auth/data/auth_repository.dart';
 import 'package:sewakasir/features/auth/providers/business_provider.dart';
 import 'package:sewakasir/features/bookings/providers/booking_provider.dart';
 import 'package:sewakasir/features/bookings/presentation/direct_rental_screen.dart';
@@ -58,6 +58,7 @@ class _TestAssetRepo extends AssetRepository {
   Future<List<Map<String, dynamic>>> fetchProducts({
     int? categoryId,
     String? search,
+    CancelToken? cancelToken,
   }) async =>
       _models;
 
@@ -72,6 +73,7 @@ class _TestAssetRepo extends AssetRepository {
     int? categoryId,
     int? branchId,
     bool allBranches = false,
+    CancelToken? cancelToken,
   }) async =>
       _assets;
 }
@@ -221,7 +223,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('model_picker_search_field')), findsOneWidget);
-    expect(find.text('Cari nama model atau merek...'), findsOneWidget);
+    expect(find.text('Cari nama model, merek, atau kategori...'), findsOneWidget);
     final pickerSheet = find.byType(BottomSheet).last;
     expect(find.descendant(of: pickerSheet, matching: find.text('iPhone 15 Pro')), findsOneWidget);
     expect(find.descendant(of: pickerSheet, matching: find.text('Alpha A7 IV')), findsOneWidget);

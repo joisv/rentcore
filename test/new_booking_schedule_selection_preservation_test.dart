@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -113,6 +114,7 @@ class _FakePreserveBookingRepo extends BookingRepository {
     int? branchId,
     int? categoryId,
     String? search,
+    CancelToken? cancelToken,
   }) async {
     availabilityCalls++;
     return availabilityBuilder(startAt, endAt);

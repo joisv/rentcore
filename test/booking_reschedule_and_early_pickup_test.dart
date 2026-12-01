@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:sewakasir/core/models/paginated_result.dart';
+import 'package:sewakasir/core/utils/date_formatter.dart';
 import 'package:sewakasir/features/auth/providers/business_provider.dart';
 import 'package:sewakasir/features/bookings/data/booking_repository.dart';
 import 'package:sewakasir/features/bookings/presentation/bookings_screen.dart';
@@ -111,6 +112,7 @@ class _FakeRescheduleBookingRepository extends BookingRepository {
     String? search,
     int? branchId,
     bool allBranches = false,
+    CancelToken? cancelToken,
   }) async {
     if (status == null || status.isEmpty || status == 'all') {
       return bookingsData;
@@ -132,6 +134,7 @@ class _FakeRescheduleBookingRepository extends BookingRepository {
     String? search,
     int? branchId,
     bool allBranches = false,
+    CancelToken? cancelToken,
   }) async {
     final filtered = bookingsData.where((b) {
       if (status == null || status.isEmpty) return true;
@@ -385,13 +388,26 @@ void main() {
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
 
-      final bookingRepo = _FakeRescheduleBookingRepository([
-        buildFutureNov20Booking(
-          paymentStatus: 'paid',
-          totalBill: 350000,
-          remainingBalance: 0,
-        ),
-      ]);
+      final futureStart = DateTime.now().add(const Duration(days: 10));
+      final scheduledStart = DateTime(
+        futureStart.year,
+        futureStart.month,
+        futureStart.day,
+        18,
+        0,
+      );
+      final scheduledEnd = scheduledStart.add(const Duration(hours: 24));
+      final futureBooking = buildFutureNov20Booking(
+        paymentStatus: 'paid',
+        totalBill: 350000,
+        remainingBalance: 0,
+      )
+        ..['start_at'] = scheduledStart.toIso8601String()
+        ..['end_at'] = scheduledEnd.toIso8601String()
+        ..['grace_expires_at'] =
+            scheduledStart.add(const Duration(hours: 1)).toIso8601String();
+
+      final bookingRepo = _FakeRescheduleBookingRepository([futureBooking]);
       final cashierRepo = _FakeRescheduleCashierRepository();
 
       await tester.pumpWidget(
@@ -406,7 +422,9 @@ void main() {
       expect(find.byKey(const Key('early_pickup_banner')), findsOneWidget);
       expect(find.byKey(const Key('handover_grace_pill')), findsNothing);
       expect(
-        find.text('AMBIL LEBIH AWAL • JADWAL: 20 NOV, 18:00'),
+        find.text(
+          'AMBIL LEBIH AWAL • JADWAL: ${DateFormatter.formatDayMonth(scheduledStart).toUpperCase()}, 18:00',
+        ),
         findsOneWidget,
       );
       expect(find.text('Mulai sekarang, durasi tetap'), findsOneWidget);

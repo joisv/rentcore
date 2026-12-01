@@ -116,14 +116,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       if (idToken == null || idToken.isEmpty) {
         if (mounted) {
           _showDiagnosticErrorDialog(
-            title: 'ID Token Tidak Diterima',
-            message:
-                'Google Play Services berhasil memilih akun (${account.email}), tetapi tidak mengembalikan ID Token.\n\n'
-                'Langkah Perbaikan di Google Cloud Console:\n'
-                '1. Pastikan Web Client ID yang digunakan ($serverClientId) benar dari menu Credentials > OAuth 2.0 Client IDs > Web application.\n'
-                '2. Pastikan Android Client ID sudah dibuat dengan:\n'
-                '   - Package name: id.sewakasir.mobile\n'
-                '   - SHA-1: 98:8C:86:65:AA:EF:A8:F8:57:E2:F0:89:E1:1C:E1:D3:BD:7B:96:D6',
+            title: _isDevelopmentMode
+                ? 'ID Token Tidak Diterima'
+                : 'Gagal Masuk dengan Google',
+            message: _isDevelopmentMode
+                ? 'Google Play Services berhasil memilih akun (${account.email}), tetapi tidak mengembalikan ID Token.\n\n'
+                    'Langkah Perbaikan di Google Cloud Console:\n'
+                    '1. Pastikan Web Client ID yang digunakan ($serverClientId) benar dari menu Credentials > OAuth 2.0 Client IDs > Web application.\n'
+                    '2. Pastikan Android Client ID sudah dibuat dengan:\n'
+                    '   - Package name: id.sewakasir.mobile\n'
+                    '   - SHA-1: 98:8C:86:65:AA:EF:A8:F8:57:E2:F0:89:E1:1C:E1:D3:BD:7B:96:D6'
+                : 'Autentikasi Google belum dapat diproses saat ini. Silakan coba lagi atau masuk menggunakan email dan kata sandi.',
           );
         }
         return;
@@ -150,7 +153,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     } catch (e) {
       if (!mounted) return;
       final errorStr = e.toString();
-      if (errorStr.contains('ApiException: 10') || errorStr.contains('10:')) {
+      if (_isDevelopmentMode &&
+          (errorStr.contains('ApiException: 10') || errorStr.contains('10:'))) {
         _showDiagnosticErrorDialog(
           title: 'Google Sign-In Error 10 (DEVELOPER_ERROR)',
           message:
@@ -166,9 +170,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       } else {
         _showDiagnosticErrorDialog(
           title: 'Gagal Masuk dengan Google',
-          message: errorStr
-              .replaceAll('Exception: ', '')
-              .replaceAll('PlatformException(', ''),
+          message: _isDevelopmentMode
+              ? errorStr
+                  .replaceAll('Exception: ', '')
+                  .replaceAll('PlatformException(', '')
+              : 'Autentikasi Google gagal. Periksa koneksi internet Anda lalu coba lagi.',
         );
       }
     }

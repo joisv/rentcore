@@ -4,7 +4,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/constants/app_colors.dart';
-import '../../../../core/models/thermal_printer_models.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/services/thermal_printer_service.dart';
 import '../../../../core/utils/currency_formatter.dart';
@@ -295,13 +294,13 @@ class _CashDrawerShiftModalState extends ConsumerState<CashDrawerShiftModal> {
       final reasonText = _reasonController.text.trim();
       final notesText = _closeNotesController.text.trim();
 
-      repo.attachCloseShiftIdempotencyKey(_closeShiftIdempotencyKey);
       final result = await repo.closeShift(
         actualCashCounted: _actualCountedTotal,
         shiftId: shiftId is int ? shiftId : null,
         differenceReason: reasonText.isEmpty ? null : reasonText,
         closingNotes: notesText.isEmpty ? null : notesText,
         branchId: widget.branchId,
+        idempotencyKey: _closeShiftIdempotencyKey,
       );
       _closeShiftIdempotencyKey = null;
 
@@ -823,13 +822,13 @@ class _CashDrawerShiftModalState extends ConsumerState<CashDrawerShiftModal> {
         color: AppColors.surface,
         border: Border(
           top: BorderSide(
-            color: AppColors.border.withOpacity(0.8),
+            color: AppColors.border.withValues(alpha: 0.8),
             width: 1,
           ),
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.04),
+            color: Colors.black.withValues(alpha: 0.04),
             offset: const Offset(0, -3),
             blurRadius: 8,
           ),
@@ -1149,7 +1148,7 @@ class _CashDrawerShiftModalState extends ConsumerState<CashDrawerShiftModal> {
                   boxShadow: _countMode == CashCountMode.denominations
                       ? [
                           BoxShadow(
-                            color: Colors.black.withOpacity(0.06),
+                            color: Colors.black.withValues(alpha: 0.06),
                             blurRadius: 4,
                             offset: const Offset(0, 1),
                           ),
@@ -1197,7 +1196,7 @@ class _CashDrawerShiftModalState extends ConsumerState<CashDrawerShiftModal> {
                   boxShadow: _countMode == CashCountMode.directTotal
                       ? [
                           BoxShadow(
-                            color: Colors.black.withOpacity(0.06),
+                            color: Colors.black.withValues(alpha: 0.06),
                             blurRadius: 4,
                             offset: const Offset(0, 1),
                           ),
@@ -1542,13 +1541,13 @@ class _CashDrawerShiftModalState extends ConsumerState<CashDrawerShiftModal> {
         color: AppColors.surface,
         border: Border(
           top: BorderSide(
-            color: AppColors.border.withOpacity(0.8),
+            color: AppColors.border.withValues(alpha: 0.8),
             width: 1,
           ),
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.04),
+            color: Colors.black.withValues(alpha: 0.04),
             offset: const Offset(0, -3),
             blurRadius: 8,
           ),

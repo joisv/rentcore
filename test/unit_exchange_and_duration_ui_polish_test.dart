@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -19,6 +20,7 @@ class _FakePolishBookingRepository extends BookingRepository {
     String? search,
     int? branchId,
     bool allBranches = false,
+    CancelToken? cancelToken,
   }) async {
     return [
       {
@@ -120,7 +122,7 @@ class _FakePolishBookingRepository extends BookingRepository {
   }
 
   @override
-  Future<Map<String, dynamic>> exchangeRentalUnit(dynamic bookingId, Map<String, dynamic> payload) async {
+  Future<Map<String, dynamic>> exchangeRentalUnit(dynamic bookingId, Map<String, dynamic> payload, {String? idempotencyKey}) async {
     lastExchangePayload = Map<String, dynamic>.from(payload);
     final isUpgrade = payload['new_asset_id'] == 903 && payload['fee_waived'] != true;
     final diff = isUpgrade ? 50000.0 : 0.0;

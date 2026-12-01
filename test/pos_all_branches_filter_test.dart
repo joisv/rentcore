@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sewakasir/features/auth/providers/business_provider.dart';
 import 'package:sewakasir/features/cashier/data/cashier_repository.dart';
-import 'package:sewakasir/features/cashier/presentation/cashier_screen.dart';
+import 'package:sewakasir/features/cashier/presentation/revenue_report_screen.dart';
 import 'package:sewakasir/features/cashier/providers/cashier_provider.dart';
 
 class _SpyCashierRepository extends CashierRepository {
@@ -184,7 +184,7 @@ void main() {
             businessProvider.overrideWith(() => _TestBusinessNotifier(businessState)),
           ],
           child: const MaterialApp(
-            home: CashierScreen(),
+            home: RevenueReportScreen(),
           ),
         ),
       );
@@ -194,8 +194,8 @@ void main() {
       // 1. Initial State: activeBranchId is 1 (Pusat)
       expect(find.text('RentCore Pusat'), findsWidgets);
 
-      // 2. Open Branch Scope Modal
-      await tester.tap(find.text('Ganti'));
+      // 2. Open Branch Scope Modal via ReportBranchScopePill
+      await tester.tap(find.byKey(const Key('report_branch_scope_pill')));
       await tester.pumpAndSettle();
 
       // 3. Select 'Semua Cabang (Konsolidasi)'
@@ -207,14 +207,14 @@ void main() {
       expect(spyRepo.lastClosingAllBranches, isTrue);
       expect(spyRepo.lastClosingBranchId, isNull);
 
-      // 5. Verify UI displays consolidated total and per-branch breakdown on Tab 1: Shift Aktif
+      // 5. Verify UI displays consolidated total and per-branch breakdown
       expect(find.text('Konsolidasi'), findsOneWidget);
       expect(find.text('Rp 10.000.000'), findsOneWidget);
       expect(find.text('Kontribusi Omset per Cabang'), findsOneWidget);
       expect(find.text('RentCore Cabang Barat'), findsOneWidget);
 
       // 6. Now switch to 'RentCore Cabang Barat'
-      await tester.tap(find.text('Ganti'));
+      await tester.tap(find.byKey(const Key('report_branch_scope_pill')));
       await tester.pumpAndSettle();
 
       await tester.tap(find.widgetWithText(ListTile, 'RentCore Cabang Barat'));
@@ -225,7 +225,7 @@ void main() {
       expect(spyRepo.lastClosingAllBranches, isFalse);
 
       // 10. Switch back to 'Semua Cabang (Konsolidasi)'
-      await tester.tap(find.text('Ganti'));
+      await tester.tap(find.byKey(const Key('report_branch_scope_pill')));
       await tester.pumpAndSettle();
 
       await tester.tap(find.widgetWithText(ListTile, 'Semua Cabang (Konsolidasi)'));

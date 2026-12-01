@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -35,6 +36,7 @@ class _ConfigurableAssetRepository extends AssetRepository {
   Future<List<Map<String, dynamic>>> fetchProducts({
     int? categoryId,
     String? search,
+    CancelToken? cancelToken,
   }) async {
     if (search != null && search.isNotEmpty) {
       return productsToReturn
@@ -60,6 +62,7 @@ class _ConfigurableAssetRepository extends AssetRepository {
     int? categoryId,
     int? branchId,
     bool allBranches = false,
+    CancelToken? cancelToken,
   }) async {
     var result = List<Map<String, dynamic>>.from(assetsToReturn);
     if (search != null && search.isNotEmpty) {

@@ -290,7 +290,7 @@ class _VoucherScreenState extends ConsumerState<VoucherScreen> {
                     final minSpend = CurrencyFormatter.parse(v['min_transaction_amount']);
                     final maxCap = v['max_discount_cap'] != null ? CurrencyFormatter.parse(v['max_discount_cap']) : null;
                     final isActive = v['is_active'] == true;
-                    final endAt = v['end_at'] != null ? DateTime.tryParse(v['end_at'].toString()) : null;
+                    final endAt = DateFormatter.parseLocal(v['end_at']);
                     final isExpired = endAt != null && endAt.isBefore(DateTime.now());
                     final branchName = v['affiliate']?['name'];
                     final usageCount = v['usage_count'] ?? 0;

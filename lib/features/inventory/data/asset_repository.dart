@@ -4,18 +4,18 @@ import '../../../core/models/paginated_result.dart';
 import '../../../core/network/api_client.dart';
 
 class AssetRepository {
-  final ApiClient _client = ApiClient();
-  CancelToken? _pendingCancelToken;
+  final Dio _dio;
 
-  /// Attach a [CancelToken] to be consumed by the next read/search request.
-  void attachCancelToken(CancelToken? cancelToken) {
-    _pendingCancelToken = cancelToken;
-  }
+  AssetRepository({Dio? dio}) : _dio = dio ?? ApiClient().dio;
 
-  CancelToken? _takeCancelToken() {
-    final token = _pendingCancelToken;
-    _pendingCancelToken = null;
-    return token;
+  Options? _branchOverrideOptions({int? branchId, bool allBranches = false}) {
+    if (allBranches) {
+      return Options(headers: {'X-Branch-Id': ''});
+    }
+    if (branchId != null) {
+      return Options(headers: {'X-Branch-Id': branchId.toString()});
+    }
+    return null;
   }
 
   List<Map<String, dynamic>> _extractList(dynamic rawData) {
@@ -52,8 +52,8 @@ class AssetRepository {
     int? categoryId,
     int? branchId,
     bool allBranches = false,
+    CancelToken? cancelToken,
   }) async {
-    final cancelToken = _takeCancelToken();
     final queryParams = <String, dynamic>{};
     if (status != null && status.isNotEmpty) queryParams['status'] = status;
     if (search != null && search.isNotEmpty) queryParams['search'] = search;
@@ -62,9 +62,13 @@ class AssetRepository {
     if (allBranches) queryParams['all_branches'] = 1;
 
     try {
-      final response = await _client.dio.get(
+      final response = await _dio.get(
         ApiConstants.assets,
         queryParameters: queryParams,
+        options: _branchOverrideOptions(
+          branchId: branchId,
+          allBranches: allBranches,
+        ),
         cancelToken: cancelToken,
       );
       final data = response.data;
@@ -97,8 +101,8 @@ class AssetRepository {
     bool allBranches = false,
     int page = 1,
     int perPage = 20,
+    CancelToken? cancelToken,
   }) async {
-    final cancelToken = _takeCancelToken();
     final queryParams = <String, dynamic>{
       'page': page,
       'per_page': perPage.clamp(1, 50),
@@ -110,9 +114,13 @@ class AssetRepository {
     if (allBranches) queryParams['all_branches'] = 1;
 
     try {
-      final response = await _client.dio.get(
+      final response = await _dio.get(
         ApiConstants.assets,
         queryParameters: queryParams,
+        options: _branchOverrideOptions(
+          branchId: branchId,
+          allBranches: allBranches,
+        ),
         cancelToken: cancelToken,
       );
 
@@ -177,7 +185,7 @@ class AssetRepository {
     final queryParams = <String, dynamic>{};
     if (categoryId != null) queryParams['category_id'] = categoryId;
 
-    final response = await _client.dio.get(
+    final response = await _dio.get(
       ApiConstants.assetModels,
       queryParameters: queryParams,
     );
@@ -189,7 +197,7 @@ class AssetRepository {
   }
 
   Future<List<Map<String, dynamic>>> fetchCategories() async {
-    final response = await _client.dio.get(
+    final response = await _dio.get(
       ApiConstants.categories,
       queryParameters: {'all': true},
     );
@@ -203,13 +211,13 @@ class AssetRepository {
   Future<List<Map<String, dynamic>>> fetchProducts({
     int? categoryId,
     String? search,
+    CancelToken? cancelToken,
   }) async {
-    final cancelToken = _takeCancelToken();
     final queryParams = <String, dynamic>{'all': true};
     if (categoryId != null) queryParams['category_id'] = categoryId;
     if (search != null && search.isNotEmpty) queryParams['search'] = search;
 
-    final response = await _client.dio.get(
+    final response = await _dio.get(
       ApiConstants.products,
       queryParameters: queryParams,
       cancelToken: cancelToken,
@@ -234,7 +242,7 @@ class AssetRepository {
     };
     if (startAt != null) payload['start_at'] = startAt;
 
-    final response = await _client.dio.post(
+    final response = await _dio.post(
       ApiConstants.calculatePrice,
       data: payload,
     );
@@ -246,7 +254,7 @@ class AssetRepository {
     required String startAt,
     required String endAt,
   }) async {
-    final response = await _client.dio.get(
+    final response = await _dio.get(
       ApiConstants.assetAvailability(assetId),
       queryParameters: {
         'start_at': startAt,
@@ -257,7 +265,7 @@ class AssetRepository {
   }
 
   Future<Map<String, dynamic>> createAsset(Map<String, dynamic> payload) async {
-    final response = await _client.dio.post(
+    final response = await _dio.post(
       ApiConstants.assets,
       data: payload,
     );
@@ -265,7 +273,7 @@ class AssetRepository {
   }
 
   Future<Map<String, dynamic>> updateAsset(int id, Map<String, dynamic> payload) async {
-    final response = await _client.dio.put(
+    final response = await _dio.put(
       ApiConstants.updateAsset(id),
       data: payload,
     );
@@ -273,14 +281,14 @@ class AssetRepository {
   }
 
   Future<Map<String, dynamic>> deleteAsset(int id) async {
-    final response = await _client.dio.delete(
+    final response = await _dio.delete(
       ApiConstants.deleteAsset(id),
     );
     return response.data is Map ? Map<String, dynamic>.from(response.data) : {};
   }
 
   Future<Map<String, dynamic>> approveAsset(int id) async {
-    final response = await _client.dio.post(
+    final response = await _dio.post(
       ApiConstants.approveAsset(id),
     );
     return response.data is Map ? Map<String, dynamic>.from(response.data) : {};
@@ -291,7 +299,7 @@ class AssetRepository {
     if (reason != null && reason.trim().isNotEmpty) {
       payload['reason'] = reason.trim();
     }
-    final response = await _client.dio.post(
+    final response = await _dio.post(
       ApiConstants.rejectAsset(id),
       data: payload,
     );
@@ -299,7 +307,7 @@ class AssetRepository {
   }
 
   Future<Map<String, dynamic>> createCategory(Map<String, dynamic> payload) async {
-    final response = await _client.dio.post(
+    final response = await _dio.post(
       ApiConstants.categories,
       data: payload,
     );
@@ -307,7 +315,7 @@ class AssetRepository {
   }
 
   Future<Map<String, dynamic>> createProduct(Map<String, dynamic> payload) async {
-    final response = await _client.dio.post(
+    final response = await _dio.post(
       ApiConstants.products,
       data: payload,
     );
@@ -315,7 +323,7 @@ class AssetRepository {
   }
 
   Future<Map<String, dynamic>> createProductMultipart(FormData payload) async {
-    final response = await _client.dio.post(
+    final response = await _dio.post(
       ApiConstants.products,
       data: payload,
     );
@@ -323,7 +331,7 @@ class AssetRepository {
   }
 
   Future<Map<String, dynamic>> updateProduct(int id, Map<String, dynamic> payload) async {
-    final response = await _client.dio.put(
+    final response = await _dio.put(
       ApiConstants.updateProduct(id),
       data: payload,
     );
@@ -331,7 +339,7 @@ class AssetRepository {
   }
 
   Future<Map<String, dynamic>> updateProductMultipart(int id, FormData payload) async {
-    final response = await _client.dio.post(
+    final response = await _dio.post(
       ApiConstants.updateProduct(id),
       data: payload,
     );
@@ -342,7 +350,7 @@ class AssetRepository {
     int productId,
     List<Map<String, dynamic>> rates,
   ) async {
-    final response = await _client.dio.put(
+    final response = await _dio.put(
       ApiConstants.productRates(productId),
       data: {'rates': rates},
     );
@@ -357,9 +365,13 @@ class AssetRepository {
       'items': items,
       'branch_id': ?branchId,
     };
-    final response = await _client.dio.post(
+    final response = await _dio.post(
       ApiConstants.inventoryBulkImport,
       data: payload,
+      options: Options(
+        sendTimeout: const Duration(seconds: 45),
+        receiveTimeout: const Duration(seconds: 45),
+      ),
     );
     final data = response.data;
     if (data is Map<String, dynamic>) {
@@ -372,7 +384,7 @@ class AssetRepository {
   }
 
   Future<String> downloadInventoryImportTemplateCsv() async {
-    final response = await _client.dio.get<dynamic>(
+    final response = await _dio.get<dynamic>(
       ApiConstants.inventoryImportTemplate,
       options: Options(responseType: ResponseType.plain),
     );

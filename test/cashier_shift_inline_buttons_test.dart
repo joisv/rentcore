@@ -203,7 +203,7 @@ void main() {
         expect(printRect.width, closeTo(closeRect.width, 0.5));
         expect(closeRect.left - printRect.right, closeTo(10.0, 0.5));
 
-        // Verify OutlinedButton subtle border (#E2E8F0) and dark fill (#0F172A) on ElevatedButton
+        // Verify OutlinedButton subtle border (#E2E8F0) and Cobalt Blue accent fill (#2563EB) on primary ElevatedButton
         final outlinedBtn = tester.widget<OutlinedButton>(printBtnFinder);
         expect(
           outlinedBtn.style?.side?.resolve({})?.color,
@@ -212,7 +212,7 @@ void main() {
         final elevatedBtn = tester.widget<ElevatedButton>(closeBtnFinder);
         expect(
           elevatedBtn.style?.backgroundColor?.resolve({}),
-          const Color(0xFF0F172A),
+          const Color(0xFF2563EB),
         );
 
         // Verify no text wrapping (TextPainter single-line height check)

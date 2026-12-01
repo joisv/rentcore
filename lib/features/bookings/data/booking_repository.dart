@@ -6,18 +6,18 @@ import '../../../core/network/api_client.dart';
 import '../../../core/utils/idempotency_helper.dart';
 
 class BookingRepository {
-  final ApiClient _client = ApiClient();
-  CancelToken? _pendingCancelToken;
+  final Dio _dio;
 
-  /// Attach a [CancelToken] to be consumed by the next read/search request.
-  void attachCancelToken(CancelToken? cancelToken) {
-    _pendingCancelToken = cancelToken;
-  }
+  BookingRepository({Dio? dio}) : _dio = dio ?? ApiClient().dio;
 
-  CancelToken? _takeCancelToken() {
-    final token = _pendingCancelToken;
-    _pendingCancelToken = null;
-    return token;
+  Options? _branchOverrideOptions({int? branchId, bool allBranches = false}) {
+    if (allBranches) {
+      return Options(headers: {'X-Branch-Id': ''});
+    }
+    if (branchId != null) {
+      return Options(headers: {'X-Branch-Id': branchId.toString()});
+    }
+    return null;
   }
 
   String? _resolveIdempotencyKey(
@@ -54,8 +54,8 @@ class BookingRepository {
     String? search,
     int? branchId,
     bool allBranches = false,
+    CancelToken? cancelToken,
   }) async {
-    final cancelToken = _takeCancelToken();
     final queryParams = <String, dynamic>{
       'per_page': '50',
     };
@@ -67,9 +67,13 @@ class BookingRepository {
       queryParams['branch_id'] = branchId.toString();
     }
 
-    final response = await _client.dio.get(
+    final response = await _dio.get(
       ApiConstants.bookings,
       queryParameters: queryParams,
+      options: _branchOverrideOptions(
+        branchId: branchId,
+        allBranches: allBranches,
+      ),
       cancelToken: cancelToken,
     );
     final rawData = response.data['data'];
@@ -89,8 +93,8 @@ class BookingRepository {
     bool allBranches = false,
     int page = 1,
     int perPage = 15,
+    CancelToken? cancelToken,
   }) async {
-    final cancelToken = _takeCancelToken();
     final cappedPerPage = perPage.clamp(1, 50);
     final queryParams = <String, dynamic>{
       'page': page.toString(),
@@ -105,9 +109,13 @@ class BookingRepository {
     }
 
     try {
-      final response = await _client.dio.get(
+      final response = await _dio.get(
         ApiConstants.bookings,
         queryParameters: queryParams,
+        options: _branchOverrideOptions(
+          branchId: branchId,
+          allBranches: allBranches,
+        ),
         cancelToken: cancelToken,
       );
 
@@ -156,7 +164,7 @@ class BookingRepository {
       'branch_id': branchId,
     };
 
-    final response = await _client.dio.get(
+    final response = await _dio.get(
       ApiConstants.assets,
       queryParameters: queryParams,
       options: Options(headers: {'X-Branch-Id': branchId.toString()}),
@@ -178,7 +186,7 @@ class BookingRepository {
     required DateTime startAt,
     required DateTime endAt,
   }) async {
-    final response = await _client.dio.get(
+    final response = await _dio.get(
       ApiConstants.assets,
       queryParameters: {
         'status': 'ready',
@@ -222,7 +230,7 @@ class BookingRepository {
         },
       );
     }
-    final response = await _client.dio.post(
+    final response = await _dio.post(
       ApiConstants.bookings,
       data: body,
       options: opts,
@@ -240,6 +248,7 @@ class BookingRepository {
     int? paymentMethodId,
     String? paymentMethodCode,
     double? cashReceived,
+    String? externalReference,
     String? notes,
     String? idempotencyKey,
   }) async {
@@ -260,11 +269,16 @@ class BookingRepository {
       data['payment_channel'] = paymentMethodCode.trim().toLowerCase();
     }
     if (cashReceived != null) data['cash_received'] = cashReceived;
+    if (externalReference != null && externalReference.trim().isNotEmpty) {
+      final ref = externalReference.trim();
+      data['external_reference'] = ref;
+      data['payment_reference'] = ref;
+    }
     if (notes != null) data['notes'] = notes;
     final body = _attachIdempotencyKey(data, idempotencyKey);
     final effectiveKey = _resolveIdempotencyKey(idempotencyKey, body);
 
-    final response = await _client.dio.post(
+    final response = await _dio.post(
       ApiConstants.extendBooking(bookingId),
       data: body,
       options: _idempotencyOptions(effectiveKey),
@@ -284,6 +298,7 @@ class BookingRepository {
     int? paymentMethodId,
     String? paymentMethodCode,
     double? cashReceived,
+    String? externalReference,
     String? managerPin,
     String? reason,
     String? notes,
@@ -308,13 +323,18 @@ class BookingRepository {
       data['payment_channel'] = paymentMethodCode.trim().toLowerCase();
     }
     if (cashReceived != null) data['cash_received'] = cashReceived;
+    if (externalReference != null && externalReference.trim().isNotEmpty) {
+      final ref = externalReference.trim();
+      data['external_reference'] = ref;
+      data['payment_reference'] = ref;
+    }
     if (managerPin != null && managerPin.isNotEmpty) data['manager_pin'] = managerPin;
     if (reason != null && reason.isNotEmpty) data['reason'] = reason;
     if (notes != null && notes.isNotEmpty) data['notes'] = notes;
     final body = _attachIdempotencyKey(data, idempotencyKey);
     final effectiveKey = _resolveIdempotencyKey(idempotencyKey, body);
 
-    final response = await _client.dio.post(
+    final response = await _dio.post(
       ApiConstants.adjustBookingDuration(bookingId),
       data: body,
       options: _idempotencyOptions(effectiveKey),
@@ -335,7 +355,7 @@ class BookingRepository {
         _resolveIdempotencyKey(idempotencyKey, returnData) ??
         IdempotencyHelper.generateUuidV4();
     final body = _attachIdempotencyKey(returnData, effectiveKey);
-    final response = await _client.dio.post(
+    final response = await _dio.post(
       ApiConstants.returnBooking(bookingId),
       data: body,
       options: _idempotencyOptions(effectiveKey),
@@ -344,12 +364,12 @@ class BookingRepository {
   }
 
   Future<Map<String, dynamic>> fetchBookingDetail(dynamic bookingId) async {
-    final response = await _client.dio.get(ApiConstants.bookingDetail(bookingId));
+    final response = await _dio.get(ApiConstants.bookingDetail(bookingId));
     return response.data['data'];
   }
 
   Future<Map<String, dynamic>> fetchLateFeePreview(dynamic bookingId) async {
-    final response = await _client.dio.get(
+    final response = await _dio.get(
       ApiConstants.bookingLateFeePreview(bookingId),
     );
     final raw = response.data;
@@ -363,7 +383,7 @@ class BookingRepository {
   }
 
   Future<Map<String, dynamic>> fetchAvailableReplacements(dynamic bookingId, {dynamic assetId}) async {
-    final response = await _client.dio.get(
+    final response = await _dio.get(
       ApiConstants.availableReplacements(bookingId, assetId: assetId),
     );
     return response.data['data'] as Map<String, dynamic>;
@@ -371,11 +391,17 @@ class BookingRepository {
 
   Future<Map<String, dynamic>> exchangeRentalUnit(
     dynamic bookingId,
-    Map<String, dynamic> payload,
-  ) async {
-    final response = await _client.dio.post(
+    Map<String, dynamic> payload, {
+    String? idempotencyKey,
+  }) async {
+    final effectiveKey =
+        _resolveIdempotencyKey(idempotencyKey, payload) ??
+        IdempotencyHelper.generateUuidV4();
+    final body = _attachIdempotencyKey(payload, effectiveKey);
+    final response = await _dio.post(
       ApiConstants.exchangeBooking(bookingId),
-      data: payload,
+      data: body,
+      options: _idempotencyOptions(effectiveKey),
     );
     return response.data as Map<String, dynamic>;
   }
@@ -386,8 +412,8 @@ class BookingRepository {
     int? branchId,
     int? categoryId,
     String? search,
+    CancelToken? cancelToken,
   }) async {
-    final cancelToken = _takeCancelToken();
     if (branchId == null) {
       throw Exception('Cabang aktif wajib dipilih sebelum mengecek ketersediaan booking.');
     }
@@ -401,7 +427,7 @@ class BookingRepository {
       queryParams['search'] = search.trim();
     }
 
-    final response = await _client.dio.get(
+    final response = await _dio.get(
       ApiConstants.bookingAvailability,
       queryParameters: queryParams,
       options: Options(headers: {'X-Branch-Id': branchId.toString()}),
@@ -422,7 +448,7 @@ class BookingRepository {
     bool startNow = false,
     bool keepOriginalEndAt = false,
   }) async {
-    final response = await _client.dio.get(
+    final response = await _dio.get(
       ApiConstants.bookingAvailableUnits(bookingId),
       queryParameters: {
         if (startNow) 'start_now': true,
@@ -472,7 +498,7 @@ class BookingRepository {
       payload['keep_original_end_at'] = keepOriginalEndAt;
     }
 
-    final response = await _client.dio.post(
+    final response = await _dio.post(
       ApiConstants.checkInBooking(bookingId),
       data: payload,
     );
@@ -490,7 +516,7 @@ class BookingRepository {
     required DateTime newStartAt,
     bool keepOriginalEndAt = false,
   }) async {
-    final response = await _client.dio.patch(
+    final response = await _dio.patch(
       ApiConstants.rescheduleBooking(bookingId),
       data: {
         'new_start_at': newStartAt.toUtc().toIso8601String(),
@@ -505,7 +531,7 @@ class BookingRepository {
     dynamic bookingId, {
     String? reason,
   }) async {
-    final response = await _client.dio.post(
+    final response = await _dio.post(
       ApiConstants.markBookingNoShow(bookingId),
       data: {
         if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
@@ -520,7 +546,7 @@ class BookingRepository {
     String? reason,
     required String dpDisposition,
   }) async {
-    final response = await _client.dio.post(
+    final response = await _dio.post(
       ApiConstants.markBookingNoShow(bookingId),
       data: {
         if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
@@ -535,7 +561,7 @@ class BookingRepository {
     dynamic bookingId, {
     String? reason,
   }) async {
-    final response = await _client.dio.post(
+    final response = await _dio.post(
       ApiConstants.cancelBooking(bookingId),
       data: {
         if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
@@ -549,7 +575,7 @@ class BookingRepository {
     dynamic bookingId, {
     int additionalMinutes = 30,
   }) async {
-    final response = await _client.dio.post(
+    final response = await _dio.post(
       ApiConstants.extendBookingPickup(bookingId),
       data: {'additional_minutes': additionalMinutes},
     );

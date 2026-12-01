@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/utils/string_formatter.dart';
 import '../../features/auth/providers/business_provider.dart';
 import '../../features/onboarding/presentation/business_setup_wizard_screen.dart';
 import '../../features/organization/presentation/manage_organization_screen.dart';
@@ -305,17 +306,6 @@ class _BusinessSelectorSheetState extends ConsumerState<BusinessSelectorSheet> {
     );
   }
 
-  String _formatTitleCase(String raw) {
-    final trimmed = raw.trim();
-    if (trimmed.isEmpty) return trimmed;
-    if (trimmed != trimmed.toLowerCase()) return trimmed;
-    return trimmed
-        .split(RegExp(r'\s+'))
-        .where((w) => w.isNotEmpty)
-        .map((w) => '${w[0].toUpperCase()}${w.substring(1)}')
-        .join(' ');
-  }
-
   String _formatWorkspaceRole(String role) {
     switch (role.toLowerCase()) {
       case 'owner':
@@ -401,7 +391,7 @@ class _BusinessSelectorSheetState extends ConsumerState<BusinessSelectorSheet> {
           final city = branchMap['city']?.toString().trim() ?? '';
           final address = branchMap['address']?.toString().trim() ?? '';
           final location = city.isNotEmpty ? city : address;
-          final formattedBranchName = _formatTitleCase(
+          final formattedBranchName = formatTitleCase(
             branchMap['name']?.toString() ?? '',
           );
 
@@ -410,7 +400,7 @@ class _BusinessSelectorSheetState extends ConsumerState<BusinessSelectorSheet> {
             title: formattedBranchName,
             code: code.isNotEmpty ? code : null,
             tag: isCentral ? 'PUSAT' : null,
-            subtitle: location.isNotEmpty ? _formatTitleCase(location) : null,
+            subtitle: location.isNotEmpty ? formatTitleCase(location) : null,
             isActive: isBranchActive,
             onTap: () async {
               final bizNotifier = ref.read(businessProvider.notifier);
@@ -952,28 +942,35 @@ class _BusinessOnboardingDialogState extends ConsumerState<_BusinessOnboardingDi
           style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
         ),
         const SizedBox(height: 14),
-        RadioListTile<String>(
-          value: 'single',
+        RadioGroup<String>(
           groupValue: _branchSituation,
-          contentPadding: EdgeInsets.zero,
-          title: const Text('1 Lokasi / Toko Utama Tunggal', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-          subtitle: const Text('Operasional berpusat di satu toko utama (default central branch).', style: TextStyle(fontSize: 11)),
           onChanged: (v) {
+            if (v == null) return;
             setState(() {
-              _branchSituation = v!;
-              _branchNameCtrl.text = '$businessName Pusat';
-              final clean = businessName.replaceAll(RegExp(r'[^a-zA-Z]'), '').toUpperCase();
-              _branchCodeCtrl.text = clean.length >= 3 ? clean.substring(0, 3) : 'PST';
+              _branchSituation = v;
+              if (v == 'single') {
+                _branchNameCtrl.text = '$businessName Pusat';
+                final clean = businessName.replaceAll(RegExp(r'[^a-zA-Z]'), '').toUpperCase();
+                _branchCodeCtrl.text = clean.length >= 3 ? clean.substring(0, 3) : 'PST';
+              }
             });
           },
-        ),
-        RadioListTile<String>(
-          value: 'multi',
-          groupValue: _branchSituation,
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Memiliki Banyak Cabang / Nama Khusus', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-          subtitle: const Text('Atur nama dan kode identifikasi cabang awal secara spesifik.', style: TextStyle(fontSize: 11)),
-          onChanged: (v) => setState(() => _branchSituation = v!),
+          child: const Column(
+            children: [
+              RadioListTile<String>(
+                value: 'single',
+                contentPadding: EdgeInsets.zero,
+                title: Text('1 Lokasi / Toko Utama Tunggal', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                subtitle: Text('Operasional berpusat di satu toko utama (default central branch).', style: TextStyle(fontSize: 11)),
+              ),
+              RadioListTile<String>(
+                value: 'multi',
+                contentPadding: EdgeInsets.zero,
+                title: Text('Memiliki Banyak Cabang / Nama Khusus', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                subtitle: Text('Atur nama dan kode identifikasi cabang awal secara spesifik.', style: TextStyle(fontSize: 11)),
+              ),
+            ],
+          ),
         ),
         const SizedBox(height: 12),
         Container(

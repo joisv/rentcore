@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -58,7 +59,6 @@ class _MockCashierRepository extends CashierRepository {
     };
   }
 
-  @override
   Future<List<Map<String, dynamic>>> fetchBranchExpenses({String? date, int? branchId}) async {
     return [];
   }
@@ -189,7 +189,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Verify text tabs exist
-      expect(find.text('Shift Aktif'), findsOneWidget);
+      expect(find.text('Kasir'), findsOneWidget);
       expect(find.text('Riwayat Shift'), findsOneWidget);
 
       // Verify tab icons were removed
@@ -242,8 +242,8 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      // Verify Tab 1: Shift Aktif
-      await tester.tap(find.text('Shift Aktif'));
+      // Verify Tab 1: Kasir
+      await tester.tap(find.text('Kasir'));
       await tester.pumpAndSettle();
 
       // Verify Bluetooth Printer card is not present
@@ -338,7 +338,10 @@ void main() {
       await tester.pumpAndSettle();
 
       final settingsTitleText = tester.widget<Text>(find.text('Pengaturan'));
-      expectMatchesBaselineHeaderStyle(settingsTitleText.style);
+      expect(settingsTitleText.style?.fontSize, 22.0);
+      expect(settingsTitleText.style?.fontWeight, FontWeight.w700);
+      expect(settingsTitleText.style?.letterSpacing, -0.4);
+      expect(settingsTitleText.style?.color, const Color(0xFF0F172A));
     });
 
     testWidgets('Pembayaran Sewa (PaymentPage) inherits AppBarTheme without inline override', (tester) async {
@@ -388,14 +391,10 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));
 
-      final notifTitleFinder = find.text('Pusat Pemberitahuan');
+      final notifTitleFinder = find.text('Notifikasi');
       expect(notifTitleFinder, findsOneWidget);
       final notifTitleWidget = tester.widget<Text>(notifTitleFinder);
-      expect(notifTitleWidget.style, isNull);
-      final notifDefaultStyle = DefaultTextStyle.of(
-        tester.element(notifTitleFinder),
-      ).style;
-      expectMatchesBaselineHeaderStyle(notifDefaultStyle);
+      expectMatchesBaselineHeaderStyle(notifTitleWidget.style);
     });
   });
 }
@@ -407,6 +406,7 @@ class _EmptyBookingRepo extends BookingRepository {
     String? search,
     int? branchId,
     bool allBranches = false,
+    CancelToken? cancelToken,
   }) async =>
       const [];
 }

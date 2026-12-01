@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -105,6 +106,7 @@ class _FakeBookingRepository extends BookingRepository {
     int? branchId,
     int? categoryId,
     String? search,
+    CancelToken? cancelToken,
   }) async => [
     {
       'id': 5,
@@ -227,8 +229,8 @@ void main() {
           await tester.tap(find.text('OK'));
           await tester.pumpAndSettle();
 
-          // 2. Clean micro-header "MODEL PERANGKAT" & single subtitle string without double pills
-          expect(find.text('MODEL PERANGKAT'), findsOneWidget);
+          // 2. Clean micro-header "JENIS / MODEL BARANG" & single subtitle string without double pills
+          expect(find.text('JENIS / MODEL BARANG'), findsOneWidget);
           expect(find.text('DURASI & JADWAL'), findsOneWidget);
 
           // Select floating model card
@@ -252,7 +254,7 @@ void main() {
           expect(stepperRect.left, greaterThan(chipRect.right));
 
           final voucherFieldFinder = find.widgetWithText(TextField, 'Kode voucher...');
-          final applyBtnFinder = find.widgetWithText(ElevatedButton, 'Terapkan');
+          final applyBtnFinder = find.widgetWithText(TextButton, 'Terapkan');
           await tester.ensureVisible(voucherFieldFinder);
           expect(tester.getSize(voucherFieldFinder).height, 44.0);
           expect(tester.getSize(applyBtnFinder).height, 44.0);

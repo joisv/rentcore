@@ -2,6 +2,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/utils/collateral_helper.dart';
+import '../../notifications/providers/notification_provider.dart';
+import '../../onboarding/providers/onboarding_provider.dart';
 import '../../organization/providers/organization_provider.dart';
 import '../data/auth_repository.dart';
 import 'auth_repository_provider.dart';
@@ -83,12 +85,17 @@ class BusinessState {
   bool get isCentralBranch => currentBranch?['is_central'] == true;
   bool get isConsolidated => activeBusinessId != null && activeBranchId == null;
 
-  String get currentUserRole =>
-      (currentBusiness?['role']?.toString() ?? '').trim().toLowerCase();
+  String get currentUserRole {
+    final raw = currentBusiness?['role'] ??
+        (currentBusiness?['membership'] is Map
+            ? (currentBusiness!['membership'] as Map)['role']
+            : null);
+    final normalized = (raw?.toString() ?? '').trim().toLowerCase();
+    return normalized.isNotEmpty ? normalized : 'staff';
+  }
 
-  /// True when the active business membership is `owner` (or omitted in legacy test fixtures).
-  bool get isCurrentUserOwner =>
-      currentUserRole.isEmpty || currentUserRole == 'owner';
+  /// True strictly when the active business membership is `owner`.
+  bool get isCurrentUserOwner => currentUserRole == 'owner';
 
   /// Active owner-configured policy for branch unit registrations:
   /// `'self_service'`, `'require_owner_approval'`, or `'owner_only'`.
@@ -231,8 +238,13 @@ class BusinessNotifier extends Notifier<BusinessState> {
     return const BusinessState();
   }
 
-  Future<void> loadInitialContext({List<dynamic>? preloadedBusinesses}) async {
-    state = state.copyWith(isLoading: true);
+  Future<void> loadInitialContext({
+    List<dynamic>? preloadedBusinesses,
+    bool silent = false,
+  }) async {
+    if (!silent) {
+      state = state.copyWith(isLoading: true);
+    }
     final prefs = await SharedPreferences.getInstance();
     final bizId = parseEntityIntId(prefs.get('active_business_id'));
     final cachedBizName = prefs.getString('active_business_name');
@@ -434,6 +446,12 @@ class BusinessNotifier extends Notifier<BusinessState> {
       try { ref.read(organizationProvider.notifier).reset(); } catch (_) {}
       ref.invalidate(organizationProvider);
     }
+    if (ref.exists(notificationProvider)) {
+      try { ref.invalidate(notificationProvider); } catch (_) {}
+    }
+    if (ref.exists(onboardingProvider)) {
+      try { ref.invalidate(onboardingProvider); } catch (_) {}
+    }
   }
 
   Future<void> selectBusiness(
@@ -617,7 +635,7 @@ class BusinessNotifier extends Notifier<BusinessState> {
     try {
       final list = await _repository.fetchBusinesses();
       if (!ref.mounted) return;
-      await loadInitialContext(preloadedBusinesses: list);
+      await loadInitialContext(preloadedBusinesses: list, silent: true);
     } catch (_) {}
   }
 

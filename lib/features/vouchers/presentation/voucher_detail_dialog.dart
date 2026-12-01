@@ -129,8 +129,8 @@ class VoucherDetailDialog extends ConsumerWidget {
     final minSpend = CurrencyFormatter.parse(voucher['min_transaction_amount']);
     final maxCap = voucher['max_discount_cap'] != null ? CurrencyFormatter.parse(voucher['max_discount_cap']) : null;
     final isActive = voucher['is_active'] == true;
-    final endAt = voucher['end_at'] != null ? DateTime.tryParse(voucher['end_at'].toString()) : null;
-    final startAt = voucher['start_at'] != null ? DateTime.tryParse(voucher['start_at'].toString()) : null;
+    final endAt = DateFormatter.parseLocal(voucher['end_at']);
+    final startAt = DateFormatter.parseLocal(voucher['start_at']);
     final isExpired = endAt != null && endAt.isBefore(DateTime.now());
     final branchName = voucher['affiliate']?['name'] ?? 'Semua Cabang (Bisnis-wide)';
     final usageCount = voucher['usage_count'] ?? 0;

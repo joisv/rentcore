@@ -11,6 +11,8 @@ export 'inventory_text_parser.dart' show BulkImportDraftItem;
 /// Parses `.csv` and `.xlsx` spreadsheet files into [BulkImportDraftItem] rows,
 /// mapping Indonesian and English column headers cleanly.
 class InventoryFileParser {
+  static const int maxXlsxFileBytes = 10 * 1024 * 1024; // 10 MB
+
   /// Parses a `.csv` or `.xlsx` file from raw bytes (or UTF-8 string for CSV).
   static List<BulkImportDraftItem> parseBytes({
     required Uint8List bytes,
@@ -46,6 +48,11 @@ class InventoryFileParser {
   /// Parses an Excel `.xlsx` file from raw bytes into a list of [BulkImportDraftItem].
   static List<BulkImportDraftItem> parseXlsxBytes(Uint8List bytes) {
     if (bytes.isEmpty) return [];
+    if (bytes.length > maxXlsxFileBytes) {
+      throw const FormatException(
+        'Ukuran file Excel melebihi batas maksimum 10 MB.',
+      );
+    }
 
     final archive = ZipDecoder().decodeBytes(bytes);
     final sharedStrings = <String>[];

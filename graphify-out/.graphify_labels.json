@@ -1,10 +1,8 @@
 {
-  "0": "Thermal Printer Data Models",
   "2": "Core API & Network Client",
   "3": "Direct Rental Booking",
   "4": "macOS Native Runner App",
   "5": "Thermal Receipt Printing Service",
-  "6": "Organization & Branch Management",
   "7": "Payment Gateway & Processing",
   "8": "Inventory & Asset Catalog",
   "9": "Voucher & Discount Rules",
@@ -27,7 +25,6 @@
   "76": "Linux Native Desktop Runner",
   "78": "Windows Native Desktop Runner",
   "84": "Analysis Options Module",
-  "85": "Android Native Activity Runner",
   "86": "Android Native Activity Runner",
   "87": "Android Native Activity Runner",
   "88": "Android Native Activity Runner",

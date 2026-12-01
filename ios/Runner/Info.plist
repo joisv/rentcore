@@ -24,6 +24,26 @@
 	<string>????</string>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<!-- Wired via Xcode build setting REVERSED_CLIENT_ID from GoogleService-Info.plist -->
+				<string>$(REVERSED_CLIENT_ID)</string>
+			</array>
+		</dict>
+	</array>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>SewaKasir membutuhkan akses Bluetooth untuk menghubungkan dan mencetak struk pada printer termal.</string>
+	<key>NSBluetoothPeripheralUsageDescription</key>
+	<string>SewaKasir membutuhkan akses perangkat Bluetooth untuk mencetak struk sewa.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>SewaKasir membutuhkan akses kamera untuk memotret kondisi unit, dokumen jaminan, dan bukti pengeluaran.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>SewaKasir membutuhkan akses galeri foto untuk memilih foto produk, jaminan, atau bukti transaksi.</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

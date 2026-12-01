@@ -70,17 +70,33 @@ class ApiException implements Exception {
     // 2. HTTP Status Code Mapping
     switch (statusCode) {
       case 401:
+        final isAuthAttempt = ApiClient._isAuthCredentialPath(
+          error.requestOptions.path,
+        );
+        final msg = isAuthAttempt && payloadMap != null
+            ? ApiClient.extractMessageFromResponseData(
+                payloadMap,
+                fallback: unauthorizedMessage,
+              )
+            : unauthorizedMessage;
         return ApiException(
-          message: unauthorizedMessage,
+          message: msg,
           statusCode: 401,
           type: error.type,
           originalError: error,
         );
       case 403:
+        final msg = payloadMap != null
+            ? ApiClient.extractMessageFromResponseData(
+                payloadMap,
+                fallback: forbiddenMessage,
+              )
+            : forbiddenMessage;
         return ApiException(
-          message: forbiddenMessage,
+          message: msg,
           statusCode: 403,
           type: error.type,
+          validationErrors: errorsMap,
           originalError: error,
         );
       case 404:
@@ -270,8 +286,16 @@ class ApiClient {
 
   late Dio dio;
   String _baseUrl = AppConfig.effectiveDefaultBaseUrl;
+  SharedPreferences? _prefs;
 
   static bool isLoggingOut = false;
+
+  Future<SharedPreferences> _getPrefs() async =>
+      _prefs ??= await SharedPreferences.getInstance();
+
+  static bool _isAuthCredentialPath(String path) =>
+      path.contains(ApiConstants.login) ||
+      path.contains(ApiConstants.googleSignIn);
 
   void Function(bool isConnected)? onConnectivityChanged;
   void Function()? onUnauthorized;
@@ -297,7 +321,7 @@ class ApiClient {
           if (token != null && token.isNotEmpty) {
             options.headers['Authorization'] = 'Bearer $token';
           }
-          final prefs = await SharedPreferences.getInstance();
+          final prefs = await _getPrefs();
           final businessId = prefs.getInt('active_business_id');
           if (businessId != null && businessId > 0) {
             options.headers['X-Business-Id'] = businessId.toString();
@@ -333,6 +357,8 @@ class ApiClient {
     );
   }
 
+  static const String _errorHooksHandledKey = '_api_error_hooks_handled';
+
   /// Creates the centralized error mapping interceptor.
   /// Exposed for unit testing with custom [Dio] instances and mock adapters.
   static InterceptorsWrapper createErrorMappingInterceptor({
@@ -345,9 +371,18 @@ class ApiClient {
           return handler.next(error);
         }
 
+        final alreadyHandledHooks =
+            error.requestOptions.extra[_errorHooksHandledKey] == true;
         final isLogoutRequest =
             error.requestOptions.path.contains('/auth/logout');
-        final suppressSessionHooks = isLogoutRequest || isLoggingOut;
+        final isAuthCredentialRequest =
+            _isAuthCredentialPath(error.requestOptions.path);
+        final suppressSessionHooks =
+            isLogoutRequest || isLoggingOut || alreadyHandledHooks;
+
+        if (!alreadyHandledHooks) {
+          error.requestOptions.extra[_errorHooksHandledKey] = true;
+        }
 
         if (!suppressSessionHooks &&
             (error.type == DioExceptionType.connectionError ||
@@ -358,7 +393,9 @@ class ApiClient {
           onConnectivityChanged?.call(false);
         }
 
-        if (!suppressSessionHooks && error.response?.statusCode == 401) {
+        if (!suppressSessionHooks &&
+            !isAuthCredentialRequest &&
+            error.response?.statusCode == 401) {
           onUnauthorized?.call();
         }
 
@@ -479,14 +516,14 @@ class ApiClient {
   }
 
   Future<void> init() async {
+    _prefs = await SharedPreferences.getInstance();
     if (AppConfig.isProduction) {
       _baseUrl = AppConfig.productionBaseUrl;
       dio.options.baseUrl = _baseUrl;
       return;
     }
 
-    final prefs = await SharedPreferences.getInstance();
-    final savedUrl = prefs.getString('api_base_url');
+    final savedUrl = _prefs?.getString('api_base_url');
     if (savedUrl != null && savedUrl.isNotEmpty) {
       _baseUrl = savedUrl;
       dio.options.baseUrl = savedUrl;
@@ -506,7 +543,7 @@ class ApiClient {
 
     _baseUrl = newUrl;
     dio.options.baseUrl = newUrl;
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = await _getPrefs();
     await prefs.setString('api_base_url', newUrl);
   }
 

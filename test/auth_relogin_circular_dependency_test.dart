@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -159,6 +160,7 @@ class _FakeBookingRepository extends BookingRepository {
     String? search,
     int? branchId,
     bool allBranches = false,
+    CancelToken? cancelToken,
   }) async =>
       const [];
 
@@ -175,6 +177,7 @@ class _FakeAssetRepository extends AssetRepository {
     String? search,
     int? branchId,
     bool allBranches = false,
+    CancelToken? cancelToken,
   }) async =>
       const [];
 
@@ -185,6 +188,7 @@ class _FakeAssetRepository extends AssetRepository {
   Future<List<Map<String, dynamic>>> fetchProducts({
     int? categoryId,
     String? search,
+    CancelToken? cancelToken,
   }) async =>
       const [];
 
@@ -233,6 +237,7 @@ class _FakeCustomerRepository extends CustomerRepository {
     int page = 1,
     String? search,
     bool? isBlacklisted,
+    CancelToken? cancelToken,
   }) async {
     return PaginatedResult.empty();
   }

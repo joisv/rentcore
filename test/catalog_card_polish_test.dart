@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -18,7 +19,7 @@ class _FakeAssetRepositoryForPolish extends AssetRepository {
       ];
 
   @override
-  Future<List<Map<String, dynamic>>> fetchProducts({int? categoryId, String? search}) async {
+  Future<List<Map<String, dynamic>>> fetchProducts({int? categoryId, String? search, CancelToken? cancelToken}) async {
     return products;
   }
 
@@ -29,6 +30,7 @@ class _FakeAssetRepositoryForPolish extends AssetRepository {
     int? categoryId,
     int? branchId,
     bool allBranches = false,
+    CancelToken? cancelToken,
   }) async =>
       [];
 }

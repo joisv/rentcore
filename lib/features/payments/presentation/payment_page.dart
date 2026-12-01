@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/network/api_client.dart';
 import '../../../core/services/qris_service.dart';
 import '../../../core/services/thermal_printer_service.dart';
 import '../../../core/theme/app_text_styles.dart';
@@ -132,18 +133,6 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
     super.dispose();
   }
 
-  String _formatNumber(num value) {
-    final str = value.toInt().toString();
-    final buffer = StringBuffer();
-    for (int i = 0; i < str.length; i++) {
-      if (i > 0 && (str.length - i) % 3 == 0) {
-        buffer.write('.');
-      }
-      buffer.write(str[i]);
-    }
-    return buffer.toString();
-  }
-
   bool _checkShiftActive(Map<String, dynamic>? data) {
     if (data == null) return false;
     if (data['has_active_shift'] == true) return true;
@@ -258,7 +247,13 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
     final amountDue = ctx.remainingDue;
     final bizState = ref.watch(businessProvider);
     final effectiveBranchId = ctx.branchId ?? bizState.activeBranchId;
-    final paymentMethodsAsync = ref.watch(paymentMethodsProvider);
+    final paymentMethodsByBranchAsync = ref.watch(
+      paymentMethodsForBranchProvider(effectiveBranchId),
+    );
+    // Fall back to global provider only when branch-scoped fetch fails (e.g. legacy test overrides).
+    final paymentMethodsAsync = paymentMethodsByBranchAsync.hasError
+        ? ref.watch(paymentMethodsProvider)
+        : paymentMethodsByBranchAsync;
     final paymentSettingsAsync = ref.watch(paymentSettingsProvider(effectiveBranchId));
 
     final currentShiftByBranchAsync = ref.watch(currentShiftByBranchProvider(effectiveBranchId));
@@ -380,7 +375,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
     return PopScope<PaymentResult>(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
-        if (didPop) return;
+        if (didPop || _isProcessing) return;
         Navigator.pop(
           context,
           _completedResult ?? const PaymentResult(status: PaymentStatus.cancelled),
@@ -396,19 +391,24 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
           leading: IconButton(
             icon: const Icon(Icons.arrow_back, color: AppColors.obsidian),
             tooltip: 'Batalkan Pembayaran',
-            onPressed: () {
-              Navigator.pop(
-                context,
-                _completedResult ?? const PaymentResult(status: PaymentStatus.cancelled),
-              );
-            },
+            onPressed: _isProcessing
+                ? null
+                : () {
+                    Navigator.pop(
+                      context,
+                      _completedResult ??
+                          const PaymentResult(status: PaymentStatus.cancelled),
+                    );
+                  },
           ),
           title: Text(ctx.pageHeaderTitle),
           centerTitle: false,
         ),
-        body: SafeArea(
-          child: Column(
-            children: [
+        body: Stack(
+          children: [
+            SafeArea(
+              child: Column(
+                children: [
               // Vertically Centered Tagihan + Rp Amount + Detail Link
               Expanded(
                 child: Center(
@@ -425,7 +425,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        'Rp${_formatNumber(amountDue)}',
+                        'Rp${CurrencyFormatter.formatNumber(amountDue)}',
                         style: const TextStyle(
                           fontSize: 40,
                           fontWeight: FontWeight.w800,
@@ -462,7 +462,15 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
                       ],
                       const SizedBox(height: 10),
                       InkWell(
-                        onTap: () => _showDetailSewaSheet(context, ctx, amountDue),
+                        onTap: _isProcessing
+                            ? null
+                            : () => _showDetailSewaSheet(
+                                  context,
+                                  ctx,
+                                  amountDue,
+                                  isCashEnabled: isCashEnabled,
+                                  paymentMethods: paymentMethods,
+                                ),
                         borderRadius: BorderRadius.circular(6),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
@@ -531,11 +539,11 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
                                   : (isQrisEnabled
                                         ? 'QRIS belum diunggah'
                                         : 'Tidak tersedia'),
-                              enabled: isQrisPaymentAvailable,
+                              enabled: isQrisPaymentAvailable && !_isProcessing,
                               customIcon: _buildQrisLogoWidget(
                                 muted: !isQrisPaymentAvailable,
                               ),
-                              onTap: isQrisPaymentAvailable
+                              onTap: isQrisPaymentAvailable && !_isProcessing
                                   ? () {
                                       final qMethod = paymentMethods
                                           .where(
@@ -567,15 +575,18 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
                               child: _buildBottomMethodCard(
                                 cardKey: const Key('payment_method_card_cash'),
                                 title: 'Tunai',
+                                enabled: !_isProcessing,
                                 customIcon: _buildCashBillIconWidget(),
-                                onTap: () {
-                                  final cashMethod = paymentMethods.where((m) => (m['code'] ?? '').toString().toUpperCase() == 'CASH').firstOrNull;
-                                  _selectedMethodId = cashMethod?['id'] as int?;
-                                  _selectedMethodCode = 'CASH';
-                                  _selectedMethodName = cashMethod?['name'] ?? 'Tunai';
-                                  _cashReceivedController.text = _formatEditableAmount(amountDue);
-                                  _showCashSheet(context, ctx, amountDue);
-                                },
+                                onTap: _isProcessing
+                                    ? null
+                                    : () {
+                                        final cashMethod = paymentMethods.where((m) => (m['code'] ?? '').toString().toUpperCase() == 'CASH').firstOrNull;
+                                        _selectedMethodId = cashMethod?['id'] as int?;
+                                        _selectedMethodCode = 'CASH';
+                                        _selectedMethodName = cashMethod?['name'] ?? 'Tunai';
+                                        _cashReceivedController.text = _formatEditableAmount(amountDue);
+                                        _showCashSheet(context, ctx, amountDue);
+                                      },
                               ),
                             ),
                           );
@@ -587,33 +598,36 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
                               child: _buildBottomMethodCard(
                                 cardKey: const Key('payment_method_card_other'),
                                 title: 'Lainnya',
+                                enabled: !_isProcessing,
                                 customIcon: _buildOptionIconWidget(),
-                                onTap: () {
-                                  if (_selectedEwallet.isNotEmpty) {
-                                    _applySelectedPaymentOption(_selectedEwallet, paymentMethods);
-                                  } else {
-                                    final otherMethod = paymentMethods.where((m) {
-                                      final code = (m['code'] ?? '').toString().toUpperCase();
-                                      return code != 'CASH' && code != 'QRIS';
-                                    }).firstOrNull;
-                                    _selectedMethodId = otherMethod?['id'] as int?;
-                                    _selectedMethodCode = otherMethod?['code']?.toString().toUpperCase() ?? 'TRANSFER';
-                                    _selectedMethodName = otherMethod?['name'] ?? 'Pembayaran Lainnya';
-                                  }
-                                  _showEwalletSheet(
-                                    context,
-                                    ctx,
-                                    amountDue,
-                                    paymentMethods,
-                                    isEwalletMasterEnabled: isEwalletMasterEnabled,
-                                    isBankTransferEnabled: isBankTransferEnabled,
-                                    isShopeePayEnabled: isShopeePayEnabled,
-                                    isDanaEnabled: isDanaEnabled,
-                                    isLinkAjaEnabled: isLinkAjaEnabled,
-                                    isOvoEnabled: isOvoEnabled,
-                                    isGopayEnabled: isGopayEnabled,
-                                  );
-                                },
+                                onTap: _isProcessing
+                                    ? null
+                                    : () {
+                                        if (_selectedEwallet.isNotEmpty) {
+                                          _applySelectedPaymentOption(_selectedEwallet, paymentMethods);
+                                        } else {
+                                          final otherMethod = paymentMethods.where((m) {
+                                            final code = (m['code'] ?? '').toString().toUpperCase();
+                                            return code != 'CASH' && code != 'QRIS';
+                                          }).firstOrNull;
+                                          _selectedMethodId = otherMethod?['id'] as int?;
+                                          _selectedMethodCode = otherMethod?['code']?.toString().toUpperCase() ?? 'TRANSFER';
+                                          _selectedMethodName = otherMethod?['name'] ?? 'Pembayaran Lainnya';
+                                        }
+                                        _showEwalletSheet(
+                                          context,
+                                          ctx,
+                                          amountDue,
+                                          paymentMethods,
+                                          isEwalletMasterEnabled: isEwalletMasterEnabled,
+                                          isBankTransferEnabled: isBankTransferEnabled,
+                                          isShopeePayEnabled: isShopeePayEnabled,
+                                          isDanaEnabled: isDanaEnabled,
+                                          isLinkAjaEnabled: isLinkAjaEnabled,
+                                          isOvoEnabled: isOvoEnabled,
+                                          isGopayEnabled: isGopayEnabled,
+                                        );
+                                      },
                               ),
                             ),
                           );
@@ -634,6 +648,57 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
               ),
             ],
           ),
+        ),
+            if (_isProcessing)
+              Positioned.fill(
+                key: const Key('payment_processing_overlay'),
+                child: AbsorbPointer(
+                  child: Container(
+                    color: Colors.black.withValues(alpha: 0.25),
+                    alignment: Alignment.center,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 24,
+                        vertical: 18,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(14),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.12),
+                            blurRadius: 16,
+                            offset: const Offset(0, 6),
+                          ),
+                        ],
+                      ),
+                      child: const Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SizedBox(
+                            width: 26,
+                            height: 26,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2.5,
+                              color: Color(0xFF0F172A),
+                            ),
+                          ),
+                          SizedBox(height: 12),
+                          Text(
+                            'Memproses pembayaran...',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF0F172A),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
         ),
       ),
     );
@@ -774,7 +839,13 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
   // =========================================================================
   // BOTTOM SHEET 1: DETAIL SEWA (MATCHING IMAGE 2)
   // =========================================================================
-  void _showDetailSewaSheet(BuildContext context, PaymentContext ctx, double amountDue) {
+  void _showDetailSewaSheet(
+    BuildContext context,
+    PaymentContext ctx,
+    double amountDue, {
+    required bool isCashEnabled,
+    required List<Map<String, dynamic>> paymentMethods,
+  }) {
     final now = DateTime.now();
     final formattedDate =
         '${now.day.toString().padLeft(2, '0')}/${now.month.toString().padLeft(2, '0')}/${now.year}';
@@ -820,10 +891,12 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
                   ),
                   const SizedBox(height: 14),
 
-                  // Title: Detail Sewa / Detail Denda RC-2610-20-0002
+                  // Title: Detail Sewa / Detail Denda
                   Center(
                     child: Text(
-                      '${ctx.detailLinkText} ${ctx.bookingCode ?? "RC-2610-20-0002"}',
+                      (ctx.bookingCode != null && ctx.bookingCode!.trim().isNotEmpty)
+                          ? '${ctx.detailLinkText} ${ctx.bookingCode}'
+                          : ctx.detailLinkText,
                       style: AppTextStyles.pageHeader,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -842,25 +915,22 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              ctx.customerName.isNotEmpty ? ctx.customerName : 'Dimas Jois Vanka',
+                              ctx.customerName.trim().isNotEmpty ? ctx.customerName : '-',
                               style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.black),
                             ),
-                            const SizedBox(height: 2),
-                            Text(
-                              (ctx.customerPhone != null && ctx.customerPhone!.isNotEmpty)
-                                  ? ctx.customerPhone!
-                                  : '0831-4683-8432',
-                              style: const TextStyle(fontSize: 11, color: Color(0xFF71717A)),
-                            ),
-                            if (ctx.customerAddress != null && ctx.customerAddress!.isNotEmpty) ...[
+                            if (ctx.customerPhone != null && ctx.customerPhone!.trim().isNotEmpty) ...[
+                              const SizedBox(height: 2),
+                              Text(
+                                ctx.customerPhone!,
+                                style: const TextStyle(fontSize: 11, color: Color(0xFF71717A)),
+                              ),
+                            ],
+                            if (ctx.customerAddress != null && ctx.customerAddress!.trim().isNotEmpty) ...[
                               const SizedBox(height: 2),
                               Text(
                                 ctx.customerAddress!,
                                 style: const TextStyle(fontSize: 11, color: Color(0xFF71717A)),
                               ),
-                            ] else ...[
-                              const SizedBox(height: 2),
-                              const Text('Sempu Gambiran', style: TextStyle(fontSize: 11, color: Color(0xFF71717A))),
                             ],
                           ],
                         ),
@@ -869,7 +939,9 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
                           Text(
-                            'Cabang ${ctx.branchName ?? "Sukonatar"}',
+                            (ctx.branchName != null && ctx.branchName!.trim().isNotEmpty)
+                                ? 'Cabang ${ctx.branchName}'
+                                : '-',
                             style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Colors.black),
                           ),
                           const SizedBox(height: 2),
@@ -918,7 +990,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
                             ),
                             const SizedBox(width: 8),
                             Text(
-                              '${_formatNumber(item.price)} × ${item.durationText ?? "24 Jam"}',
+                              '${CurrencyFormatter.formatNumber(item.price)} × ${item.durationText ?? "24 Jam"}',
                               style: const TextStyle(fontSize: 12, color: Colors.black),
                             ),
                           ],
@@ -933,14 +1005,16 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
                         children: [
                           Expanded(
                             child: Text(
-                              ctx.deviceName ?? 'iPhone XR Hijau',
+                              (ctx.deviceName != null && ctx.deviceName!.trim().isNotEmpty)
+                                  ? ctx.deviceName!
+                                  : '-',
                               style: const TextStyle(fontSize: 12, color: Colors.black),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
                           const SizedBox(width: 8),
-                          Text('${_formatNumber(ctx.totalAmountDue)} × 24 Jam', style: const TextStyle(fontSize: 12, color: Colors.black)),
+                          Text('${CurrencyFormatter.formatNumber(ctx.totalAmountDue)} × 24 Jam', style: const TextStyle(fontSize: 12, color: Colors.black)),
                         ],
                       ),
                     ),
@@ -967,7 +1041,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
                         const Text('Diskon', style: TextStyle(fontSize: 12, color: Colors.black)),
                         Text(
                           (ctx.discountAmount != null && ctx.discountAmount! > 0)
-                              ? '- Rp ${_formatNumber(ctx.discountAmount!)}'
+                              ? '- Rp ${CurrencyFormatter.formatNumber(ctx.discountAmount!)}'
                               : '-',
                           style: const TextStyle(fontSize: 12, color: Colors.black),
                         ),
@@ -978,7 +1052,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
                   // Subtotal
                   _buildDetailBreakdownRow(
                     'Subtotal',
-                    'Rp ${_formatNumber(subtotal)}',
+                    'Rp ${CurrencyFormatter.formatNumber(subtotal)}',
                     labelColor: Colors.black,
                     valueColor: Colors.black,
                     labelWeight: FontWeight.w400,
@@ -997,11 +1071,11 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
                       if (ctx.isDownPayment) ...[
                         _buildDetailBreakdownRow(
                           'Total Sewa',
-                          'Rp ${_formatNumber(ctx.effectiveContractTotal)}',
+                          'Rp ${CurrencyFormatter.formatNumber(ctx.effectiveContractTotal)}',
                         ),
                         _buildDetailBreakdownRow(
                           'Nominal DP Dibayar Sekarang',
-                          'Rp ${_formatNumber(amountDue)}',
+                          'Rp ${CurrencyFormatter.formatNumber(amountDue)}',
                           labelColor: const Color(0xFF111111),
                           valueColor: const Color(0xFF22C55E),
                           labelWeight: FontWeight.w700,
@@ -1012,7 +1086,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
                         if (ctx.remainingAfterCurrentPayment > 0)
                           _buildDetailBreakdownRow(
                             'Sisa Tagihan (Saat Ambil Unit)',
-                            'Rp ${_formatNumber(ctx.remainingAfterCurrentPayment)}',
+                            'Rp ${CurrencyFormatter.formatNumber(ctx.remainingAfterCurrentPayment)}',
                             labelColor: const Color(0xFF111111),
                             valueColor: const Color(0xFF111111),
                             labelWeight: FontWeight.w700,
@@ -1023,17 +1097,17 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
                           ctx.previouslyPaidAmount > 0) ...[
                         _buildDetailBreakdownRow(
                           'Total Sewa',
-                          'Rp ${_formatNumber(ctx.effectiveContractTotal)}',
+                          'Rp ${CurrencyFormatter.formatNumber(ctx.effectiveContractTotal)}',
                         ),
                         _buildDetailBreakdownRow(
                           'Sudah Dibayar',
-                          '- Rp ${_formatNumber(ctx.previouslyPaidAmount)}',
+                          '- Rp ${CurrencyFormatter.formatNumber(ctx.previouslyPaidAmount)}',
                           valueColor: const Color(0xFF6B7280),
                           valueWeight: FontWeight.w500,
                         ),
                         _buildDetailBreakdownRow(
                           'Sisa Tagihan (Saat Ambil Unit)',
-                          'Rp ${_formatNumber(amountDue)}',
+                          'Rp ${CurrencyFormatter.formatNumber(amountDue)}',
                           labelColor: const Color(0xFF111111),
                           valueColor: const Color(0xFF111111),
                           labelWeight: FontWeight.w700,
@@ -1046,11 +1120,11 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
                             PaymentTransactionType.penalty)
                           _buildDetailBreakdownRow(
                             'Total Sewa',
-                            'Rp ${_formatNumber(ctx.effectiveContractTotal)}',
+                            'Rp ${CurrencyFormatter.formatNumber(ctx.effectiveContractTotal)}',
                           ),
                         _buildDetailBreakdownRow(
                           'Total',
-                          'Rp ${_formatNumber(amountDue)}',
+                          'Rp ${CurrencyFormatter.formatNumber(amountDue)}',
                           labelColor: const Color(0xFF111111),
                           valueColor: const Color(0xFF22C55E),
                           labelWeight: FontWeight.w700,
@@ -1075,6 +1149,14 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
                         ? null
                         : () {
                             Navigator.pop(sheetContext);
+                            if (!isCashEnabled) return;
+                            final cashMethod = paymentMethods
+                                .where((m) => (m['code'] ?? '').toString().toUpperCase() == 'CASH')
+                                .firstOrNull;
+                            _selectedMethodId = cashMethod?['id'] as int?;
+                            _selectedMethodCode = 'CASH';
+                            _selectedMethodName = cashMethod?['name'] ?? 'Tunai';
+                            _cashReceivedController.text = _formatEditableAmount(amountDue);
                             _showCashSheet(context, ctx, amountDue);
                           },
                     style: ElevatedButton.styleFrom(
@@ -1179,7 +1261,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
                               style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: Color(0xFF676767)),
                             ),
                             Text(
-                              'Rp  ${_formatNumber(amountDue)}',
+                              'Rp  ${CurrencyFormatter.formatNumber(amountDue)}',
                               style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12, color: Color(0xFF676767)),
                             ),
                           ],
@@ -1191,6 +1273,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
                       TextFormField(
                         controller: _cashReceivedController,
                         keyboardType: TextInputType.number,
+                        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                         style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: Colors.black),
                         decoration: InputDecoration(
                           labelText: 'Jumlah uang diterima',
@@ -1261,7 +1344,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
                                 border: Border.all(color: Colors.black, width: 1.0),
                               ),
                               child: Text(
-                                'Rp ${_formatNumber(amt)}',
+                                'Rp ${CurrencyFormatter.formatNumber(amt)}',
                                 style: TextStyle(
                                   fontWeight: FontWeight.w500,
                                   fontSize: 12,
@@ -1299,7 +1382,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
                               ),
                             ),
                             Text(
-                              'Rp ${_formatNumber(cashShortage > 0 ? cashShortage : cashChange)}',
+                              'Rp ${CurrencyFormatter.formatNumber(cashShortage > 0 ? cashShortage : cashChange)}',
                               style: TextStyle(
                                 fontWeight: FontWeight.w600,
                                 fontSize: 12,
@@ -1497,7 +1580,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
                   // Amount: Rp 50.000
                   Center(
                     child: Text(
-                      'Rp ${_formatNumber(amountDue)}',
+                      'Rp ${CurrencyFormatter.formatNumber(amountDue)}',
                       key: const Key('qris_modal_amount_text'),
                       style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w800, color: Colors.black, letterSpacing: -0.5),
                     ),
@@ -1842,6 +1925,13 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
       _selectedMethodCode = (matched['code'] ?? targetCode).toString().toUpperCase();
       _selectedMethodName = matched['name'] ?? optionId;
     } else {
+      const bankCodes = {'BCA', 'MANDIRI', 'BRI', 'BNI', 'TRANSFER'};
+      final transferMethod = bankCodes.contains(targetCode)
+          ? paymentMethods
+              .where((m) => (m['code'] ?? '').toString().toUpperCase() == 'TRANSFER')
+              .firstOrNull
+          : null;
+      _selectedMethodId = transferMethod?['id'] as int?;
       _selectedMethodCode = targetCode;
       _selectedMethodName = optionId;
     }
@@ -1946,11 +2036,18 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
   // EXECUTE PAYMENT TRANSACTION
   // =========================================================================
   Future<void> _executePaymentProcess(double amountDue) async {
+    if (_isProcessing) return;
     final bizState = ref.read(businessProvider);
     final effectiveBranchId = widget.paymentContext.branchId ?? bizState.activeBranchId;
     final settingsAsync = ref.read(paymentSettingsProvider(effectiveBranchId));
     final config = (settingsAsync.value?['config'] as Map<String, dynamic>?) ??
                    (settingsAsync.value?['data']?['config'] as Map<String, dynamic>?);
+    final resolvedBranchMethods =
+        ref.read(paymentMethodsForBranchProvider(effectiveBranchId)).value ??
+        (ref.exists(paymentMethodsProvider)
+            ? ref.read(paymentMethodsProvider).value
+            : null) ??
+        const <Map<String, dynamic>>[];
 
     if (config != null) {
       if (_selectedMethodCode == 'CASH' && config['cash_enabled'] == false) {
@@ -1963,7 +2060,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
         return;
       }
       if (_selectedMethodCode == 'QRIS') {
-        final methods = ref.read(paymentMethodsProvider).value ?? const [];
+        final methods = resolvedBranchMethods;
         final qMethod = methods
             .where((m) => (m['code'] ?? '').toString().toUpperCase() == 'QRIS')
             .firstOrNull;
@@ -2038,7 +2135,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
           ? CurrencyFormatter.parse(_cashReceivedController.text)
           : amountDue;
 
-      final methods = ref.read(paymentMethodsProvider).value ?? const [];
+      final methods = resolvedBranchMethods;
       int? resolvedMethodId = _selectedMethodId;
       if (resolvedMethodId == null && methods.isNotEmpty) {
         final target = _selectedMethodCode.trim().toUpperCase();
@@ -2076,7 +2173,8 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
       });
     } catch (e) {
       if (!mounted) return;
-      final readableError = _extractReadablePaymentError(e);
+      setState(() => _isProcessing = false);
+      final readableError = ApiClient.extractErrorMessage(e);
       final errorStr = readableError.toLowerCase();
       if (errorStr.contains('shift kasir belum dibuka') ||
           errorStr.contains('shift belum dibuka') ||
@@ -2120,25 +2218,6 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
         setState(() => _isProcessing = false);
       }
     }
-  }
-
-  String _extractReadablePaymentError(Object error) {
-    if (error is DioException) {
-      final data = error.response?.data;
-      if (data is Map) {
-        final errors = data['errors'];
-        if (errors is Map && errors.isNotEmpty) {
-          final firstVal = errors.values.first;
-          if (firstVal is List && firstVal.isNotEmpty) {
-            return firstVal.first.toString();
-          }
-          return firstVal.toString();
-        }
-        final msg = data['message']?.toString();
-        if (msg != null && msg.trim().isNotEmpty) return msg;
-      }
-    }
-    return error.toString().replaceFirst(RegExp(r'^Exception:\s*'), '');
   }
 
   String _normalizePaymentMethodDisplayName(String? name, String? code) {

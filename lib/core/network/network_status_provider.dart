@@ -12,13 +12,21 @@ class NetworkStatusNotifier extends Notifier<NetworkStatus> {
   @override
   NetworkStatus build() {
     // Hook up ApiClient connectivity callback
-    ApiClient().onConnectivityChanged = (bool isConnected) {
+    void callback(bool isConnected) {
+      if (!ref.mounted) return;
       if (isConnected && state != NetworkStatus.online) {
         state = NetworkStatus.online;
       } else if (!isConnected && state != NetworkStatus.offline) {
         state = NetworkStatus.offline;
       }
-    };
+    }
+
+    ApiClient().onConnectivityChanged = callback;
+    ref.onDispose(() {
+      if (identical(ApiClient().onConnectivityChanged, callback)) {
+        ApiClient().onConnectivityChanged = null;
+      }
+    });
     return NetworkStatus.online;
   }
 
@@ -36,6 +44,7 @@ class NetworkStatusNotifier extends Notifier<NetworkStatus> {
       final response = await ApiClient().dio.get(
         ApiConstants.dashboardKpi,
       );
+      if (!ref.mounted) return false;
       if (response.statusCode != null && response.statusCode! < 500) {
         state = NetworkStatus.online;
         return true;
@@ -43,6 +52,7 @@ class NetworkStatusNotifier extends Notifier<NetworkStatus> {
     } catch (_) {
       // Any network error confirms offline state
     }
+    if (!ref.mounted) return false;
     state = NetworkStatus.offline;
     return false;
   }

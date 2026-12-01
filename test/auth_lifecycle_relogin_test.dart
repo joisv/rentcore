@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -130,6 +131,7 @@ class _FakeAssetRepository extends AssetRepository {
     String? search,
     int? branchId,
     bool allBranches = false,
+    CancelToken? cancelToken,
   }) async {
     return [
       {
@@ -155,6 +157,7 @@ class _FakeBookingRepository extends BookingRepository {
     String? search,
     int? branchId,
     bool allBranches = false,
+    CancelToken? cancelToken,
   }) async {
     return [
       {
@@ -228,10 +231,10 @@ void main() {
       expect(kpi1['stats']['total_units'], 15);
       expect(kpi1['stats']['today_revenue'], 2500000);
 
-      // Verify inventory data is loaded
+      // Verify inventory data is loaded (sorted newest-first by descending ID)
       final inventory1 = await container.read(inventoryListProvider.future);
       expect(inventory1.length, 2);
-      expect(inventory1.first['asset_code'], 'IP15-001');
+      expect(inventory1.first['asset_code'], 'IP15-002');
 
       // Verify bookings data is loaded
       final bookings1 = await container.read(bookingsListProvider.future);

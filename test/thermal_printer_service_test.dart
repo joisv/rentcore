@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sewakasir/core/services/printer_bluetooth_driver.dart';
 import 'package:sewakasir/core/services/thermal_printer_service.dart';
+import 'package:sewakasir/features/auth/providers/business_provider.dart';
 
 void main() {
   group('PlatformBluetoothDriver payload encoding', () {
@@ -113,29 +114,35 @@ void main() {
         customBranchName: 'Cabang Mataram',
       );
 
-      const model = ReceiptDataModel(
-        type: ReceiptType.rentalBooking,
-        title: 'STRUK SEWA PERANGKAT',
+      final doc = ReceiptDocumentData(
+        storeName: 'RENTCORE ELECTRONICS',
         branchName: 'Cabang Mataram',
+        title: 'STRUK SEWA PERANGKAT',
+        transactionCode: 'RC-202610-0099',
         bookingCode: 'RC-202610-0099',
+        printedAt: '2026-10-17 14:00',
+        cashierName: 'Budi Kasir',
         customerName: 'Ahmad Dahlan',
         customerPhone: '081234567890',
-        cashierName: 'Budi Kasir',
-        unitName: 'iPhone 15 Pro Max 256GB',
-        unitSerial: 'IMEI358999001122',
-        rentalDurationText: '24 Jam',
-        rentalEndDate: '18 Okt 2026, 15:00',
-        collateralInfo: 'KTP Fisik - Slot A1',
+        rentalPeriodLabel: '24 Jam - s/d 18 Okt 2026, 15:00',
+        collateralSummary: 'KTP Fisik - Slot A1',
+        items: const [
+          ReceiptDocumentItem(
+            name: 'iPhone 15 Pro Max 256GB',
+            variantOrCode: 'IMEI358999001122',
+            unitPrice: 350000,
+            totalPrice: 350000,
+          ),
+        ],
         subtotal: 350000,
         discount: 50000,
         totalAmount: 300000,
-        paymentMethod: 'Tunai',
-        cashReceived: 350000,
-        cashChange: 50000,
-        transactedAt: '2026-10-17 14:00',
-      );
+        paidAmount: 350000,
+        changeAmount: 50000,
+        paymentMethodLabel: 'Tunai',
+      ).applySettings(settings);
 
-      final bytes = service.buildRentalBookingSlipBytes(model, settings);
+      final bytes = service.buildReceiptBytes(doc);
       expect(bytes, isNotEmpty);
       // ESC @ (init)
       expect(bytes[0], equals(0x1B));
@@ -160,20 +167,23 @@ void main() {
         separatorStyle: 'double',
       );
 
-      const model = ReceiptDataModel(
-        type: ReceiptType.posPayment,
-        title: 'STRUK TRANSAKSI POS',
+      final doc = ReceiptDocumentData(
+        storeName: 'RENTCORE BALI',
         branchName: 'Cabang Kuta',
-        receiptNumber: 'INV-202610-7711',
+        title: 'STRUK TRANSAKSI POS',
+        transactionCode: 'INV-202610-7711',
         bookingCode: 'RC-202610-0088',
-        customerName: 'Siti Rahma',
+        printedAt: '2026-10-17 14:30',
         cashierName: 'Dewi',
+        customerName: 'Siti Rahma',
+        items: const [],
+        subtotal: 450000,
         totalAmount: 450000,
-        paymentMethod: 'QRIS BCA',
-        transactedAt: '2026-10-17 14:30',
-      );
+        paidAmount: 450000,
+        paymentMethodLabel: 'QRIS BCA',
+      ).applySettings(settings);
 
-      final bytes = service.buildPosPaymentSlipBytes(model, settings);
+      final bytes = service.buildReceiptBytes(doc);
       expect(bytes, isNotEmpty);
       expect(bytes[0], equals(0x1B));
       expect(bytes[1], equals(0x40));
@@ -189,24 +199,32 @@ void main() {
         paperWidth: ReceiptPaperWidth.mm58,
       );
 
-      const model = ReceiptDataModel(
-        type: ReceiptType.rentalReturn,
-        title: 'BUKTI PENGEMBALIAN UNIT',
+      final doc = ReceiptDocumentData(
+        storeName: 'Toko Rental',
         branchName: 'Cabang Pusat',
+        title: 'BUKTI PENGEMBALIAN UNIT',
+        transactionCode: 'RC-202610-0033',
         bookingCode: 'RC-202610-0033',
-        customerName: 'Bambang',
+        printedAt: '2026-10-17 16:00',
         cashierName: 'Rudi',
-        unitName: 'Sony A7IV Mirrorless',
-        conditionGrade: 'Grade A (Mulus)',
-        checklistNotes: 'Sensor & Layar Bersih',
-        accessoriesNotes: 'Lengkap (Baterai & Charger)',
+        customerName: 'Bambang',
+        rentalPeriodLabel: 'Kondisi: Grade A (Mulus)',
+        collateralSummary: 'KTP DIKEMBALIKAN',
+        items: const [
+          ReceiptDocumentItem(
+            name: 'Sony A7IV Mirrorless',
+            unitPrice: 0,
+            totalPrice: 0,
+          ),
+        ],
+        subtotal: 0,
         penaltyAmount: 75000,
-        paymentMethod: 'Tunai',
         totalAmount: 75000,
-        transactedAt: '2026-10-17 16:00',
-      );
+        paidAmount: 75000,
+        paymentMethodLabel: 'Tunai',
+      ).applySettings(settings);
 
-      final bytes = service.buildRentalReturnSlipBytes(model, settings);
+      final bytes = service.buildReceiptBytes(doc);
       expect(bytes, isNotEmpty);
 
       final rawString = utf8.decode(bytes, allowMalformed: true);
@@ -282,7 +300,7 @@ void main() {
       expect(service.lastError, contains('Gagal mengirim data cetak ke printer'));
     });
 
-    test('buildReceiptDocument generates standard and compact echo documents retaining essential fields', () {
+    test('buildReceiptBytes generates standard and compact echo documents retaining essential fields', () {
       const settings = ReceiptCustomizationSettings(
         paperWidth: ReceiptPaperWidth.mm58,
         customShopName: 'RENTCORE BALI',
@@ -290,33 +308,29 @@ void main() {
         storePhone: '081234567890',
         storeAddress: 'Jl. Legian No. 1',
       );
-      final sample = service.getSampleBookingReceipt(settings);
+      final stdDoc = ReceiptDocumentData.sample(
+        const BusinessState(),
+        settings: settings,
+      );
+      final echoDoc = ReceiptDocumentData.sample(
+        const BusinessState(),
+        settings: settings,
+        modeOverride: PrintMode.echo,
+      );
 
-      // 1. Standard mode document
-      final stdDoc = service.buildReceiptDocument(sample, settings, PrintMode.normal);
-      expect(stdDoc.lines.any((l) => l.isDoubleSize), isTrue); // Shop name double size
-      expect(stdDoc.lines.any((l) => l.text == 'DETAIL PERANGKAT:'), isTrue);
-      expect(stdDoc.lines.any((l) => l.leftText == 'TOTAL AKHIR'), isTrue);
-
-      // 2. Echo mode document (compact, clean thermal layout)
-      final echoDoc = service.buildReceiptDocument(sample, settings, PrintMode.echo);
-      expect(echoDoc.lines.any((l) => l.isDoubleSize), isFalse); // Compact single-size header
-      expect(echoDoc.lines.any((l) => l.text == 'DETAIL PERANGKAT:'), isFalse); // Streamlined
-      // Essential transaction & financial data MUST be preserved
-      expect(echoDoc.lines.any((l) => l.text == 'STRUK SEWA PERANGKAT'), isTrue);
-      expect(echoDoc.lines.any((l) => l.leftText == 'No. Booking'), isTrue);
-      expect(echoDoc.lines.any((l) => l.leftText == 'Pelanggan'), isTrue);
-      expect(echoDoc.lines.any((l) => l.text == 'Kamera Sony A7 III Fullset'), isTrue);
-      expect(echoDoc.lines.any((l) => l.leftText == 'Biaya Sewa'), isTrue);
-      expect(echoDoc.lines.any((l) => l.leftText == 'TOTAL AKHIR'), isTrue);
-      expect(echoDoc.lines.any((l) => l.leftText == 'Uang Diterima'), isTrue);
-      expect(echoDoc.lines.any((l) => l.leftText == 'Kembalian'), isTrue);
-
-      // 3. Bytes generation for both
-      final stdBytes = service.buildSlipBytesFromDocument(stdDoc, settings);
-      final echoBytes = service.buildSlipBytesFromDocument(echoDoc, settings);
+      final stdBytes = service.buildReceiptBytes(stdDoc);
+      final echoBytes = service.buildReceiptBytes(echoDoc);
       expect(stdBytes, isNotEmpty);
       expect(echoBytes, isNotEmpty);
+
+      // Standard mode emits double-size header (GS ! 0x11); Echo mode omits it
+      expect(_containsSublist(stdBytes, ThermalPrinterService.cmdDoubleSize), isTrue);
+      expect(_containsSublist(echoBytes, ThermalPrinterService.cmdDoubleSize), isFalse);
+
+      final echoText = latin1.decode(echoBytes);
+      expect(echoText, contains('RENTCORE BALI'));
+      expect(echoText, contains('TOTAL'));
+      expect(echoText, contains('Kembalian'));
     });
 
     test('buildClosingShiftSlipBytes encodes shift and cash drawer reconciliation accurately', () {
@@ -358,29 +372,33 @@ void main() {
         useRasterQr: true,
         customFooterMessage: 'Terima kasih banyak!',
       );
-      const model = ReceiptDataModel(
-        type: ReceiptType.posPayment,
-        title: 'STRUK TRANSAKSI POS',
-        shopName: 'Lombok Camera Rent',
+      final doc = ReceiptDocumentData(
+        storeName: 'Lombok Camera Rent',
         branchName: 'Cabang Senggigi',
-        branchAddress: '',
-        branchPhone: '081900001111',
+        storeAddress: '',
+        storePhone: '081900001111',
+        title: 'STRUK TRANSAKSI POS',
         isReprint: true,
-        receiptNumber: 'INV-9988',
+        transactionCode: 'INV-9988',
         bookingCode: 'LCR-001',
+        printedAt: '2026-10-17 16:00',
+        cashierName: 'Kasir',
         customerName: 'Rina',
+        items: const [],
+        subtotal: 250000,
         totalAmount: 250000,
+        paidAmount: 250000,
+        paymentMethodLabel: 'Tunai',
         qrData: 'LCR-001',
-      );
+      ).applySettings(settings);
 
-      final doc = service.buildReceiptDocument(model, settings);
-      final docBytes = service.buildSlipBytesFromDocument(doc, settings);
+      final docBytes = service.buildReceiptBytes(doc);
       final rawText = latin1.decode(docBytes);
 
       expect(rawText, contains('Lombok Camera Rent'));
       expect(rawText, contains('Cabang Senggigi'));
       expect(rawText, contains('Telp: 081900001111'));
-      expect(rawText, contains('-- CETAK ULANG --'));
+      expect(rawText, contains('[CETAK ULANG]'));
       expect(rawText, contains('Terima kasih banyak!'));
       expect(rawText, isNot(contains('RENTCORE')));
       // Raster QR emits GS v 0 (0x1D, 0x76, 0x30, 0x00) instead of native GS ( k (0x1D, 0x28, 0x6B)

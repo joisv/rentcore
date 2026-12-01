@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -24,7 +25,7 @@ class _Repo extends AssetRepository {
         {'id': 3, 'name': 'Laptops'},
       ];
   @override
-  Future<List<Map<String, dynamic>>> fetchProducts({int? categoryId, String? search}) async => [];
+  Future<List<Map<String, dynamic>>> fetchProducts({int? categoryId, String? search, CancelToken? cancelToken}) async => [];
   @override
   Future<List<Map<String, dynamic>>> fetchAssets({
     String? status,
@@ -32,6 +33,7 @@ class _Repo extends AssetRepository {
     int? categoryId,
     int? branchId,
     bool allBranches = false,
+    CancelToken? cancelToken,
   }) async =>
       extractList(payload['data']);
 }
@@ -57,8 +59,8 @@ void main() {
     FlutterSecureStorage.setMockInitialValues({});
   });
 
-  for (final scale in const [1.0, 1.15, 1.3])
-  for (final vp in const [Size(1138, 711), Size(1138, 640)]) {
+  for (final scale in const [1.0, 1.15, 1.3]) {
+    for (final vp in const [Size(1138, 711), Size(1138, 640)]) {
     testWidgets('geometry at ${vp.width}x${vp.height} scale $scale', (tester) async {
       tester.platformDispatcher.textScaleFactorTestValue = scale;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
@@ -88,12 +90,10 @@ void main() {
       ));
       await tester.pumpAndSettle();
 
-      final dockTop = tester.getTopLeft(find.byType(FloatingCapsuleDock)).dy;
-      final listFinder = find.byType(ListView).last;
-      final listRect = tester.getRect(listFinder);
       final firstCard = find.text('HGCGHVJG');
       expect(firstCard, findsOneWidget);
       expect(tester.takeException(), isNull);
     });
+    }
   }
 }

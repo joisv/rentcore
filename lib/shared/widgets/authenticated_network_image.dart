@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../core/constants/api_constants.dart';
 import '../../core/services/secure_token_storage.dart';
 
 /// Displays a network image, attaching Sanctum Bearer and tenant headers when
-/// fetching protected API endpoints such as `/api/v1/payment-settings/qris-image`.
+/// fetching protected API endpoints on the configured API host such as
+/// `/api/v1/payment-settings/qris-image`.
 class AuthenticatedNetworkImage extends StatefulWidget {
   final String url;
   final double? width;
@@ -22,6 +24,29 @@ class AuthenticatedNetworkImage extends StatefulWidget {
     this.errorBuilder,
   });
 
+  /// Returns true only when [url] targets a protected API endpoint on the
+  /// same scheme, host, and port as the configured API server.
+  @visibleForTesting
+  static bool shouldAttachAuthHeaders(String url, {String? apiBaseUrl}) {
+    final imageUri = Uri.tryParse(url.trim());
+    if (imageUri == null || !imageUri.hasScheme || imageUri.host.isEmpty) {
+      return false;
+    }
+    if (!imageUri.path.contains('/payment-settings/qris-image')) {
+      return false;
+    }
+    final apiOrigin = ApiConstants.resolveServerOrigin(
+      baseUrlOverride: apiBaseUrl,
+    );
+    final apiUri = Uri.tryParse(apiOrigin);
+    if (apiUri == null || !apiUri.hasScheme || apiUri.host.isEmpty) {
+      return false;
+    }
+    return imageUri.scheme.toLowerCase() == apiUri.scheme.toLowerCase() &&
+        imageUri.host.toLowerCase() == apiUri.host.toLowerCase() &&
+        imageUri.port == apiUri.port;
+  }
+
   @override
   State<AuthenticatedNetworkImage> createState() =>
       _AuthenticatedNetworkImageState();
@@ -31,7 +56,7 @@ class _AuthenticatedNetworkImageState extends State<AuthenticatedNetworkImage> {
   Future<Map<String, String>>? _headersFuture;
 
   bool get _needsAuthHeaders =>
-      widget.url.contains('/payment-settings/qris-image');
+      AuthenticatedNetworkImage.shouldAttachAuthHeaders(widget.url);
 
   @override
   void initState() {

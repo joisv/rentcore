@@ -1,7 +1,9 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sewakasir/core/models/paginated_result.dart';
+import 'package:sewakasir/features/auth/providers/business_provider.dart';
 import 'package:sewakasir/features/customers/data/customer_repository.dart';
 import 'package:sewakasir/features/customers/presentation/customer_directory_screen.dart';
 import 'package:sewakasir/features/customers/presentation/widgets/add_customer_sheet.dart';
@@ -53,6 +55,7 @@ class MockCustomerRepository extends CustomerRepository {
     int page = 1,
     String? search,
     bool? isBlacklisted,
+    CancelToken? cancelToken,
   }) async {
     var filtered = List<Map<String, dynamic>>.from(dummyCustomers);
     if (search != null && search.isNotEmpty) {
@@ -122,6 +125,16 @@ class MockCustomerRepository extends CustomerRepository {
   }
 }
 
+class _FixedBusinessNotifier extends BusinessNotifier {
+  @override
+  BusinessState build() => const BusinessState(
+    activeBusinessId: 1,
+    activeBusinessName: 'Test Store',
+    activeBranchId: 1,
+    activeBranchName: 'Cabang Utama',
+  );
+}
+
 void main() {
   group('Customer Directory & Governance Feature Tests', () {
     late MockCustomerRepository mockRepo;
@@ -135,6 +148,7 @@ void main() {
         ProviderScope(
           overrides: [
             customerRepositoryProvider.overrideWithValue(mockRepo),
+            businessProvider.overrideWith(_FixedBusinessNotifier.new),
           ],
           child: const MaterialApp(
             home: CustomerDirectoryScreen(),

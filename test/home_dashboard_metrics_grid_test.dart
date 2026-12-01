@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -30,6 +31,7 @@ class _FakeBookingRepo extends BookingRepository {
     String? search,
     int? branchId,
     bool allBranches = false,
+    CancelToken? cancelToken,
   }) async => [];
 }
 
@@ -41,6 +43,7 @@ class _FakeAssetRepo extends AssetRepository {
     int? categoryId,
     int? branchId,
     bool allBranches = false,
+    CancelToken? cancelToken,
   }) async => [];
 
   @override
@@ -52,6 +55,7 @@ class _FakeAssetRepo extends AssetRepository {
     String? search,
     int? branchId,
     bool allBranches = false,
+    CancelToken? cancelToken,
   }) async => [];
 
   @override
@@ -179,11 +183,14 @@ void main() {
       expect(find.text('Dari total 20 unit'), findsOneWidget);
 
       // Verify 4 chevrons signalling clickability on the 4 metric cards
-      final metricChevrons = find.byWidgetPredicate(
-        (w) =>
-            w is Icon &&
-            w.icon == Icons.chevron_right_rounded &&
-            w.color == const Color(0xFF94A3B8),
+      final metricChevrons = find.descendant(
+        of: find.byKey(const Key('home_kpi_matrix_container')),
+        matching: find.byWidgetPredicate(
+          (w) =>
+              w is Icon &&
+              w.icon == Icons.chevron_right_rounded &&
+              w.color == const Color(0xFF94A3B8),
+        ),
       );
       expect(metricChevrons, findsNWidgets(4));
 

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/navigation_keys.dart';
 import '../../../../core/network/api_client.dart';
+import '../../../../core/network/network_status_provider.dart';
 import '../../bookings/providers/booking_provider.dart';
 import '../../cashier/providers/cashier_provider.dart';
 import '../../customers/providers/customer_provider.dart';
@@ -52,6 +53,14 @@ class AuthNotifier extends Notifier<AuthState> {
 
   @override
   AuthState build() {
+    ApiClient().onUnauthorized = () {
+      if (ref.mounted && state.isAuthenticated) {
+        logout();
+      }
+    };
+    ref.onDispose(() {
+      ApiClient().onUnauthorized = null;
+    });
     Future.microtask(() => checkCurrentSession());
     return const AuthState();
   }
@@ -84,6 +93,9 @@ class AuthNotifier extends Notifier<AuthState> {
       }
 
       if (!ref.mounted) return;
+      if (sessionData['is_offline_fallback'] == true) {
+        ref.read(networkStatusProvider.notifier).setOffline();
+      }
       state = state.copyWith(
         isLoading: false,
         isAuthenticated: true,
@@ -99,25 +111,27 @@ class AuthNotifier extends Notifier<AuthState> {
     }
   }
 
-  Future<bool> login(String email, String password) async {
+  Future<bool> _completeSignIn(
+    Future<Map<String, dynamic>> Function() authenticate,
+  ) async {
     state = state.copyWith(isLoading: true, errorMessage: null);
     try {
       _invalidateTenantAndUserData();
-      final data = await _repository.login(email, password);
+      final data = await authenticate();
       final businesses = data['businesses'] ?? data['user']?['businesses'];
       try {
         await ref.read(businessProvider.notifier).loadInitialContext(
           preloadedBusinesses: businesses is List ? businesses : null,
         );
       } catch (e) {
-        debugPrint('[AuthProvider] login loadInitialContext error: $e');
+        debugPrint('[AuthProvider] signIn loadInitialContext error: $e');
       }
 
       if (ref.exists(voucherProvider)) {
         try {
           await ref.read(voucherProvider.notifier).loadVouchers();
         } catch (e) {
-          debugPrint('[AuthProvider] login loadVouchers error: $e');
+          debugPrint('[AuthProvider] signIn loadVouchers error: $e');
         }
       }
 
@@ -130,64 +144,34 @@ class AuthNotifier extends Notifier<AuthState> {
     } catch (e) {
       state = state.copyWith(
         isLoading: false,
-        errorMessage: e.toString().replaceAll('Exception: ', ''),
+        errorMessage: ApiClient.extractErrorMessage(e),
       );
       return false;
     }
   }
+
+  Future<bool> login(String email, String password) =>
+      _completeSignIn(() => _repository.login(email, password));
 
   Future<bool> googleSignIn({
     required String idToken,
     String? email,
     String? name,
     String? avatarUrl,
-  }) async {
-    state = state.copyWith(isLoading: true, errorMessage: null);
-    try {
-      _invalidateTenantAndUserData();
-      final data = await _repository.googleSignIn(
-        idToken: idToken,
-        email: email,
-        name: name,
-        avatarUrl: avatarUrl,
-      );
-      final businesses = data['businesses'] ?? data['user']?['businesses'];
-      try {
-        await ref.read(businessProvider.notifier).loadInitialContext(
-          preloadedBusinesses: businesses is List ? businesses : null,
-        );
-      } catch (e) {
-        debugPrint('[AuthProvider] login loadInitialContext error: $e');
-      }
-
-      if (ref.exists(voucherProvider)) {
-        try {
-          await ref.read(voucherProvider.notifier).loadVouchers();
-        } catch (e) {
-          debugPrint('[AuthProvider] login loadVouchers error: $e');
-        }
-      }
-
-      state = state.copyWith(
-        isLoading: false,
-        isAuthenticated: true,
-        user: data['user'],
-      );
-      return true;
-    } catch (e) {
-      state = state.copyWith(
-        isLoading: false,
-        errorMessage: e.toString().replaceAll('Exception: ', ''),
-      );
-      return false;
-    }
-  }
+  }) => _completeSignIn(
+    () => _repository.googleSignIn(
+      idToken: idToken,
+      email: email,
+      name: name,
+      avatarUrl: avatarUrl,
+    ),
+  );
 
   Future<bool> updateProfile({
     required String name,
     String? phone,
   }) async {
-    state = state.copyWith(isLoading: true, errorMessage: null);
+    state = state.copyWith(errorMessage: null);
     try {
       final resData = await _repository.updateProfile(
         name: name,
@@ -195,13 +179,11 @@ class AuthNotifier extends Notifier<AuthState> {
       );
       final updatedUser = resData['user'];
       state = state.copyWith(
-        isLoading: false,
         user: updatedUser is Map<String, dynamic> ? updatedUser : state.user,
       );
       return true;
     } catch (e) {
       state = state.copyWith(
-        isLoading: false,
         errorMessage: e.toString().replaceAll('Exception: ', ''),
       );
       return false;
@@ -255,7 +237,7 @@ class AuthNotifier extends Notifier<AuthState> {
     required String newPassword,
     required String newPasswordConfirmation,
   }) async {
-    state = state.copyWith(isLoading: true, errorMessage: null);
+    state = state.copyWith(errorMessage: null);
     try {
       await _repository.updatePassword(
         currentPassword: currentPassword,
@@ -265,17 +247,11 @@ class AuthNotifier extends Notifier<AuthState> {
       if (state.user != null) {
         final updatedUser = Map<String, dynamic>.from(state.user!);
         updatedUser['has_password'] = true;
-        state = state.copyWith(
-          isLoading: false,
-          user: updatedUser,
-        );
-      } else {
-        state = state.copyWith(isLoading: false);
+        state = state.copyWith(user: updatedUser);
       }
       return true;
     } catch (e) {
       state = state.copyWith(
-        isLoading: false,
         errorMessage: e.toString().replaceAll('Exception: ', ''),
       );
       return false;
@@ -340,10 +316,6 @@ class AuthNotifier extends Notifier<AuthState> {
 
     // 3. Asset & Inventory
     ref.invalidate(assetRepositoryProvider);
-    if (ref.exists(physicalUnitsProvider)) {
-      try { ref.read(physicalUnitsProvider.notifier).reset(); } catch (_) {}
-    }
-    ref.invalidate(physicalUnitsProvider);
     ref.invalidate(inventoryListProvider);
     ref.invalidate(categoriesProvider);
     ref.invalidate(productsProvider);
@@ -365,13 +337,11 @@ class AuthNotifier extends Notifier<AuthState> {
     // 4. Dashboard Summary & KPI
     ref.invalidate(dashboardRepositoryProvider);
     ref.invalidate(dashboardKpiProvider);
-    ref.invalidate(dashboardSummaryProvider);
     ref.invalidate(dashboardQueueBookingsProvider);
 
     // 5. Cashier & Shifts
     ref.invalidate(cashierRepositoryProvider);
     ref.invalidate(currentShiftProvider);
-    ref.invalidate(activeShiftProvider);
     ref.invalidate(currentShiftByBranchProvider);
     ref.invalidate(closingSummaryProvider);
     ref.invalidate(cashierBookingsProvider);
@@ -406,10 +376,6 @@ class AuthNotifier extends Notifier<AuthState> {
       try { ref.read(customerProvider.notifier).reset(); } catch (_) {}
     }
     ref.invalidate(customerProvider);
-    if (ref.exists(customerSearchQueryProvider)) {
-      try { ref.read(customerSearchQueryProvider.notifier).setQuery(''); } catch (_) {}
-    }
-    ref.invalidate(customerSearchResultsProvider);
 
     // 8. Vouchers
     ref.invalidate(voucherRepositoryProvider);
@@ -417,7 +383,6 @@ class AuthNotifier extends Notifier<AuthState> {
       try { ref.read(voucherProvider.notifier).reset(); } catch (_) {}
     }
     ref.invalidate(voucherProvider);
-    ref.invalidate(vouchersListProvider);
 
     // 9. Organization
     if (ref.exists(organizationProvider)) {

@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -58,6 +59,7 @@ class _FakeBookingRepository extends BookingRepository {
     String? search,
     int? branchId,
     bool allBranches = false,
+    CancelToken? cancelToken,
   }) async {
     if (status == null || status == 'all') return bookings;
     return bookings
@@ -73,6 +75,7 @@ class _FakeBookingRepository extends BookingRepository {
     bool allBranches = false,
     int page = 1,
     int perPage = 15,
+    CancelToken? cancelToken,
   }) async {
     final filtered = await fetchBookings(
       status: status,
@@ -124,6 +127,7 @@ class _FakeBookingRepository extends BookingRepository {
     int? branchId,
     int? categoryId,
     String? search,
+    CancelToken? cancelToken,
   }) async => [
     {
       'id': 5,
@@ -215,6 +219,7 @@ void main() {
             'config': {
               'cash_enabled': true,
               'qris_statis_enabled': true,
+              'qris_image_url': 'https://rentcore.test/qris.png',
               'ewallet_enabled': false,
               'bank_transfer_enabled': false,
             },

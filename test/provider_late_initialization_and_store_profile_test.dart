@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -114,7 +115,6 @@ class _MockAuthRepo extends AuthRepository {
 }
 
 class _MockCustomerRepo extends CustomerRepository {
-  @override
   Future<Map<String, dynamic>> fetchCustomers({
     int page = 1,
     int perPage = 20,
@@ -144,6 +144,7 @@ class _MockAssetRepo extends AssetRepository {
     String? search,
     int? branchId,
     bool allBranches = false,
+    CancelToken? cancelToken,
   }) async {
     return [];
   }
@@ -200,7 +201,6 @@ void main() {
       container.read(customerProvider);
       container.read(voucherProvider);
       container.read(organizationProvider);
-      container.read(physicalUnitsProvider);
       container.read(printerProvider);
       await null;
 
@@ -213,7 +213,6 @@ void main() {
       container.invalidate(customerProvider);
       container.invalidate(voucherProvider);
       container.invalidate(organizationProvider);
-      container.invalidate(physicalUnitsProvider);
       container.invalidate(printerProvider);
 
       // Re-read after invalidation: no LateInitializationError or ProviderException
@@ -225,7 +224,6 @@ void main() {
       expect(() => container.read(customerProvider), returnsNormally);
       expect(() => container.read(voucherProvider), returnsNormally);
       expect(() => container.read(organizationProvider), returnsNormally);
-      expect(() => container.read(physicalUnitsProvider), returnsNormally);
       expect(() => container.read(printerProvider), returnsNormally);
       await null;
     });
@@ -385,30 +383,60 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Panduan Persiapan Toko'), findsOneWidget);
-      // Initially 0 of 4 complete
-      expect(find.text('0 dari 4 Selesai'), findsOneWidget);
+      // Initially 0 of 3 onboarding steps complete (models, units, payment/QRIS)
+      expect(find.text('0 dari 3 langkah selesai'), findsOneWidget);
 
-      // Tap Lengkapi Profil Usaha
-      await tester.tap(find.text('Lengkapi Profil Usaha'));
+      // Navigate to StoreProfileScreen via a pushed route, save profile, and pop cleanly
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: ElevatedButton(
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const StoreProfileScreen(),
+                      ),
+                    );
+                  },
+                  child: const Text('Buka Profil Toko'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
       await tester.pumpAndSettle();
-      expect(find.byType(StoreProfileScreen), findsOneWidget);
+      await tester.tap(find.text('Buka Profil Toko'));
+      await tester.pumpAndSettle();
 
-      // Fill in phone
       await tester.enterText(
         find.byType(TextFormField).at(2),
         '081234567890',
       );
       await tester.pumpAndSettle();
 
-      // Tap Simpan
       await tester.tap(find.text('Simpan Profil Toko'));
       await tester.pumpAndSettle();
 
-      // Back on dashboard checklist banner without any ProviderException!
-      expect(find.byType(StoreProfileScreen), findsNothing);
+      // Re-mount ProgressiveChecklistBanner after profile save without any ProviderException
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(
+            home: Scaffold(
+              body: ProgressiveChecklistBanner(totalModelCount: 1, totalAssetCount: 0),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
       expect(find.text('Panduan Persiapan Toko'), findsOneWidget);
-      // Now 1 of 4 completed (hasProfile is true!)
-      expect(find.text('1 dari 4 Selesai'), findsOneWidget);
+      expect(find.text('1 dari 3 langkah selesai'), findsOneWidget);
+      expect(container.read(businessProvider).currentBusiness?['phone'], '081234567890');
     });
   });
 }

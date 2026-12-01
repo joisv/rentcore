@@ -5,22 +5,12 @@ import '../../../core/network/api_client.dart';
 
 class CustomerRepository {
   final Dio _dio = ApiClient().dio;
-  CancelToken? _pendingCancelToken;
-
-  /// Attach a [CancelToken] to be consumed by the next read/search request.
-  void attachCancelToken(CancelToken? cancelToken) {
-    _pendingCancelToken = cancelToken;
-  }
-
-  CancelToken? _takeCancelToken() {
-    final token = _pendingCancelToken;
-    _pendingCancelToken = null;
-    return token;
-  }
 
   /// Quick lookup customer by phone number or NIK/identity number.
-  Future<Map<String, dynamic>?> lookupCustomer(String query) async {
-    final cancelToken = _takeCancelToken();
+  Future<Map<String, dynamic>?> lookupCustomer(
+    String query, {
+    CancelToken? cancelToken,
+  }) async {
     try {
       final response = await _dio.get(
         ApiConstants.customerLookup,
@@ -55,8 +45,8 @@ class CustomerRepository {
   Future<List<Map<String, dynamic>>> searchCustomers({
     String? query,
     bool? isBlacklisted,
+    CancelToken? cancelToken,
   }) async {
-    final cancelToken = _takeCancelToken();
     try {
       final params = <String, dynamic>{'per_page': 20};
       if (query != null && query.isNotEmpty) params['search'] = query;
@@ -96,8 +86,8 @@ class CustomerRepository {
     int page = 1,
     String? search,
     bool? isBlacklisted,
+    CancelToken? cancelToken,
   }) async {
-    final cancelToken = _takeCancelToken();
     try {
       final params = <String, dynamic>{
         'page': page,

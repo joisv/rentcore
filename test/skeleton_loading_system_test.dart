@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sewakasir/core/widgets/skeleton_loading.dart';
 import 'package:sewakasir/features/home/presentation/home_screen.dart';
 import 'package:sewakasir/features/home/providers/dashboard_provider.dart';
+import 'package:sewakasir/features/notifications/providers/notification_provider.dart';
 import 'package:sewakasir/features/bookings/presentation/bookings_screen.dart';
 import 'package:sewakasir/features/bookings/providers/booking_provider.dart';
 import 'package:sewakasir/features/inventory/presentation/inventory_screen.dart';
@@ -24,6 +25,14 @@ class _TestBusinessNotifier extends BusinessNotifier {
 
   @override
   BusinessState build() => _initial;
+}
+
+class _NoOpNotificationNotifier extends NotificationNotifier {
+  @override
+  NotificationState build() => const NotificationState();
+
+  @override
+  Future<void> fetchUnreadCountOnly() async {}
 }
 
 void main() {
@@ -237,6 +246,7 @@ void main() {
         ProviderScope(
           overrides: [
             dashboardKpiProvider.overrideWith((ref) => Completer<Map<String, dynamic>>().future),
+            notificationProvider.overrideWith(_NoOpNotificationNotifier.new),
           ],
           child: MaterialApp(
             home: HomeScreen(

@@ -55,11 +55,12 @@ final bookingsListProvider = FutureProvider.autoDispose<List<Map<String, dynamic
       cancelToken.cancel('Superseded by newer bookings query');
     }
   });
-  repo.attachCancelToken(cancelToken);
   return repo.fetchBookings(
     status: status == 'all' ? null : status,
     search: searchQuery.trim().isEmpty ? null : searchQuery.trim(),
     branchId: bizState.activeBranchId,
+    allBranches: bizState.isConsolidated,
+    cancelToken: cancelToken,
   );
 });
 

@@ -19,6 +19,7 @@ class _FakeCashierShiftModalRepo extends CashierRepository {
     String? differenceReason,
     String? closingNotes,
     int? branchId,
+    String? idempotencyKey,
   }) async {
     closeShiftCalled = true;
     submittedActualCash = actualCashCounted;

@@ -1,4 +1,5 @@
 import 'package:intl/intl.dart';
+import '../../../core/utils/date_formatter.dart';
 
 class NotificationItem {
   final int id;
@@ -33,7 +34,8 @@ class NotificationItem {
 
   String get timeAgo {
     final now = DateTime.now();
-    final difference = now.difference(createdAt);
+    final localCreatedAt = createdAt.toLocal();
+    final difference = now.difference(localCreatedAt);
 
     if (difference.inSeconds < 60) {
       return 'Baru saja';
@@ -42,11 +44,11 @@ class NotificationItem {
     } else if (difference.inHours < 24) {
       return '${difference.inHours} jam lalu';
     } else if (difference.inDays == 1) {
-      return 'Kemarin, ${DateFormat('HH:mm').format(createdAt)} WIB';
+      return 'Kemarin, ${DateFormat('HH:mm').format(localCreatedAt)} WIB';
     } else if (difference.inDays < 7) {
       return '${difference.inDays} hari lalu';
     } else {
-      return DateFormat('d MMM yyyy, HH:mm').format(createdAt);
+      return DateFormat('d MMM yyyy, HH:mm').format(localCreatedAt);
     }
   }
 
@@ -63,10 +65,8 @@ class NotificationItem {
       actionPayload: json['action_payload'] is Map<String, dynamic>
           ? json['action_payload'] as Map<String, dynamic>
           : (json['action_payload'] is Map ? Map<String, dynamic>.from(json['action_payload'] as Map) : null),
-      readAt: json['read_at'] != null ? DateTime.tryParse(json['read_at'].toString()) : null,
-      createdAt: json['created_at'] != null
-          ? DateTime.tryParse(json['created_at'].toString()) ?? DateTime.now()
-          : DateTime.now(),
+      readAt: DateFormatter.parseLocal(json['read_at']),
+      createdAt: DateFormatter.parseLocal(json['created_at']) ?? DateTime.now(),
       affiliate: json['affiliate'] is Map ? Map<String, dynamic>.from(json['affiliate'] as Map) : null,
     );
   }

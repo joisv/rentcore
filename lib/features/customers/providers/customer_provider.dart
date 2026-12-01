@@ -60,18 +60,23 @@ class CustomerNotifier extends Notifier<CustomerState> {
 
   @override
   CustomerState build() {
-    ref.watch(businessProvider.select((s) => s.activeBusinessId));
+    final activeBusinessId = ref.watch(
+      businessProvider.select((s) => s.activeBusinessId),
+    );
     ref.onDispose(() {
       if (_activeCancelToken != null && !_activeCancelToken!.isCancelled) {
         _activeCancelToken!.cancel('CustomerNotifier disposed');
       }
     });
-    Future.microtask(() => loadCustomers(refresh: true));
+    if (activeBusinessId != null) {
+      Future.microtask(() => loadCustomers(refresh: true));
+    }
     return const CustomerState();
   }
 
   Future<void> loadCustomers({
     bool refresh = false,
+    int? targetPage,
     CancelToken? cancelToken,
   }) async {
     if (!ref.mounted) return;
@@ -89,7 +94,7 @@ class CustomerNotifier extends Notifier<CustomerState> {
     final effectiveToken = cancelToken ?? _activeCancelToken;
 
     try {
-      final page = refresh ? 1 : state.currentPage;
+      final page = refresh ? 1 : (targetPage ?? state.currentPage);
       bool? isBlacklisted;
       if (state.statusFilter == 'blacklisted') {
         isBlacklisted = true;
@@ -97,11 +102,11 @@ class CustomerNotifier extends Notifier<CustomerState> {
         isBlacklisted = false;
       }
 
-      _repository.attachCancelToken(effectiveToken);
       final result = await _repository.fetchCustomersPaginated(
         page: page,
         search: state.searchQuery.isEmpty ? null : state.searchQuery,
         isBlacklisted: isBlacklisted,
+        cancelToken: effectiveToken,
       );
 
       if (!ref.mounted || (effectiveToken?.isCancelled ?? false)) return;
@@ -128,8 +133,7 @@ class CustomerNotifier extends Notifier<CustomerState> {
   Future<void> loadNextPage() async {
     if (state.isLoading || state.isLoadingMore || !state.hasMore) return;
     state = state.copyWith(isLoadingMore: true);
-    state = state.copyWith(currentPage: state.currentPage + 1);
-    await loadCustomers(refresh: false);
+    await loadCustomers(refresh: false, targetPage: state.currentPage + 1);
   }
 
   void setSearchQuery(String query, {CancelToken? cancelToken}) {
@@ -240,19 +244,3 @@ class CustomerNotifier extends Notifier<CustomerState> {
 }
 
 final customerProvider = NotifierProvider<CustomerNotifier, CustomerState>(CustomerNotifier.new);
-
-// Legacy backward compatibility provider
-final customerSearchQueryProvider = NotifierProvider<CustomerSearchQueryNotifier, String>(CustomerSearchQueryNotifier.new);
-
-class CustomerSearchQueryNotifier extends Notifier<String> {
-  @override
-  String build() => '';
-
-  void setQuery(String q) => state = q;
-}
-
-final customerSearchResultsProvider = FutureProvider<List<Map<String, dynamic>>>((ref) async {
-  final query = ref.watch(customerSearchQueryProvider);
-  final repo = ref.watch(customerRepositoryProvider);
-  return repo.searchCustomers(query: query.isEmpty ? null : query);
-});

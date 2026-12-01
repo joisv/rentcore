@@ -841,7 +841,9 @@ class _SpotlightTourOverlayState extends State<SpotlightTourOverlay>
   static const Color _kPrimaryInk = Color(0xFF0F172A);
   static const Color _kBodyInk = Color(0xFF475569);
   static const Color _kMutedInk = Color(0xFF64748B);
-  static const Color _kPillSurface = Color(0xFFF8FAFC);
+  static const Color _kAccent = Color(0xFF2563EB);
+  static const Color _kAccentSoft = Color(0xFFEFF6FF);
+  static const Color _kAccentBorder = Color(0xFFBFDBFE);
 
   Rect? _previousTargetRect;
   Animation<double>? _hostSecondaryAnimation;
@@ -1150,15 +1152,16 @@ class _SpotlightTourOverlayState extends State<SpotlightTourOverlay>
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Container(
+                              key: const Key('spotlight_tour_step_badge'),
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 10,
                                 vertical: 4,
                               ),
                               decoration: BoxDecoration(
-                                color: _kPillSurface,
+                                color: _kAccentSoft,
                                 borderRadius: BorderRadius.circular(8),
                                 border: Border.all(
-                                  color: _kCardBorder,
+                                  color: _kAccentBorder,
                                   width: 1,
                                 ),
                               ),
@@ -1168,7 +1171,7 @@ class _SpotlightTourOverlayState extends State<SpotlightTourOverlay>
                                 style: const TextStyle(
                                   fontSize: 11.5,
                                   fontWeight: FontWeight.w700,
-                                  color: _kPrimaryInk,
+                                  color: _kAccent,
                                 ),
                               ),
                             ),
@@ -1225,11 +1228,12 @@ class _SpotlightTourOverlayState extends State<SpotlightTourOverlay>
                         ),
                         const SizedBox(height: 14),
 
-                        // Primary Lanjut / Selesai CTA (#0F172A fill, #FFFFFF text, borderRadius: 10, height: 38)
+                        // Primary Lanjut / Selesai CTA (#2563EB fill, #FFFFFF text, borderRadius: 10, height: 38)
                         SizedBox(
                           height: 38,
                           child: Material(
-                            color: _kPrimaryInk,
+                            key: const Key('spotlight_tour_next_surface'),
+                            color: _kAccent,
                             borderRadius: BorderRadius.circular(10),
                             child: InkWell(
                               key: const Key('spotlight_tour_next_button'),
@@ -1292,10 +1296,18 @@ class _SpotlightScrimPainter extends CustomPainter {
       ..style = PaintingStyle.fill;
     canvas.drawPath(combinedPath, scrimPaint);
 
-    final borderPaint = Paint()
-      ..color = const Color(0xFFFFFFFF).withValues(alpha: 0.85)
+    // Cobalt Blue spotlight ring glow + crisp ring stroke
+    final glowPaint = Paint()
+      ..color = const Color(0xFF2563EB).withValues(alpha: 0.35)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5;
+      ..strokeWidth = 5.0
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4.0);
+    canvas.drawRRect(spotlightRRect, glowPaint);
+
+    final borderPaint = Paint()
+      ..color = const Color(0xFF2563EB)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.75;
     canvas.drawRRect(spotlightRRect, borderPaint);
   }
 

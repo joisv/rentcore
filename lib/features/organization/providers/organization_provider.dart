@@ -80,19 +80,39 @@ class OrganizationNotifier extends Notifier<OrganizationState> {
     try {
       // Determine user role in this business from businessProvider list
       final bizList = ref.read(businessProvider).businesses;
-      final matchedBiz = bizList.where((b) => b['id'] == businessId).firstOrNull;
-      final role = matchedBiz != null ? matchedBiz['role']?.toString() : 'owner';
+      final targetKey = normalizeEntityId(businessId);
+      final matchedBiz = bizList
+          .whereType<Map>()
+          .where((b) => normalizeEntityId(b['id']) == targetKey)
+          .firstOrNull;
+      final rawRole = (matchedBiz?['role'] ??
+              (matchedBiz?['membership'] is Map
+                  ? (matchedBiz!['membership'] as Map)['role']
+                  : null))
+          ?.toString()
+          .trim()
+          .toLowerCase();
+      final role = (rawRole != null && rawRole.isNotEmpty) ? rawRole : 'staff';
 
       final branches = await _repository.fetchBranches(businessId);
       final members = await _repository.fetchMembers(businessId);
+      final loadErrors = <String>[];
       List<dynamic> resignations = [];
       try {
         resignations = await _repository.fetchResignationRequests(businessId);
-      } catch (_) {}
+      } catch (e) {
+        loadErrors.add(
+          'Gagal memuat pengajuan resign: ${ApiClient.extractErrorMessage(e)}',
+        );
+      }
       Map<String, dynamic>? rentalRules;
       try {
         rentalRules = await _repository.fetchRentalRules(businessId);
-      } catch (_) {}
+      } catch (e) {
+        loadErrors.add(
+          'Gagal memuat aturan sewa: ${ApiClient.extractErrorMessage(e)}',
+        );
+      }
 
       if (!ref.mounted) return;
       state = state.copyWith(
@@ -102,6 +122,7 @@ class OrganizationNotifier extends Notifier<OrganizationState> {
         members: members,
         resignationRequests: resignations,
         rentalRules: rentalRules,
+        error: loadErrors.isEmpty ? null : loadErrors.join('\n'),
       );
     } catch (e) {
       if (!ref.mounted) return;

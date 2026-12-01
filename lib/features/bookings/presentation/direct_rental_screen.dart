@@ -5,57 +5,28 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/utils/collateral_helper.dart';
 import '../../../core/utils/currency_formatter.dart';
-import '../../../core/utils/date_formatter.dart';
 import '../../../core/utils/debounced_search_controller.dart';
 import '../../../core/utils/idempotency_helper.dart';
-import '../../../shared/widgets/collateral_picker_section.dart';
 import '../../../shared/widgets/rentcore_app_bar.dart';
 import '../../../shared/widgets/unit_thumbnail.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../auth/providers/business_provider.dart';
 import '../../cashier/providers/cashier_provider.dart';
 import '../../customers/data/customer_repository.dart';
-import '../../home/providers/dashboard_provider.dart';
 import '../../inventory/providers/asset_provider.dart';
 import '../../payments/models/payment_context.dart';
 import '../../payments/presentation/payment_page.dart';
-import '../../vouchers/data/voucher_repository.dart';
+import '../../vouchers/providers/voucher_provider.dart';
 import '../data/booking_repository.dart';
 import '../providers/booking_provider.dart';
+import 'rental_queue_actions.dart';
+import 'widgets/direct_rental_addons_section.dart';
+import 'widgets/direct_rental_chrome_widgets.dart';
+import 'widgets/direct_rental_helpers.dart';
+import 'widgets/direct_rental_step2_customer.dart';
+import 'widgets/direct_rental_step3_summary.dart';
 
-enum _ScheduledPaymentOption { full, dp, payLater }
-
-class RentalTierOption {
-  final int? id;
-  final String unit; // 'hour', 'day', 'week', 'month'
-  final int value;
-  final int hours;
-  final double price;
-  final String label;
-
-  const RentalTierOption({
-    this.id,
-    required this.unit,
-    required this.value,
-    required this.hours,
-    required this.price,
-    required this.label,
-  });
-
-  static String formatLabel(String unit, int value, int hours) {
-    switch (unit.toLowerCase()) {
-      case 'day':
-        return '$value Hari ($hours Jam)';
-      case 'week':
-        return '$value Minggu';
-      case 'month':
-        return '$value Bulan';
-      case 'hour':
-      default:
-        return '$value Jam';
-    }
-  }
-}
+export 'widgets/direct_rental_helpers.dart' show RentalTierOption;
 
 class DirectRentalScreen extends ConsumerStatefulWidget {
   final Map<String, dynamic>? customer;
@@ -125,14 +96,14 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
   DateTime? _scheduledStartAt;
   String? _scheduleValidationError;
   bool _pinSpecificUnit = false;
-  _ScheduledPaymentOption _scheduledPaymentOption = _ScheduledPaymentOption.full;
+  ScheduledPaymentOption _scheduledPaymentOption = ScheduledPaymentOption.full;
   final TextEditingController _dpAmountController = TextEditingController();
   bool _isSubmittingScheduled = false;
   int? _pendingScheduledModelId;
   int? _manualBranchOverrideId;
 
   bool get _payLaterScheduled =>
-      _scheduledPaymentOption == _ScheduledPaymentOption.payLater;
+      _scheduledPaymentOption == ScheduledPaymentOption.payLater;
 
   Map<String, dynamic>? _selectedModel;
   int? _selectedModelId;
@@ -400,100 +371,26 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
     super.dispose();
   }
 
-  String _formatReturnTimeLabel({bool includeWib = true}) {
-    final hours = _selectedDuration ?? 24;
-    final baseStart = (_isScheduledBooking && _scheduledStartAt != null)
-        ? _scheduledStartAt!
-        : DateTime.now();
-    final now = DateTime.now();
-    final returnTime = baseStart.add(Duration(hours: hours));
+  String _formatReturnTimeLabel({bool includeWib = true}) =>
+      formatDirectRentalReturnTime(
+        durationHours: _selectedDuration ?? 24,
+        isScheduledBooking: _isScheduledBooking,
+        scheduledStartAt: _scheduledStartAt,
+        includeWib: includeWib,
+      );
 
-    final isToday = returnTime.year == now.year && returnTime.month == now.month && returnTime.day == now.day;
-    final tomorrow = now.add(const Duration(days: 1));
-    final isTomorrow = returnTime.year == tomorrow.year && returnTime.month == tomorrow.month && returnTime.day == tomorrow.day;
+  String _formatReturnDeadline() => 'Kembali: ${_formatReturnTimeLabel()}';
 
-    final hh = returnTime.hour.toString().padLeft(2, '0');
-    final mm = returnTime.minute.toString().padLeft(2, '0');
+  String _formatLast4Sn(String? sn) => formatLast4Sn(sn);
 
-    final String dayPrefix;
-    if (isToday) {
-      dayPrefix = 'Hari Ini';
-    } else if (isTomorrow) {
-      dayPrefix = 'Besok';
-    } else {
-      const days = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
-      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-      final dayName = days[returnTime.weekday - 1];
-      final monthName = months[returnTime.month - 1];
-      dayPrefix = '$dayName, ${returnTime.day} $monthName';
-    }
+  IconData _getCategoryIcon(String? categoryName) =>
+      getDirectRentalCategoryIcon(categoryName);
 
-    return '$dayPrefix, $hh:$mm${includeWib ? ' WIB' : ''}';
-  }
+  List<RentalTierOption> _getAvailableTiers(Map<String, dynamic>? asset) =>
+      getAvailableTiers(asset);
 
-  String _formatReturnDeadline() {
-    return 'Kembali: ${_formatReturnTimeLabel()}';
-  }
-
-  String _formatLast4Sn(String? sn) {
-    if (sn == null || sn.trim().isEmpty) return '';
-    final trimmed = sn.trim();
-    if (trimmed.length <= 4) return trimmed;
-    return '...${trimmed.substring(trimmed.length - 4)}';
-  }
-
-  IconData _getCategoryIcon(String? categoryName) {
-    final cat = (categoryName ?? '').toLowerCase();
-    if (cat.contains('kamera') || cat.contains('camera')) return Icons.camera_alt_rounded;
-    if (cat.contains('laptop') || cat.contains('komputer')) return Icons.laptop_mac_rounded;
-    if (cat.contains('proyektor') || cat.contains('projector')) return Icons.videocam_rounded;
-    if (cat.contains('game') || cat.contains('konsol') || cat.contains('playstation')) return Icons.sports_esports_rounded;
-    if (cat.contains('tablet') || cat.contains('ipad')) return Icons.tablet_mac_rounded;
-    if (cat.contains('kendaraan') || cat.contains('motor') || cat.contains('mobil')) return Icons.directions_car_filled_outlined;
-    if (cat.contains('outdoor') || cat.contains('camping') || cat.contains('tenda')) return Icons.terrain_rounded;
-    if (cat.contains('phone') || cat.contains('iphone') || cat.contains('smartphone') || cat.contains('hp')) return Icons.phone_iphone_rounded;
-    return Icons.inventory_2_outlined;
-  }
-
-  List<RentalTierOption> _getAvailableTiers(Map<String, dynamic>? asset) {
-    if (asset == null) return [];
-    final model = asset['model'];
-    return _getAvailableTiersForModel(
-      model is Map ? Map<String, dynamic>.from(model) : null,
-    );
-  }
-
-  List<RentalTierOption> _getAvailableTiersForModel(Map<String, dynamic>? model) {
-    if (model == null) return [];
-    final tiers = (model['pricing_tiers'] as List?) ?? (model['pricingTiers'] as List?) ?? [];
-    final list = <RentalTierOption>[];
-    for (final t in tiers) {
-      final tierId = t['id'] != null ? int.tryParse(t['id'].toString()) : null;
-      final unit = (t['duration_unit']?.toString() ?? 'hour').toLowerCase();
-      final hours = int.tryParse(t['duration_hours']?.toString() ?? '0') ?? 0;
-      final val = int.tryParse(t['duration_value']?.toString() ?? '') ?? hours;
-      final price = CurrencyFormatter.parse(t['price']);
-      if (hours > 0) {
-        list.add(RentalTierOption(
-          id: tierId,
-          unit: unit,
-          value: val,
-          hours: hours,
-          price: price,
-          label: RentalTierOption.formatLabel(unit, val, hours),
-        ));
-      }
-    }
-    if (list.isEmpty) {
-      return const [
-        RentalTierOption(unit: 'hour', value: 12, hours: 12, price: 200000.0, label: '12 Jam'),
-        RentalTierOption(unit: 'day', value: 1, hours: 24, price: 350000.0, label: '1 Hari (24 Jam)'),
-        RentalTierOption(unit: 'day', value: 2, hours: 48, price: 650000.0, label: '2 Hari (48 Jam)'),
-      ];
-    }
-    list.sort((a, b) => a.hours.compareTo(b.hours));
-    return list;
-  }
+  List<RentalTierOption> _getAvailableTiersForModel(Map<String, dynamic>? model) =>
+      getAvailableTiersForModel(model);
 
   Map<String, dynamic>? _findResolvedBranchMap(BusinessState bizState, {int? resolvedBranchId}) {
     if (bizState.currentBranch != null && (resolvedBranchId == null || resolvedBranchId == bizState.activeBranchId)) {
@@ -524,12 +421,7 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
     return (branch?['booking_grace_period_minutes'] as num?)?.toInt() ?? 60;
   }
 
-  int? _parseId(dynamic raw) {
-    if (raw == null) return null;
-    if (raw is int) return raw;
-    if (raw is num) return raw.toInt();
-    return int.tryParse(raw.toString());
-  }
+  int? _parseId(dynamic raw) => parseDirectRentalId(raw);
 
   Map<String, dynamic>? _findSelectedModelInAvailability() {
     if (_selectedModelId == null) return _selectedModel;
@@ -690,6 +582,7 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
     _selectedRateHours = null;
     _selectedRatePrice = 0.0;
     _durationMultiplier = 1;
+    _clearVoucherDiscount();
     _selectedSafeSlot = 'Brankas A, Slot 05';
     _slotController.text = _selectedSafeSlot;
     _collateralNoteController.clear();
@@ -721,51 +614,10 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
     List<Map<String, dynamic>> branches,
     int? currentBranchId,
   ) async {
-    if (branches.isEmpty) return;
-    final picked = await showModalBottomSheet<int>(
-      context: context,
-      backgroundColor: AppColors.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(14)),
-      ),
-      builder: (sheetCtx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text(
-                'Pilih Cabang Transaksi Booking',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Color(0xFF111111)),
-              ),
-              const SizedBox(height: 10),
-              for (final b in branches)
-                ListTile(
-                  key: Key('booking_branch_option_${b['id']}'),
-                  dense: true,
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-                  leading: Icon(
-                    Icons.storefront_rounded,
-                    size: 20,
-                    color: _parseId(b['id']) == currentBranchId ? const Color(0xFF111111) : const Color(0xFF6B7280),
-                  ),
-                  title: Text(
-                    b['name']?.toString() ?? 'Cabang',
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: _parseId(b['id']) == currentBranchId ? FontWeight.w700 : FontWeight.w500,
-                    ),
-                  ),
-                  trailing: _parseId(b['id']) == currentBranchId
-                      ? const Icon(Icons.check_circle_rounded, color: Color(0xFF111111), size: 18)
-                      : null,
-                  onTap: () => Navigator.pop(sheetCtx, _parseId(b['id'])),
-                ),
-            ],
-          ),
-        ),
-      ),
+    final picked = await showDirectRentalTargetBranchPickerSheet(
+      context,
+      branches: branches,
+      currentBranchId: currentBranchId,
     );
     if (picked == null || picked == currentBranchId || !mounted) return;
     setState(() {
@@ -842,12 +694,12 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
 
     try {
       final bookingRepo = ref.read(bookingRepositoryProvider);
-      bookingRepo.attachCancelToken(effectiveToken);
       final list = await bookingRepo.fetchModelAvailability(
             startAt: startAt,
             endAt: _effectiveScheduledEndAt,
             branchId: activeBranchId,
             search: effectiveSearch.isEmpty ? null : effectiveSearch,
+            cancelToken: effectiveToken,
           );
       if (!mounted || effectiveToken.isCancelled) return;
       // Ignore stale responses if the user switched branch mid-flight.
@@ -1014,7 +866,7 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
       _isScheduledBooking = false;
       _scheduledStartAt = null;
       _scheduleValidationError = null;
-      _scheduledPaymentOption = _ScheduledPaymentOption.full;
+      _scheduledPaymentOption = ScheduledPaymentOption.full;
       _dpAmountController.clear();
       _pinSpecificUnit = false;
       _pendingScheduledModelId = null;
@@ -1154,46 +1006,16 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
       _selectedDurationValue = selectedTier.value;
       _selectedRatePrice = selectedTier.price;
       _durationMultiplier = 1;
+      _clearVoucherDiscount();
       _recalculateAddons();
     });
-
-    if (_voucherController.text.trim().isNotEmpty) {
-      _validateVoucher();
-    }
   }
 
-  bool _matchesUnitSearch(Map<String, dynamic> asset, String rawQuery) {
-    final query = rawQuery.trim().toLowerCase();
-    if (query.isEmpty) return true;
-    final model = asset['model'] as Map? ?? const {};
-    final fields = [
-      model['name'],
-      model['brand'],
-      asset['name'],
-      asset['asset_code'],
-      asset['serial_number'],
-    ];
-    return fields.any(
-      (field) => field != null && field.toString().toLowerCase().contains(query),
-    );
-  }
+  bool _matchesUnitSearch(Map<String, dynamic> asset, String rawQuery) =>
+      matchesUnitSearch(asset, rawQuery);
 
-  String _formatPrimaryUnitRateLabel(List<RentalTierOption> tiers) {
-    if (tiers.isEmpty) return CurrencyFormatter.format(0);
-    RentalTierOption primaryTier = tiers.first;
-    for (final tier in tiers) {
-      if (tier.hours == 24) {
-        primaryTier = tier;
-        break;
-      }
-    }
-    final durationLabel = switch (primaryTier.unit) {
-      'week' => '${primaryTier.value} Minggu',
-      'month' => '${primaryTier.value} Bulan',
-      _ => '${primaryTier.hours} Jam',
-    };
-    return '${CurrencyFormatter.format(primaryTier.price)} / $durationLabel';
-  }
+  String _formatPrimaryUnitRateLabel(List<RentalTierOption> tiers) =>
+      formatPrimaryUnitRateLabel(tiers);
 
   void _onAssetSelected(Map<String, dynamic> asset) {
     final rawModel = asset['model'];
@@ -1225,13 +1047,11 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
       _selectedDurationValue = selectedTier.value;
       _selectedRatePrice = selectedTier.price;
       _durationMultiplier = 1;
+      _clearVoucherDiscount();
 
       _recalculateAddons();
     });
 
-    if (_voucherController.text.trim().isNotEmpty) {
-      _validateVoucher();
-    }
     if (!_isScheduledBooking) {
       _loadImmediateWindowAvailability(force: true);
     }
@@ -1246,6 +1066,7 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
       _selectedRatePrice = tier.price;
       _durationMultiplier = 1;
       _durationValidationError = null;
+      _clearVoucherDiscount();
       _recalculateAddons();
     });
 
@@ -1253,9 +1074,6 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
       _loadModelAvailability();
     } else {
       _loadImmediateWindowAvailability(force: true);
-    }
-    if (_voucherController.text.trim().isNotEmpty) {
-      _validateVoucher();
     }
   }
 
@@ -1264,15 +1082,13 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
     if (clamped == _durationMultiplier) return;
     setState(() {
       _durationMultiplier = clamped;
+      _clearVoucherDiscount();
       _recalculateAddons();
     });
     if (_isScheduledBooking) {
       _loadModelAvailability();
     } else {
       _loadImmediateWindowAvailability(force: true);
-    }
-    if (_voucherController.text.trim().isNotEmpty) {
-      _validateVoucher();
     }
   }
 
@@ -1296,6 +1112,11 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
     _addonSubtotal = total;
   }
 
+  void _clearVoucherDiscount() {
+    _discountAmount = 0.0;
+    _voucherMessage = null;
+  }
+
   void _toggleAddon(Map<String, dynamic> addon) {
     final addonId = addon['id'];
     final existingIdx = _selectedAddons.indexWhere((a) => a['id'] == addonId);
@@ -1305,6 +1126,7 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
       } else {
         _selectedAddons.add(addon);
       }
+      _clearVoucherDiscount();
       _recalculateAddons();
     });
   }
@@ -1312,7 +1134,12 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
   void _validateVoucher() async {
     final code = _voucherController.text.trim();
     final combinedSubtotal = _basePrice + _addonSubtotal;
-    if (code.isEmpty || combinedSubtotal <= 0) return;
+    if (code.isEmpty || combinedSubtotal <= 0) {
+      if (_discountAmount > 0 || _voucherMessage != null) {
+        setState(_clearVoucherDiscount);
+      }
+      return;
+    }
 
     setState(() {
       _isValidatingVoucher = true;
@@ -1320,19 +1147,33 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
     });
 
     try {
-      final repo = VoucherRepository();
-      final result = await repo.validateVoucher(code, combinedSubtotal);
+      final activeBranchId = _resolveTargetBranch(
+        ref.read(businessProvider),
+        ref.read(authProvider),
+      ).branchId;
+      final customerId = _selectedCustomerId ?? _parseId(_foundCustomer?['id']);
+      final repo = ref.read(voucherRepositoryProvider);
+      final result = await repo.validateVoucher(
+        code,
+        combinedSubtotal,
+        branchId: activeBranchId,
+        customerId: customerId,
+      );
+      if (!mounted) return;
       setState(() {
         _discountAmount = CurrencyFormatter.parse(result['calculated_discount']);
         _voucherMessage = 'Voucher aktif: Hemat ${CurrencyFormatter.format(_discountAmount)} (${result['discount_percentage']}%)';
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _discountAmount = 0.0;
         _voucherMessage = e.toString().replaceAll('Exception: ', '');
       });
     } finally {
-      setState(() => _isValidatingVoucher = false);
+      if (mounted) {
+        setState(() => _isValidatingVoucher = false);
+      }
     }
   }
 
@@ -1356,8 +1197,10 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
 
     try {
       final repo = CustomerRepository();
-      repo.attachCancelToken(lookupToken);
-      final result = await repo.lookupCustomer(phone);
+      final result = await repo.lookupCustomer(
+        phone,
+        cancelToken: lookupToken,
+      );
       if (!mounted || lookupToken.isCancelled) return;
       if (result != null) {
         setState(() {
@@ -1569,9 +1412,9 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
         'status': 'booked',
         'start_at': _scheduledStartAt!.toUtc().toIso8601String(),
         'asset_model_id': ?effectiveModelId,
-        if (_scheduledPaymentOption == _ScheduledPaymentOption.payLater)
+        if (_scheduledPaymentOption == ScheduledPaymentOption.payLater)
           'paid_amount': 0
-        else if (_scheduledPaymentOption == _ScheduledPaymentOption.dp) ...{
+        else if (_scheduledPaymentOption == ScheduledPaymentOption.dp) ...{
           'paid_amount': _effectiveDpAmount(totalPayable),
           'dp_amount': _effectiveDpAmount(totalPayable),
         } else
@@ -1651,8 +1494,9 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
     final mode = option?.inputMode ?? CollateralInputMode.vaultSlot;
     final name = option?.name ?? 'e-KTP';
     if (mode == CollateralInputMode.cashDeposit) {
-      final depositVal =
-          double.tryParse(_collateralDepositController.text.trim()) ?? 0.0;
+      final depositVal = CurrencyFormatter.parse(
+        _collateralDepositController.text,
+      );
       return {
         'collateral_type_id': typeId,
         'collateral_type_name': name,
@@ -1687,7 +1531,7 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
     final deviceModelName = model?['name']?.toString() ?? 'Unit Sewa';
     final totalPayable = (_basePrice + _addonSubtotal - _discountAmount).clamp(0.0, double.infinity);
     final isScheduledDp =
-        _isScheduledBooking && _scheduledPaymentOption == _ScheduledPaymentOption.dp;
+        _isScheduledBooking && _scheduledPaymentOption == ScheduledPaymentOption.dp;
     final payableNow = isScheduledDp
         ? _effectiveDpAmount(totalPayable)
         : totalPayable;
@@ -1748,10 +1592,7 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
         idempotencyKey: _scheduledSubmitIdempotencyKey,
       );
       _scheduledSubmitIdempotencyKey = null;
-      ref.invalidate(bookingsListProvider);
-      ref.invalidate(dashboardQueueBookingsProvider);
-      ref.invalidate(dashboardKpiProvider);
-      ref.invalidate(readyAssetsProvider);
+      RentalQueueActions.invalidatePostTransactionProviders(ref);
 
       if (!mounted) return;
       messenger.showSnackBar(
@@ -1780,7 +1621,7 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
 
   Future<void> _navigateToUnifiedPaymentPage() async {
     if (!_validateScheduleBeforeSubmit()) return;
-    if (_isScheduledBooking && _scheduledPaymentOption == _ScheduledPaymentOption.dp) {
+    if (_isScheduledBooking && _scheduledPaymentOption == ScheduledPaymentOption.dp) {
       final totalPayable =
           (_basePrice + _addonSubtotal - _discountAmount).clamp(0.0, double.infinity);
       final parsedDp = CurrencyFormatter.parse(_dpAmountController.text);
@@ -1804,10 +1645,7 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
           builder: (_) => PaymentPage(
             paymentContext: paymentContext,
             onPaymentSuccess: () {
-              ref.invalidate(bookingsListProvider);
-              ref.invalidate(closingSummaryProvider);
-              ref.invalidate(readyAssetsProvider);
-              ref.invalidate(inventoryListProvider);
+              RentalQueueActions.invalidatePostTransactionProviders(ref);
             },
           ),
         ),
@@ -1825,16 +1663,7 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
     }
   }
 
-  String _formatBranchTitle(String raw) {
-    final trimmed = raw.trim();
-    if (trimmed.isEmpty) return trimmed;
-    if (trimmed != trimmed.toLowerCase()) return trimmed;
-    return trimmed
-        .split(RegExp(r'\s+'))
-        .where((w) => w.isNotEmpty)
-        .map((w) => '${w[0].toUpperCase()}${w.substring(1)}')
-        .join(' ');
-  }
+  String _formatBranchTitle(String raw) => formatDirectRentalBranchTitle(raw);
 
   Widget _buildModalHeader({
     String? branchName,
@@ -1842,94 +1671,12 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
     List<Map<String, dynamic>> availableBranches = const [],
     int? currentBranchId,
   }) {
-    final formattedBranch = branchName != null && branchName.isNotEmpty
-        ? _formatBranchTitle(branchName)
-        : null;
-    return Container(
-      width: double.infinity,
-      decoration: const BoxDecoration(
-        color: Color(0xFFFFFFFF),
-        border: Border(
-          bottom: BorderSide(color: Color(0xFFF1F5F9), width: 1),
-        ),
-      ),
-      child: SafeArea(
-        bottom: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 16, 10),
-          child: Row(
-            children: [
-              SizedBox(
-                width: 40,
-                height: 40,
-                child: IconButton(
-                  key: const Key('new_booking_modal_close_button'),
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints.tightFor(
-                    width: 40,
-                    height: 40,
-                  ),
-                  style: IconButton.styleFrom(
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                  icon: const Icon(
-                    Icons.close_rounded,
-                    color: Color(0xFF0F172A),
-                    size: 22,
-                  ),
-                  tooltip: 'Tutup',
-                  onPressed: _handleClosePressed,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text(
-                      'Sewa / Booking Baru',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.3,
-                        color: Color(0xFF0F172A),
-                      ),
-                    ),
-                    if (formattedBranch != null)
-                      Text(
-                        'Cabang: $formattedBranch',
-                        key: const Key('booking_active_branch_subtitle'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w500,
-                          color: Color(0xFF64748B),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              if (showSwitchBranch && availableBranches.length > 1)
-                TextButton.icon(
-                  key: const Key('booking_switch_branch_button'),
-                  onPressed: () => _showTargetBranchPickerSheet(availableBranches, currentBranchId),
-                  style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    minimumSize: Size.zero,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    foregroundColor: const Color(0xFF0F172A),
-                  ),
-                  icon: const Icon(Icons.swap_horiz_rounded, size: 16),
-                  label: const Text('Ganti', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
-                ),
-            ],
-          ),
-        ),
-      ),
+    return DirectRentalModalHeader(
+      branchName: branchName,
+      showSwitchBranch: showSwitchBranch,
+      availableBranches: availableBranches,
+      onClose: _handleClosePressed,
+      onSwitchBranch: () => _showTargetBranchPickerSheet(availableBranches, currentBranchId),
     );
   }
 
@@ -2062,117 +1809,9 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
   }
 
   Widget _buildStepperHeader() {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-          child: Row(
-            children: [
-              Flexible(
-                flex: 3,
-                child: _buildStepItem(
-                  step: 0,
-                  label: '1. Unit',
-                  icon: Icons.inventory_2_outlined,
-                ),
-              ),
-              _buildStepDivider(0),
-              Flexible(
-                flex: 4,
-                child: _buildStepItem(
-                  step: 1,
-                  label: '2. Penyewa',
-                  icon: Icons.person_outline_rounded,
-                ),
-              ),
-              _buildStepDivider(1),
-              Flexible(
-                flex: 4,
-                child: _buildStepItem(
-                  step: 2,
-                  label: '3. Ringkasan',
-                  icon: Icons.receipt_long_outlined,
-                ),
-              ),
-            ],
-          ),
-        ),
-        const Divider(height: 1, thickness: 1, color: Color(0xFFF1F5F9)),
-      ],
-    );
-  }
-
-  Widget _buildStepItem({
-    required int step,
-    required String label,
-    required IconData icon,
-  }) {
-    final isActive = _currentStep == step;
-    final isDone = _currentStep > step;
-    final isClickable = isDone;
-
-    final color = isActive
-        ? const Color(0xFF0F172A)
-        : (isDone ? const Color(0xFF059669) : const Color(0xFF94A3B8));
-
-    return InkWell(
-      onTap: isClickable ? () => setState(() => _currentStep = step) : null,
-      borderRadius: BorderRadius.circular(8),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 22,
-              height: 22,
-              decoration: BoxDecoration(
-                color: isActive
-                    ? const Color(0xFF0F172A)
-                    : (isDone ? const Color(0xFFECFDF5) : const Color(0xFFF1F5F9)),
-                shape: BoxShape.circle,
-                border: isDone
-                    ? Border.all(color: const Color(0xFFA7F3D0), width: 1)
-                    : null,
-              ),
-              child: Center(
-                child: isDone
-                    ? const Icon(Icons.check_rounded, size: 13, color: Color(0xFF059669))
-                    : Icon(icon, size: 12, color: isActive ? const Color(0xFFFFFFFF) : const Color(0xFF94A3B8)),
-              ),
-            ),
-            const SizedBox(width: 6),
-            Flexible(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: isActive
-                        ? FontWeight.w700
-                        : (isDone ? FontWeight.w600 : FontWeight.w500),
-                    color: color,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildStepDivider(int step) {
-    final isDone = _currentStep > step;
-    return Expanded(
-      child: Container(
-        height: 1.5,
-        margin: const EdgeInsets.symmetric(horizontal: 6),
-        color: isDone ? const Color(0xFFA7F3D0) : const Color(0xFFE2E8F0),
-      ),
+    return DirectRentalStepperHeader(
+      currentStep: _currentStep,
+      onStepSelected: (step) => setState(() => _currentStep = step),
     );
   }
 
@@ -2190,103 +1829,19 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
     required String rateLabel,
     required VoidCallback? onTap,
   }) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      decoration: BoxDecoration(
-        color: isSelected ? const Color(0xFFF8FAFC) : const Color(0xFFFFFFFF),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: isSelected
-              ? (isAvailable ? const Color(0xFF0F172A) : AppColors.danger)
-              : const Color(0xFFE2E8F0),
-          width: isSelected ? 1.5 : 1,
-        ),
-      ),
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(12),
-        child: InkWell(
-          key: key,
-          borderRadius: BorderRadius.circular(12),
-          onTap: onTap,
-          child: Opacity(
-            opacity: (isEnabled || isSelected) ? 1.0 : 0.55,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Icon(
-                    isSelected
-                        ? Icons.radio_button_checked
-                        : Icons.radio_button_off,
-                    size: 18,
-                    color: isSelected
-                        ? (isAvailable ? const Color(0xFF0F172A) : AppColors.danger)
-                        : const Color(0xFF94A3B8),
-                  ),
-                  const SizedBox(width: 8),
-                  UnitThumbnail(
-                    imageUrl: imageUrl,
-                    fallbackIcon: fallbackIcon,
-                    size: 40,
-                    iconSize: 18,
-                    borderRadius: 8,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          title,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 14.5,
-                            color: Color(0xFF0F172A),
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          subtitle,
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: subtitleWeight,
-                            color: subtitleColor,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxWidth: MediaQuery.sizeOf(context).width < 350 ? 84 : 120,
-                    ),
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerRight,
-                      child: Text(
-                        rateLabel,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 12.5,
-                          color: Color(0xFF0F172A),
-                          fontFeatures: [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
+    return DirectRentalUnitSelectionRow(
+      itemKey: key,
+      isSelected: isSelected,
+      isEnabled: isEnabled,
+      isAvailable: isAvailable,
+      imageUrl: imageUrl,
+      fallbackIcon: fallbackIcon,
+      title: title,
+      subtitle: subtitle,
+      subtitleColor: subtitleColor,
+      subtitleWeight: subtitleWeight,
+      rateLabel: rateLabel,
+      onTap: onTap,
     );
   }
 
@@ -2885,6 +2440,11 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
                           controller: _voucherController,
                           enabled: isUnitSelected,
                           textCapitalization: TextCapitalization.characters,
+                          onChanged: (_) {
+                            if (_discountAmount > 0 || _voucherMessage != null) {
+                              setState(_clearVoucherDiscount);
+                            }
+                          },
                           style: const TextStyle(fontSize: 13.5, color: Color(0xFF0F172A)),
                           decoration: InputDecoration(
                             hintText: 'Kode voucher...',
@@ -2917,15 +2477,15 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
                     const SizedBox(width: 8),
                     SizedBox(
                       height: 44,
-                      child: ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF0F172A),
-                          foregroundColor: const Color(0xFFFFFFFF),
+                      child: TextButton(
+                        style: TextButton.styleFrom(
+                          backgroundColor: AppColors.accentSoft,
+                          foregroundColor: AppColors.accent,
                           minimumSize: const Size(88, 44),
                           padding: const EdgeInsets.symmetric(horizontal: 16),
-                          elevation: 0,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12),
+                            side: const BorderSide(color: AppColors.accentBorder),
                           ),
                         ),
                         onPressed: (isUnitSelected && !_isValidatingVoucher) ? _validateVoucher : null,
@@ -2933,9 +2493,9 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
                             ? const SizedBox(
                                 height: 16,
                                 width: 16,
-                                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.accent),
                               )
-                            : const Text('Terapkan', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                            : const Text('Terapkan', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: AppColors.accent)),
                       ),
                     ),
                   ],
@@ -3090,96 +2650,12 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
     required bool canDecrement,
     required bool canIncrement,
   }) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        Container(
-          height: 38,
-          decoration: BoxDecoration(
-            color: const Color(0xFFF8FAFC),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: const Color(0xFFE2E8F0)),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  key: const Key('booking_multiplier_decrement'),
-                  onTap: canDecrement
-                      ? () => _onMultiplierChanged(_durationMultiplier - 1)
-                      : null,
-                  borderRadius: const BorderRadius.horizontal(
-                    left: Radius.circular(9),
-                  ),
-                  child: SizedBox(
-                    width: 34,
-                    height: 36,
-                    child: Icon(
-                      Icons.remove_rounded,
-                      size: 16,
-                      color: canDecrement
-                          ? const Color(0xFF0F172A)
-                          : const Color(0xFF94A3B8),
-                    ),
-                  ),
-                ),
-              ),
-              Container(
-                constraints: const BoxConstraints(minWidth: 34),
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                alignment: Alignment.center,
-                child: Text(
-                  '${_durationMultiplier}x',
-                  key: const Key('booking_multiplier_value'),
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xFF0F172A),
-                    fontFeatures: [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ),
-              Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  key: const Key('booking_multiplier_increment'),
-                  onTap: canIncrement
-                      ? () => _onMultiplierChanged(_durationMultiplier + 1)
-                      : null,
-                  borderRadius: const BorderRadius.horizontal(
-                    right: Radius.circular(9),
-                  ),
-                  child: SizedBox(
-                    width: 34,
-                    height: 36,
-                    child: Icon(
-                      Icons.add_rounded,
-                      size: 16,
-                      color: canIncrement
-                          ? const Color(0xFF0F172A)
-                          : const Color(0xFF94A3B8),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 3),
-        Text(
-          '$totalHours Jam',
-          key: const Key('booking_multiplier_total_hours'),
-          style: const TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w600,
-            color: Color(0xFF64748B),
-            fontFeatures: [FontFeature.tabularFigures()],
-          ),
-        ),
-      ],
+    return DirectRentalDurationMultiplierRow(
+      multiplier: _durationMultiplier,
+      totalHours: totalHours,
+      canDecrement: canDecrement,
+      canIncrement: canIncrement,
+      onMultiplierChanged: _onMultiplierChanged,
     );
   }
 
@@ -3188,664 +2664,51 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
     AsyncValue<List<dynamic>> categoriesAsync, {
     int? activeBranchId,
   }) {
-    return readyAssetsAsync.when(
-      loading: () => const SizedBox.shrink(),
-      error: (_, _) => const SizedBox.shrink(),
-      data: (assets) {
-        final addonAssets = assets.where((a) {
-          if (!parseUnitIsAddon(a)) return false;
-          final itemBranchId =
-              _parseId(a['affiliate_id']) ?? _parseId(a['branch_id']);
-          if (activeBranchId != null &&
-              itemBranchId != null &&
-              itemBranchId != activeBranchId) {
-            return false;
-          }
-          return true;
-        }).toList();
-
-        if (addonAssets.isEmpty) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 16),
-                child: Divider(height: 1, thickness: 1, color: Color(0xFFF1F5F9)),
-              ),
-              const Text(
-                'ADD-ON (OPSIONAL)',
-                style: TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.5,
-                  color: Color(0xFF94A3B8),
-                ),
-              ),
-              const SizedBox(height: 10),
-              Container(
-                key: const Key('booking_addon_empty_state'),
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
-                ),
-                child: const Text(
-                  'Belum ada unit add-on tersedia di cabang ini.',
-                  style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                ),
-              ),
-            ],
-          );
-        }
-
-        final categoryFilteredAddons = _selectedAddonCategoryId == null
-            ? addonAssets
-            : addonAssets.where((a) => a['model']?['category_id'] == _selectedAddonCategoryId).toList();
-
-        final addonQuery = _addonSearchQuery.trim().toLowerCase();
-        final filteredAddons = addonQuery.isEmpty
-            ? categoryFilteredAddons
-            : categoryFilteredAddons.where((a) {
-                final model = a['model'] as Map? ?? {};
-                final category = model['category'] as Map? ?? {};
-                final name = (model['name']?.toString() ?? '').toLowerCase();
-                final brand = (model['brand']?.toString() ?? '').toLowerCase();
-                final desc = (model['description']?.toString() ?? '').toLowerCase();
-                final code = (a['asset_code']?.toString() ?? '').toLowerCase();
-                final cat = (category['name']?.toString() ?? '').toLowerCase();
-                return name.contains(addonQuery) ||
-                    brand.contains(addonQuery) ||
-                    desc.contains(addonQuery) ||
-                    code.contains(addonQuery) ||
-                    cat.contains(addonQuery);
-              }).toList();
-
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 16),
-              child: Divider(height: 1, thickness: 1, color: Color(0xFFF1F5F9)),
-            ),
-            const Text(
-              'ADD-ON (OPSIONAL)',
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.5,
-                color: Color(0xFF94A3B8),
-              ),
-            ),
-            const SizedBox(height: 10),
-
-            // Real-Time Add-on Search Field
-            SizedBox(
-              height: 42,
-              child: TextField(
-                key: const Key('booking_addon_search_field'),
-                controller: _addonSearchController,
-                onChanged: (value) => setState(() {
-                  _addonSearchQuery = value.trim();
-                }),
-                style: const TextStyle(fontSize: 13.5, color: Color(0xFF0F172A)),
-                decoration: InputDecoration(
-                  hintText: 'Cari add-on...',
-                  hintStyle: const TextStyle(fontSize: 13.5, color: Color(0xFF94A3B8)),
-                  prefixIcon: const Icon(Icons.search_rounded, size: 18, color: Color(0xFF64748B)),
-                  suffixIcon: _addonSearchQuery.isNotEmpty
-                      ? IconButton(
-                          key: const Key('booking_addon_search_clear'),
-                          icon: const Icon(Icons.close_rounded, size: 18, color: Color(0xFF64748B)),
-                          onPressed: () {
-                            _addonSearchController.clear();
-                            setState(() => _addonSearchQuery = '');
-                          },
-                        )
-                      : null,
-                  isDense: true,
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  filled: true,
-                  fillColor: const Color(0xFFF8FAFC),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: Color(0xFF0F172A), width: 1.5),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 10),
-
-            // Addon items list
-            if (filteredAddons.isEmpty)
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
-                ),
-                child: Text(
-                  _addonSearchQuery.isNotEmpty
-                      ? 'Tidak ada add-on yang cocok dengan "$_addonSearchQuery".'
-                      : 'Tidak ada add-on tersedia.',
-                  style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                ),
-              )
-            else
-              Column(
-                children: [
-                  for (int i = 0; i < filteredAddons.length; i++) ...[
-                    Builder(
-                      builder: (context) {
-                        final addon = filteredAddons[i];
-                        final isSelected = _selectedAddons.any((a) => a['id'] == addon['id']);
-                        final model = addon['model'] as Map? ?? {};
-                        final modelName = model['name']?.toString() ?? 'Aksesoris';
-                        final price = _computeAddonPrice(addon);
-                        final assetCode = addon['asset_code']?.toString() ?? '-';
-
-                        return Container(
-                          margin: const EdgeInsets.only(bottom: 8),
-                          decoration: BoxDecoration(
-                            color: isSelected
-                                ? const Color(0xFFF8FAFC)
-                                : const Color(0xFFFFFFFF),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: isSelected
-                                  ? const Color(0xFF0F172A)
-                                  : const Color(0xFFE2E8F0),
-                              width: isSelected ? 1.5 : 1,
-                            ),
-                          ),
-                          child: Material(
-                            color: Colors.transparent,
-                            borderRadius: BorderRadius.circular(12),
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(12),
-                              onTap: () => _toggleAddon(addon),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-                                child: Row(
-                                  crossAxisAlignment: CrossAxisAlignment.center,
-                                  children: [
-                                    Checkbox(
-                                      value: isSelected,
-                                      activeColor: const Color(0xFF0F172A),
-                                      visualDensity: VisualDensity.compact,
-                                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                      onChanged: (_) => _toggleAddon(addon),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: Text(
-                                        '$modelName • $assetCode',
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w500,
-                                          fontSize: 13.5,
-                                          color: Color(0xFF0F172A),
-                                        ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Text(
-                                      '+ ${CurrencyFormatter.format(price)}',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w600,
-                                        fontSize: 12.5,
-                                        fontFeatures: const [FontFeature.tabularFigures()],
-                                        color: isSelected
-                                            ? const Color(0xFF0F172A)
-                                            : const Color(0xFF64748B),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ],
-                ],
-              ),
-
-            if (_selectedAddons.isNotEmpty) ...[
-              const Divider(height: 16, thickness: 1, color: Color(0xFFF1F5F9)),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Subtotal Add-on (${_selectedAddons.length}x)',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 13,
-                        color: Color(0xFF64748B),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    CurrencyFormatter.format(_addonSubtotal),
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w700,
-                      fontSize: 13.5,
-                      color: Color(0xFF0F172A),
-                      fontFeatures: [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ],
-        );
+    return DirectRentalAddonsSection(
+      readyAssetsAsync: readyAssetsAsync,
+      activeBranchId: activeBranchId,
+      selectedAddonCategoryId: _selectedAddonCategoryId,
+      addonSearchController: _addonSearchController,
+      addonSearchQuery: _addonSearchQuery,
+      onSearchChanged: (value) => setState(() => _addonSearchQuery = value.trim()),
+      onSearchCleared: () {
+        _addonSearchController.clear();
+        setState(() => _addonSearchQuery = '');
       },
+      selectedAddons: _selectedAddons,
+      addonSubtotal: _addonSubtotal,
+      computeAddonPrice: _computeAddonPrice,
+      onToggleAddon: _toggleAddon,
     );
   }
 
   Widget _buildStep2CustomerAndCollateral() {
-    InputDecoration unifiedFieldDecoration({
-      String? hintText,
-      Widget? prefixIcon,
-    }) {
-      return InputDecoration(
-        hintText: hintText,
-        hintStyle: const TextStyle(
-          fontSize: 13.5,
-          color: Color(0xFF94A3B8),
-        ),
-        prefixIcon: prefixIcon,
-        isDense: true,
-        filled: true,
-        fillColor: const Color(0xFFF8FAFC),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Color(0xFF0F172A), width: 1.5),
-        ),
-        errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: AppColors.danger),
-        ),
-        focusedErrorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: AppColors.danger, width: 1.5),
-        ),
-      );
-    }
-
-    Widget buildLabeledField({required String label, required Widget child}) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            label,
-            style: const TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w600,
-              color: Color(0xFF475569),
-            ),
-          ),
-          const SizedBox(height: 6),
-          child,
-        ],
-      );
-    }
-
-    return Padding(
-      padding: const EdgeInsets.only(top: 4),
-      child: Form(
-        key: _formKey,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Expanded(
-                  child: Text(
-                    'DATA PENYEWA',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.5,
-                      color: Color(0xFF94A3B8),
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                InkWell(
-                  key: const Key('step2_search_customer_action'),
-                  onTap: _isSearchingCustomer ? null : _searchCustomer,
-                  borderRadius: BorderRadius.circular(6),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                    child: _isSearchingCustomer
-                        ? const SizedBox(
-                            width: 12,
-                            height: 12,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Color(0xFF0F172A),
-                            ),
-                          )
-                        : const Text(
-                            'Cari Pelanggan',
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                              color: Color(0xFF0F172A),
-                            ),
-                          ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 14),
-
-            // Customer Name
-            buildLabeledField(
-              label: 'Nama Penyewa *',
-              child: TextFormField(
-                key: const Key('step2_name_field'),
-                controller: _nameController,
-                style: const TextStyle(fontSize: 14, color: Color(0xFF0F172A)),
-                decoration: unifiedFieldDecoration(
-                  hintText: 'Masukkan nama lengkap penyewa',
-                  prefixIcon: const Icon(
-                    Icons.person_outline_rounded,
-                    size: 20,
-                    color: Color(0xFF64748B),
-                  ),
-                ),
-                validator: (v) {
-                  if (v == null || v.trim().length < 3) {
-                    return 'Nama penyewa minimal 3 karakter';
-                  }
-                  return null;
-                },
-              ),
-            ),
-            const SizedBox(height: 14),
-
-            // WhatsApp Phone
-            buildLabeledField(
-              label: 'Nomor WhatsApp *',
-              child: TextFormField(
-                key: const Key('step2_phone_field'),
-                controller: _phoneController,
-                keyboardType: TextInputType.phone,
-                style: const TextStyle(fontSize: 14, color: Color(0xFF0F172A)),
-                decoration: unifiedFieldDecoration(
-                  hintText: 'Contoh: 081234567890',
-                  prefixIcon: const Icon(
-                    Icons.phone_outlined,
-                    size: 20,
-                    color: Color(0xFF64748B),
-                  ),
-                ),
-                validator: (v) {
-                  if (v == null || v.trim().length < 8) {
-                    return 'Nomor WhatsApp wajib diisi minimal 8 digit';
-                  }
-                  return null;
-                },
-              ),
-            ),
-            const SizedBox(height: 14),
-
-            // Address
-            buildLabeledField(
-              label: 'Alamat (KTP/SIM) *',
-              child: TextFormField(
-                key: const Key('step2_address_field'),
-                controller: _addressController,
-                maxLines: 3,
-                minLines: 2,
-                style: const TextStyle(fontSize: 14, color: Color(0xFF0F172A)),
-                decoration: unifiedFieldDecoration(
-                  hintText: 'Jalan, nomor rumah, RT/RW, kelurahan, kecamatan, kota',
-                  prefixIcon: const Padding(
-                    padding: EdgeInsets.only(top: 2, bottom: 18),
-                    child: Icon(
-                      Icons.home_outlined,
-                      size: 20,
-                      color: Color(0xFF64748B),
-                    ),
-                  ),
-                ),
-                validator: (v) {
-                  if (v == null || v.trim().length < 5) {
-                    return 'Alamat (KTP/SIM) wajib diisi lengkap';
-                  }
-                  return null;
-                },
-              ),
-            ),
-            // Configurable Collateral Picker & Dynamic Detail Field
-            Builder(
-              builder: (context) {
-                final bizState = ref.watch(businessProvider);
-                if (!bizState.isCollateralEnabled) {
-                  return const SizedBox.shrink();
-                }
-                final effectiveTypeId = _effectiveCollateralTypeId(bizState);
-                return Padding(
-                  padding: const EdgeInsets.only(top: 14),
-                  child: CollateralPickerSection(
-                    activeTypes: bizState.activeCollateralTypes,
-                    requireCollateral: bizState.requireCollateral,
-                    selectedTypeId: effectiveTypeId,
-                    useVaultDropdown: true,
-                    vaultSlots: _safeSlots,
-                    selectedVaultSlot: _safeSlots.contains(_selectedSafeSlot)
-                        ? _selectedSafeSlot
-                        : _safeSlots.first,
-                    vaultDropdownKey: const Key('step2_collateral_dropdown'),
-                    isOptionalDetail: _isScheduledBooking,
-                    vaultOrNoteController: _collateralNoteController,
-                    depositController: _collateralDepositController,
-                    onTypeSelected: (id) {
-                      setState(() => _selectedCollateralTypeId = id);
-                    },
-                    onVaultSlotChanged: (val) {
-                      if (val != null) {
-                        setState(() {
-                          _selectedSafeSlot = val;
-                          _slotController.text = val;
-                        });
-                      }
-                    },
-                  ),
-                );
-              },
-            ),
-
-            // Customer Search Status Feedback
-            if (_foundCustomer != null && _foundCustomer!['is_blacklisted'] == true)
-              Container(
-                margin: const EdgeInsets.only(top: 12),
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFEF2F2),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: const Color(0xFFFECACA)),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.block_rounded, color: Color(0xFFDC2626), size: 18),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'DAFTAR HITAM (BLACKLIST)',
-                            style: TextStyle(
-                              color: Color(0xFFDC2626),
-                              fontWeight: FontWeight.w700,
-                              fontSize: 12,
-                            ),
-                          ),
-                          Text(
-                            'Alasan: ${_foundCustomer!['blacklist_reason'] ?? 'Pelanggan bermasalah'}',
-                            style: const TextStyle(
-                              color: Color(0xFFDC2626),
-                              fontSize: 11.5,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              )
-            else if (_foundCustomer != null)
-              Container(
-                margin: const EdgeInsets.only(top: 12),
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFECFDF5),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: const Color(0xFFA7F3D0)),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.verified_rounded, color: Color(0xFF047857), size: 16),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Pelanggan Terdaftar • ${_foundCustomer!['bookings_count'] ?? 0}x Sewa',
-                        style: const TextStyle(
-                          color: Color(0xFF047857),
-                          fontWeight: FontWeight.w600,
-                          fontSize: 12.5,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
-                ),
-              )
-            else if (_customerLookupMessage != null)
-              Container(
-                margin: const EdgeInsets.only(top: 12),
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
-                ),
-                child: Text(
-                  _customerLookupMessage!,
-                  style: const TextStyle(
-                    color: Color(0xFF64748B),
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildReceiptMetaRow(String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: const TextStyle(
-              fontSize: 13.5,
-              color: Color(0xFF64748B),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              value,
-              textAlign: TextAlign.right,
-              style: const TextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w500,
-                color: Color(0xFF0F172A),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildReceiptTotalRow(
-    String label,
-    String value, {
-    Color labelColor = const Color(0xFF64748B),
-    Color valueColor = const Color(0xFF0F172A),
-    FontWeight labelWeight = FontWeight.w400,
-    FontWeight valueWeight = FontWeight.w600,
-    double labelSize = 13.5,
-    double valueSize = 13.5,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Expanded(
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: labelSize,
-                fontWeight: labelWeight,
-                color: labelColor,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: valueSize,
-              fontWeight: valueWeight,
-              color: valueColor,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-        ],
-      ),
+    return DirectRentalStep2CustomerSection(
+      formKey: _formKey,
+      nameController: _nameController,
+      phoneController: _phoneController,
+      addressController: _addressController,
+      collateralNoteController: _collateralNoteController,
+      collateralDepositController: _collateralDepositController,
+      isSearchingCustomer: _isSearchingCustomer,
+      onSearchCustomer: _searchCustomer,
+      resolveEffectiveCollateralTypeId: _effectiveCollateralTypeId,
+      safeSlots: _safeSlots,
+      selectedSafeSlot: _selectedSafeSlot,
+      isScheduledBooking: _isScheduledBooking,
+      onCollateralTypeSelected: (id) {
+        setState(() => _selectedCollateralTypeId = id);
+      },
+      onVaultSlotChanged: (val) {
+        if (val != null) {
+          setState(() {
+            _selectedSafeSlot = val;
+            _slotController.text = val;
+          });
+        }
+      },
+      foundCustomer: _foundCustomer,
+      customerLookupMessage: _customerLookupMessage,
     );
   }
 
@@ -3864,695 +2727,79 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
     final graceDeadline = (_scheduledStartAt ?? DateTime.now()).add(
       Duration(minutes: graceMinutes),
     );
-    final customerName = _nameController.text.trim();
-    final phone = _phoneController.text.trim();
     final collateralSummary = bizState.isCollateralEnabled
         ? formatCollateralSummary(_buildCollateralPayload(bizState))
         : '';
 
-    return Padding(
-      padding: const EdgeInsets.only(top: 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const Text(
-            'RINGKASAN',
-            style: TextStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.5,
-              color: Color(0xFF94A3B8),
-            ),
-          ),
-          const SizedBox(height: 12),
-
-          // Primary Unit Row
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      deviceModelName,
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: Color(0xFF0F172A),
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '$durationLabel • ${isFloating ? 'Floating Unit' : unitCode}',
-                      style: const TextStyle(
-                        fontSize: 12.5,
-                        color: Color(0xFF64748B),
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              Text(
-                CurrencyFormatter.format(_basePrice),
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                  color: Color(0xFF0F172A),
-                  fontFeatures: [FontFeature.tabularFigures()],
-                ),
-              ),
-            ],
-          ),
-
-          // Add-on Line Items
-          if (_selectedAddons.isNotEmpty)
-            for (final addon in _selectedAddons) ...[
-              const SizedBox(height: 12),
-              Builder(
-                builder: (context) {
-                  final addonModel = addon['model'] as Map? ?? {};
-                  final addonName =
-                      addonModel['name']?.toString() ?? 'Aksesoris';
-                  final rawCode = addon['asset_code']?.toString().trim();
-                  final addonCode =
-                      (rawCode != null && rawCode.isNotEmpty) ? rawCode : null;
-                  final qty =
-                      (addon['qty'] as num?)?.toInt() ??
-                      (addon['quantity'] as num?)?.toInt() ??
-                      1;
-                  final price = _computeAddonPrice(addon);
-                  final subtitle =
-                      'Add-on${addonCode != null ? ' • $addonCode' : ''}${qty > 1 ? ' • ${qty}x' : ''}';
-                  return Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              addonName,
-                              style: const TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w500,
-                                color: Color(0xFF0F172A),
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              subtitle,
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: Color(0xFF64748B),
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Text(
-                        CurrencyFormatter.format(price),
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          color: Color(0xFF0F172A),
-                          fontFeatures: [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ],
-                  );
-                },
-              ),
-            ],
-
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 14),
-            child: Divider(height: 1, thickness: 1, color: Color(0xFFF1F5F9)),
-          ),
-
-          // Schedule & Customer Metadata Rows
-          if (_isScheduledBooking && _scheduledStartAt != null) ...[
-            _buildReceiptMetaRow(
-              'Jadwal Ambil',
-              '${DateFormatter.formatFull(_scheduledStartAt)} (Batas ${DateFormatter.formatTime(graceDeadline)})',
-            ),
-            _buildReceiptMetaRow(
-              'Kembali',
-              _formatReturnTimeLabel(),
-            ),
-          ] else ...[
-            _buildReceiptMetaRow(
-              'Waktu Sewa',
-              'Mulai Sekarang • Kembali ${_formatReturnTimeLabel(includeWib: false)}',
-            ),
-          ],
-          _buildReceiptMetaRow(
-            'Penyewa',
-            '$customerName${phone.isNotEmpty ? ' • $phone' : ''}',
-          ),
-          if (bizState.isCollateralEnabled && collateralSummary.isNotEmpty)
-            _buildReceiptMetaRow('Jaminan', collateralSummary),
-
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 14),
-            child: Divider(height: 1, thickness: 1, color: Color(0xFFF1F5F9)),
-          ),
-
-          // Totals
-          _buildReceiptTotalRow(
-            'Subtotal Unit',
-            CurrencyFormatter.format(_basePrice),
-          ),
-          if (_selectedAddons.isNotEmpty)
-            _buildReceiptTotalRow(
-              'Subtotal Add-on (${_selectedAddons.length}x)',
-              CurrencyFormatter.format(_addonSubtotal),
-            ),
-          if (_discountAmount > 0)
-            _buildReceiptTotalRow(
-              'Diskon Voucher',
-              '- ${CurrencyFormatter.format(_discountAmount)}',
-              labelColor: const Color(0xFF059669),
-              valueColor: const Color(0xFF059669),
-              valueWeight: FontWeight.w600,
-            ),
-          const SizedBox(height: 8),
-          _buildReceiptTotalRow(
-            'Total Tagihan',
-            CurrencyFormatter.format(totalPayable),
-            labelColor: const Color(0xFF0F172A),
-            valueColor: const Color(0xFF0F172A),
-            labelWeight: FontWeight.w700,
-            valueWeight: FontWeight.w700,
-            labelSize: 15,
-            valueSize: 18,
-          ),
-
-          if (_isScheduledBooking) ...[
-            const SizedBox(height: 20),
-            _buildScheduledPaymentSelector(totalPayable),
-          ],
-        ],
-      ),
+    return DirectRentalStep3SummarySection(
+      deviceModelName: deviceModelName,
+      durationLabel: durationLabel,
+      isFloating: isFloating,
+      unitCode: unitCode,
+      basePrice: _basePrice,
+      selectedAddons: _selectedAddons,
+      computeAddonPrice: _computeAddonPrice,
+      addonSubtotal: _addonSubtotal,
+      discountAmount: _discountAmount,
+      totalPayable: totalPayable,
+      isScheduledBooking: _isScheduledBooking,
+      scheduledStartAt: _scheduledStartAt,
+      graceDeadline: graceDeadline,
+      returnTimeWithWib: _formatReturnTimeLabel(),
+      returnTimeWithoutWib: _formatReturnTimeLabel(includeWib: false),
+      customerName: _nameController.text.trim(),
+      customerPhone: _phoneController.text.trim(),
+      showCollateralSummary: bizState.isCollateralEnabled,
+      collateralSummary: collateralSummary,
+      scheduledPaymentOption: _scheduledPaymentOption,
+      dpAmountController: _dpAmountController,
+      onPaymentOptionSelected: (option) {
+        setState(() {
+          _scheduledPaymentOption = option;
+          if (option == ScheduledPaymentOption.dp &&
+              _dpAmountController.text.trim().isEmpty &&
+              totalPayable > 0) {
+            _dpAmountController.text = (totalPayable * 0.5).round().toString();
+          }
+        });
+        _syncUnsavedInputState();
+      },
+      onDpChanged: () => setState(() {}),
     );
   }
 
   Widget _buildCompactScheduleAndReturnBlock(bool isUnitSelected) {
-    const ink = Color(0xFF0F172A);
-    const muted = Color(0xFF64748B);
-    final showReturnRow = isUnitSelected && _selectedDuration != null;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text(
-          'WAKTU MULAI',
-          style: TextStyle(
-            fontSize: 11.5,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 0.5,
-            color: Color(0xFF94A3B8),
-          ),
-        ),
-        const SizedBox(height: 6),
-        Material(
-          color: const Color(0xFFF8FAFC),
-          borderRadius: BorderRadius.circular(12),
-          child: InkWell(
-            key: const Key('inline_start_time_row'),
-            onTap: _pickScheduledDateTime,
-            borderRadius: BorderRadius.circular(12),
-            child: Container(
-              constraints: const BoxConstraints(minHeight: 44),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
-              ),
-              child: (!_isScheduledBooking || _scheduledStartAt == null)
-                  ? Row(
-                      children: [
-                        const Icon(
-                          Icons.access_time_rounded,
-                          size: 18,
-                          color: ink,
-                        ),
-                        const SizedBox(width: 8),
-                        const Expanded(
-                          child: Text(
-                            'Mulai Sekarang',
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w600,
-                              color: ink,
-                            ),
-                          ),
-                        ),
-                        InkWell(
-                          key: const Key('inline_schedule_action'),
-                          onTap: _pickScheduledDateTime,
-                          borderRadius: BorderRadius.circular(6),
-                          child: const Padding(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: 4,
-                              vertical: 2,
-                            ),
-                            child: Text(
-                              'Jadwalkan ›',
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w600,
-                                color: ink,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    )
-                  : Row(
-                      children: [
-                        const Icon(
-                          Icons.event_rounded,
-                          size: 18,
-                          color: ink,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                DateFormatter.formatFull(_scheduledStartAt),
-                                style: const TextStyle(
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: ink,
-                                ),
-                              ),
-                              const Text(
-                                'Booking Terjadwal',
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w500,
-                                  color: muted,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        InkWell(
-                          key: const Key('inline_reset_now_action'),
-                          onTap: _resetToImmediateRental,
-                          borderRadius: BorderRadius.circular(6),
-                          child: const Padding(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 3,
-                            ),
-                            child: Text(
-                              'Sekarang',
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w600,
-                                color: muted,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-            ),
-          ),
-        ),
-        if (showReturnRow) ...[
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  _formatReturnDeadline(),
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                    color: muted,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                CurrencyFormatter.format(_basePrice),
-                key: const Key('booking_duration_live_subtotal'),
-                style: const TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                  color: ink,
-                ),
-              ),
-            ],
-          ),
-        ],
-        if (_scheduleValidationError != null) ...[
-          const SizedBox(height: 6),
-          Text(
-            _scheduleValidationError!,
-            style: const TextStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w600,
-              color: AppColors.danger,
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-
-  Widget _buildScheduledPaymentSelector(double totalPayable) {
-    final dpParsed = CurrencyFormatter.parse(_dpAmountController.text);
-    final remainingAfterDp =
-        (totalPayable - dpParsed).clamp(0.0, totalPayable);
-
-    Widget buildRadioRow({
-      required Key key,
-      required _ScheduledPaymentOption option,
-      required String title,
-    }) {
-      final isSelected = _scheduledPaymentOption == option;
-      return InkWell(
-        key: key,
-        onTap: () {
-          setState(() {
-            _scheduledPaymentOption = option;
-            if (option == _ScheduledPaymentOption.dp &&
-                _dpAmountController.text.trim().isEmpty &&
-                totalPayable > 0) {
-              _dpAmountController.text =
-                  (totalPayable * 0.5).round().toString();
-            }
-          });
-          _syncUnsavedInputState();
-        },
-        child: SizedBox(
-          height: 46,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            child: Row(
-              children: [
-                Icon(
-                  isSelected
-                      ? Icons.radio_button_checked
-                      : Icons.radio_button_off,
-                  size: 18,
-                  color: isSelected
-                      ? const Color(0xFF111111)
-                      : AppColors.textMuted,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    title,
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight:
-                          isSelected ? FontWeight.w600 : FontWeight.w500,
-                      color: const Color(0xFF111111),
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text(
-          'PEMBAYARAN',
-          style: TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w600,
-            letterSpacing: 0.6,
-            color: Color(0xFF6B7280),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Container(
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: const Color(0xFFE5E7EB)),
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(9),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                buildRadioRow(
-                  key: const Key('payment_option_full'),
-                  option: _ScheduledPaymentOption.full,
-                  title: 'Bayar Lunas',
-                ),
-                const Divider(
-                  height: 1,
-                  thickness: 1,
-                  color: Color(0xFFF3F4F6),
-                ),
-                buildRadioRow(
-                  key: const Key('payment_option_dp'),
-                  option: _ScheduledPaymentOption.dp,
-                  title: 'Bayar DP',
-                ),
-                if (_scheduledPaymentOption == _ScheduledPaymentOption.dp) ...[
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 2, 14, 12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        TextField(
-                          key: const Key('dp_amount_field'),
-                          controller: _dpAmountController,
-                          keyboardType: TextInputType.number,
-                          onChanged: (_) => setState(() {}),
-                          decoration: InputDecoration(
-                            labelText: 'Nominal DP (Rp)',
-                            hintText: 'Contoh: 150000',
-                            isDense: true,
-                            prefixText: 'Rp ',
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 10,
-                            ),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(10),
-                              borderSide: const BorderSide(
-                                color: Color(0xFFE5E7EB),
-                              ),
-                            ),
-                            enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(10),
-                              borderSide: const BorderSide(
-                                color: Color(0xFFE5E7EB),
-                              ),
-                            ),
-                            focusedBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(10),
-                              borderSide: const BorderSide(
-                                color: Color(0xFF111111),
-                                width: 1.2,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          'Sisa saat ambil: ${CurrencyFormatter.format(remainingAfterDp)}',
-                          style: const TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w500,
-                            color: Color(0xFF6B7280),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-                const Divider(
-                  height: 1,
-                  thickness: 1,
-                  color: Color(0xFFF3F4F6),
-                ),
-                buildRadioRow(
-                  key: const Key('toggle_scheduled_pay_later'),
-                  option: _ScheduledPaymentOption.payLater,
-                  title: 'Bayar Saat Ambil',
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
+    return DirectRentalCompactScheduleBlock(
+      isUnitSelected: isUnitSelected,
+      selectedDuration: _selectedDuration,
+      isScheduledBooking: _isScheduledBooking,
+      scheduledStartAt: _scheduledStartAt,
+      basePrice: _basePrice,
+      returnDeadlineLabel: _formatReturnDeadline(),
+      scheduleValidationError: _scheduleValidationError,
+      onPickScheduledDateTime: _pickScheduledDateTime,
+      onResetToImmediateRental: _resetToImmediateRental,
     );
   }
 
   Widget _buildStickyBottomNavigation(double totalPayable, bool isUnitSelected) {
-    return Container(
-      decoration: const BoxDecoration(
-        color: Color(0xFFFFFFFF),
-        border: Border(
-          top: BorderSide(color: Color(0xFFF1F5F9), width: 1),
-        ),
-      ),
-      child: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-          child: _buildNavigationButtonRow(totalPayable, isUnitSelected),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildNavigationButtonRow(double totalPayable, bool isUnitSelected) {
     final bizState = ref.read(businessProvider);
-    if (_currentStep == 0) {
-      final canAdvanceStep1 =
-          isUnitSelected &&
-          _selectedDuration != null &&
-          !_isSelectedUnavailableForSchedule(bizState);
-      return SizedBox(
-        height: 48,
-        width: double.infinity,
-        child: ElevatedButton(
-          onPressed: canAdvanceStep1 ? _onNextToCustomerStep : null,
-          style: ElevatedButton.styleFrom(
-            backgroundColor: const Color(0xFF0F172A),
-            foregroundColor: const Color(0xFFFFFFFF),
-            disabledBackgroundColor: const Color(0xFF0F172A).withValues(alpha: 0.35),
-            disabledForegroundColor: const Color(0xFFFFFFFF).withValues(alpha: 0.7),
-            minimumSize: const Size.fromHeight(48),
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            elevation: 0,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          ),
-          child: const Text(
-            'Lanjut',
-            style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-          ),
-        ),
-      );
-    } else if (_currentStep == 1) {
-      return Row(
-        children: [
-          SizedBox(
-            width: 108,
-            height: 48,
-            child: OutlinedButton(
-              onPressed: _onBackStep,
-              style: OutlinedButton.styleFrom(
-                backgroundColor: const Color(0xFFFFFFFF),
-                foregroundColor: const Color(0xFF0F172A),
-                side: const BorderSide(color: Color(0xFFE2E8F0)),
-                minimumSize: const Size(0, 48),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-              ),
-              child: const Text(
-                'Kembali',
-                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: SizedBox(
-              height: 48,
-              child: ElevatedButton(
-                onPressed: _onNextToSummaryStep,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF0F172A),
-                  foregroundColor: const Color(0xFFFFFFFF),
-                  minimumSize: const Size.fromHeight(48),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                ),
-                child: const Text(
-                  'Lanjut',
-                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-                ),
-              ),
-            ),
-          ),
-        ],
-      );
-    } else {
-      return Row(
-        children: [
-          SizedBox(
-            width: 108,
-            height: 48,
-            child: OutlinedButton(
-              onPressed: _onBackStep,
-              style: OutlinedButton.styleFrom(
-                backgroundColor: const Color(0xFFFFFFFF),
-                foregroundColor: const Color(0xFF0F172A),
-                side: const BorderSide(color: Color(0xFFE2E8F0)),
-                minimumSize: const Size(0, 48),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-              ),
-              child: const Text(
-                'Kembali',
-                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: SizedBox(
-              height: 48,
-              child: ElevatedButton(
-                onPressed: (!isUnitSelected || _isNavigatingToPayment || _isSubmittingScheduled)
-                    ? null
-                    : (_isScheduledBooking && _payLaterScheduled
-                        ? _submitScheduledWithoutPayment
-                        : _navigateToUnifiedPaymentPage),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF0F172A),
-                  foregroundColor: const Color(0xFFFFFFFF),
-                  disabledBackgroundColor: const Color(0xFF0F172A).withValues(alpha: 0.35),
-                  disabledForegroundColor: const Color(0xFFFFFFFF).withValues(alpha: 0.7),
-                  minimumSize: const Size.fromHeight(48),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                ),
-                child: (_isNavigatingToPayment || _isSubmittingScheduled)
-                    ? const SizedBox(
-                        height: 18,
-                        width: 18,
-                        child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
-                      )
-                    : Text(
-                        _isScheduledBooking ? 'Simpan Booking' : 'Buat Sewa',
-                        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-                      ),
-              ),
-            ),
-          ),
-        ],
-      );
-    }
+    final canAdvanceStep1 =
+        isUnitSelected &&
+        _selectedDuration != null &&
+        !_isSelectedUnavailableForSchedule(bizState);
+    return DirectRentalStickyBottomNav(
+      currentStep: _currentStep,
+      canAdvanceStep1: canAdvanceStep1,
+      isUnitSelected: isUnitSelected,
+      isBusy: _isNavigatingToPayment || _isSubmittingScheduled,
+      isScheduledBooking: _isScheduledBooking,
+      payLaterScheduled: _payLaterScheduled,
+      onNextToCustomerStep: _onNextToCustomerStep,
+      onNextToSummaryStep: _onNextToSummaryStep,
+      onBackStep: _onBackStep,
+      onSubmitScheduledWithoutPayment: _submitScheduledWithoutPayment,
+      onNavigateToUnifiedPaymentPage: _navigateToUnifiedPaymentPage,
+    );
   }
 }

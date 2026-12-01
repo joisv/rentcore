@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -21,6 +22,7 @@ class _FakeDurationMultiplierBookingRepository extends BookingRepository {
     String? search,
     int? branchId,
     bool allBranches = false,
+    CancelToken? cancelToken,
   }) async {
     return returnData;
   }
@@ -38,6 +40,7 @@ class _FakeDurationMultiplierBookingRepository extends BookingRepository {
     int? paymentMethodId,
     String? paymentMethodCode,
     double? cashReceived,
+    String? externalReference,
     String? managerPin,
     String? reason,
     String? notes,

@@ -61,8 +61,20 @@ class AuthRoutingGate extends ConsumerWidget {
     final businessState = ref.watch(businessProvider);
     final onboardingState = ref.watch(onboardingProvider);
 
-    // Initial session & business resolution in progress
-    if (authState.isLoading || businessState.isLoading || onboardingState.isLoading) {
+    // Initial session & business bootstrap only — never tear down MainShellScreen
+    // during background refreshes or profile/password updates once loaded.
+    final isPlatformAdmin = authState.user?['is_platform_admin'] == true;
+    final isBootstrappingAuth = authState.isLoading && authState.user == null;
+    final isBootstrappingBusiness =
+        businessState.isLoading &&
+        businessState.businesses.isEmpty &&
+        businessState.activeBusinessId == null &&
+        !isPlatformAdmin;
+    final isBootstrappingOnboarding =
+        onboardingState.isLoading && !onboardingState.hasCompletedWalkthrough;
+    if (isBootstrappingAuth ||
+        isBootstrappingBusiness ||
+        isBootstrappingOnboarding) {
       return const Scaffold(
         backgroundColor: AppColors.background,
         body: Center(
@@ -75,7 +87,6 @@ class AuthRoutingGate extends ConsumerWidget {
     }
 
     // Tenant Owner setup gate: 0 businesses registered
-    final isPlatformAdmin = authState.user?['is_platform_admin'] == true;
     if (businessState.businesses.isEmpty && !isPlatformAdmin) {
       return const BusinessSetupWizardScreen();
     }

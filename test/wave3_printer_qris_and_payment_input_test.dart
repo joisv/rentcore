@@ -97,6 +97,7 @@ class _FakeWave3ShiftRepo extends CashierRepository {
     String? differenceReason,
     String? closingNotes,
     int? branchId,
+    String? idempotencyKey,
   }) async {
     return {
       'id': shiftId ?? 77,
@@ -249,38 +250,40 @@ void main() {
       expect(decoded, contains('SELISIH KAS'));
     });
 
-    test('buildPosPaymentSlipBytes renders Subtotal, Diskon, DP BELUM LUNAS / LUNAS, and wraps long lines cleanly', () {
+    test('buildReceiptBytes renders Subtotal, Diskon, DP BELUM LUNAS / LUNAS, and wraps long lines cleanly', () {
       const mm58 = ReceiptCustomizationSettings(
         paperWidth: ReceiptPaperWidth.mm58,
         showQrBarcode: true,
         showReturnTerms: false,
         customFooterMessage: '',
       );
-      final dpModel = ReceiptDataModel(
-        type: ReceiptType.posPayment,
-        title: 'STRUK TRANSAKSI POS',
+      final dpDoc = ReceiptDocumentData(
+        storeName: 'Toko Rental',
         branchName: 'Cabang Kemang • Utama — Jaksel',
-        receiptNumber: 'RCP-W3-DP',
+        title: 'STRUK TRANSAKSI POS',
+        transactionCode: 'RCP-W3-DP',
         bookingCode: 'RC-261119-0099',
-        customerName: 'Budi',
+        printedAt: '2026-11-19 12:00',
         cashierName: 'Siti Kasir',
+        customerName: 'Budi',
         items: const [
-          {
-            'name': 'MacBook Pro 16 M3 Max Ultra Long Title Item Name For Wrapping',
-            'price': 500000.0,
-            'duration': '2 Hari',
-          },
+          ReceiptDocumentItem(
+            name: 'MacBook Pro 16 M3 Max Ultra Long Title Item Name For Wrapping',
+            unitPrice: 500000.0,
+            totalPrice: 500000.0,
+            durationLabel: '2 Hari',
+          ),
         ],
         subtotal: 500000,
         discount: 50000,
         totalAmount: 200000,
-        paymentMethod: 'QRIS',
+        paidAmount: 200000,
+        paymentMethodLabel: 'QRIS',
         isDownPayment: true,
         remainingBalance: 250000,
-        transactedAt: '2026-11-19 12:00',
-      );
+      ).applySettings(mm58);
 
-      final dpBytes = service.buildPosPaymentSlipBytes(dpModel, mm58);
+      final dpBytes = service.buildReceiptBytes(dpDoc);
       final dpText = latin1.decode(dpBytes);
 
       // Unicode punctuation sanitized without UTF-8 multi-byte garbling
@@ -294,16 +297,16 @@ void main() {
       expect(dpText, contains('STATUS: DP (BELUM LUNAS)'));
       expect(dpText, contains('Sisa Tagihan'));
 
-      // Native ESC/POS QR emitted via ReceiptDocument on 58mm with module size 4 (0x04)
-      final dpDoc = service.buildReceiptDocument(dpModel, mm58);
-      final dpDocBytes = service.buildSlipBytesFromDocument(dpDoc, mm58);
+      // Native ESC/POS QR emitted via ThermalReceiptEscPosBuilder on 58mm with module size 4 (0x04)
       expect(
-        _containsSublist(dpDocBytes, const [0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x43, 0x04]),
+        _containsSublist(dpBytes, const [0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x43, 0x04]),
         isTrue,
       );
 
-      // Printable text lines do not exceed 32 characters on 58mm (strip 2-byte/3-byte ESC/POS sequences first)
-      final strippedEscPos = dpText
+      // Printable text lines do not exceed 32 characters on 58mm (strip 2-byte/3-byte ESC/POS & QR sequences first)
+      final noQrBytes = service.buildReceiptBytes(dpDoc.copyWith(showQrBarcode: false));
+      final strippedEscPos = latin1
+          .decode(noQrBytes)
           .replaceAll(RegExp(r'\x1B@|\x1B[aEd].|\x1D!.|\x1DV.'), '')
           .replaceAll(RegExp(r'[\x00-\x09\x0B-\x1F\x7F]'), '');
       final printableLines = strippedEscPos.split('\n');
@@ -316,36 +319,34 @@ void main() {
         paperWidth: ReceiptPaperWidth.mm80,
         showQrBarcode: true,
       );
-      final paidModel = ReceiptDataModel(
-        type: ReceiptType.posPayment,
-        title: 'STRUK TRANSAKSI POS',
+      final paidDoc = ReceiptDocumentData(
+        storeName: 'Toko Rental',
         branchName: 'Cabang Kemang',
-        receiptNumber: 'RCP-W3-PAID',
+        title: 'STRUK TRANSAKSI POS',
+        transactionCode: 'RCP-W3-PAID',
         bookingCode: 'RC-261119-0100',
-        customerName: 'Andi',
+        printedAt: '2026-11-19 12:15',
         cashierName: 'Siti Kasir',
+        customerName: 'Andi',
+        items: const [],
+        subtotal: 450000,
         totalAmount: 450000,
-        paymentMethod: 'Tunai',
+        paidAmount: 450000,
+        paymentMethodLabel: 'Tunai',
         isDownPayment: false,
-        transactedAt: '2026-11-19 12:15',
-      );
+      ).applySettings(mm80);
 
-      final paidBytes = service.buildPosPaymentSlipBytes(paidModel, mm80);
+      final paidBytes = service.buildReceiptBytes(paidDoc);
       final paidText = latin1.decode(paidBytes);
       expect(paidText, contains('STATUS: LUNAS'));
       expect(paidText, isNot(contains('STATUS: DP (BELUM LUNAS)')));
-
-      final paidDocBytes = service.buildSlipBytesFromDocument(
-        service.buildReceiptDocument(paidModel, mm80),
-        mm80,
-      );
       expect(
-        _containsSublist(paidDocBytes, const [0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x43, 0x06]),
+        _containsSublist(paidBytes, const [0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x43, 0x06]),
         isTrue,
       );
     });
 
-    test('buildRentalBookingSlipBytes & buildTestSlipBytes emit native ESC/POS QR on 58mm', () {
+    test('buildReceiptBytes & buildTestSlipBytes emit native ESC/POS QR on 58mm', () {
       const mm58 = ReceiptCustomizationSettings(
         paperWidth: ReceiptPaperWidth.mm58,
         showQrBarcode: true,
@@ -353,18 +354,22 @@ void main() {
         customFooterMessage: '',
       );
 
-      final bookingBytes = service.buildRentalBookingSlipBytes(
-        ReceiptDataModel(
-          type: ReceiptType.rentalBooking,
-          title: 'STRUK BUKTI SEWA',
+      final bookingBytes = service.buildReceiptBytes(
+        ReceiptDocumentData(
+          storeName: 'Toko Rental',
           branchName: 'Cabang Pusat',
+          title: 'STRUK BUKTI SEWA',
+          transactionCode: 'RC-261119-0055',
           bookingCode: 'RC-261119-0055',
+          printedAt: '2026-11-19 10:00',
+          cashierName: 'Kasir',
           customerName: 'Rina',
+          items: const [],
+          subtotal: 150000,
           totalAmount: 150000,
-          paymentMethod: 'Tunai',
-          transactedAt: '2026-11-19 10:00',
-        ),
-        mm58,
+          paidAmount: 150000,
+          paymentMethodLabel: 'Tunai',
+        ).applySettings(mm58),
       );
       expect(
         _containsSublist(bookingBytes, const [0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x43, 0x04]),

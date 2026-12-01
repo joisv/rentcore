@@ -6,10 +6,11 @@ import '../../../core/network/api_client.dart';
 import '../../../core/services/secure_token_storage.dart';
 
 class AuthRepository {
-  final ApiClient _client = ApiClient();
+  final Dio _dio;
+  AuthRepository({Dio? dio}) : _dio = dio ?? ApiClient().dio;
 
   Future<Map<String, dynamic>> login(String email, String password) async {
-    final response = await _client.dio.post(
+    final response = await _dio.post(
       ApiConstants.login,
       data: {
         'email': email,
@@ -19,51 +20,7 @@ class AuthRepository {
     );
 
     final data = response.data['data'];
-    final token = data['token'];
-    final user = data['user'];
-
-    // Persist API token in Encrypted Storage
-    await SecureTokenStorage().saveToken(token);
-
-    final prefs = await SharedPreferences.getInstance();
-    await _clearStaleSessionPrefs(prefs);
-    await prefs.setString('user_name', user['name'] ?? '');
-    await prefs.setString('user_role', user['role'] ?? '');
-    await prefs.setString('user_email', user['email'] ?? '');
-    if (user['affiliate'] != null) {
-      await prefs.setString('branch_name', user['affiliate']['name'] ?? '');
-      await prefs.setString('branch_code', user['affiliate']['code'] ?? '');
-      await prefs.setInt('active_branch_id', user['affiliate']['id'] ?? 0);
-    }
-
-    final businesses = data['businesses'] ?? user['businesses'];
-    if (businesses is List && businesses.isNotEmpty) {
-      final defaultBiz = _pickDefaultBusiness(businesses);
-      await prefs.setInt('active_business_id', defaultBiz['id'] ?? 0);
-      await prefs.setString('active_business_name', defaultBiz['name'] ?? '');
-      final branches = defaultBiz['branches'];
-      if (branches is List && branches.isNotEmpty) {
-        final firstBranch = branches.first;
-        await prefs.setInt('active_branch_id', firstBranch['id'] ?? 0);
-        await prefs.setString('branch_name', firstBranch['name'] ?? '');
-        if (firstBranch['code'] != null) {
-          await prefs.setString('branch_code', firstBranch['code'].toString());
-        } else {
-          await prefs.remove('branch_code');
-        }
-      } else {
-        await prefs.remove('active_branch_id');
-        await prefs.remove('branch_name');
-        await prefs.remove('branch_code');
-      }
-    } else if (businesses is List && businesses.isEmpty) {
-      await prefs.remove('active_business_id');
-      await prefs.remove('active_business_name');
-      await prefs.remove('active_branch_id');
-      await prefs.remove('branch_name');
-      await prefs.remove('branch_code');
-    }
-
+    await _persistAuthSession(data);
     return data;
   }
 
@@ -73,7 +30,7 @@ class AuthRepository {
     String? name,
     String? avatarUrl,
   }) async {
-    final response = await _client.dio.post(
+    final response = await _dio.post(
       ApiConstants.googleSignIn,
       data: {
         'id_token': idToken,
@@ -85,6 +42,11 @@ class AuthRepository {
     );
 
     final data = response.data['data'];
+    await _persistAuthSession(data);
+    return data;
+  }
+
+  Future<void> _persistAuthSession(Map<String, dynamic> data) async {
     final token = data['token'];
     final user = data['user'];
 
@@ -93,6 +55,9 @@ class AuthRepository {
 
     final prefs = await SharedPreferences.getInstance();
     await _clearStaleSessionPrefs(prefs);
+    if (user['id'] != null) {
+      await prefs.setString('user_id', user['id'].toString());
+    }
     await prefs.setString('user_name', user['name'] ?? '');
     await prefs.setString('user_role', user['role'] ?? '');
     await prefs.setString('user_email', user['email'] ?? '');
@@ -132,8 +97,6 @@ class AuthRepository {
       await prefs.remove('branch_name');
       await prefs.remove('branch_code');
     }
-
-    return data;
   }
 
   Map<String, dynamic> _pickDefaultBusiness(List<dynamic> businesses) {
@@ -153,6 +116,7 @@ class AuthRepository {
     await prefs.remove('active_branch_id');
     await prefs.remove('branch_name');
     await prefs.remove('branch_code');
+    await prefs.remove('user_id');
     await prefs.remove('user_name');
     await prefs.remove('user_role');
     await prefs.remove('user_email');
@@ -172,7 +136,7 @@ class AuthRepository {
   }
 
   Future<List<dynamic>> fetchBusinesses() async {
-    final response = await _client.dio.get(ApiConstants.businesses);
+    final response = await _dio.get(ApiConstants.businesses);
     return response.data['data'] ?? [];
   }
 
@@ -213,7 +177,7 @@ class AuthRepository {
       payload['pending_business_id'] = pendingBusinessId;
     }
 
-    final response = await _client.dio.post(
+    final response = await _dio.post(
       ApiConstants.businesses,
       data: payload,
     );
@@ -235,7 +199,7 @@ class AuthRepository {
     int businessId,
     Map<String, dynamic> payload,
   ) async {
-    final response = await _client.dio.put(
+    final response = await _dio.put(
       ApiConstants.businessDetail(businessId),
       data: payload,
     );
@@ -254,7 +218,7 @@ class AuthRepository {
   }
 
   Future<Map<String, dynamic>> getCollateralSettings(int businessId) async {
-    final response = await _client.dio.get(
+    final response = await _dio.get(
       '${ApiConstants.businessDetail(businessId)}/collateral-settings',
     );
     final raw = response.data['data'];
@@ -267,7 +231,7 @@ class AuthRepository {
     required bool requireCollateral,
     required List<Map<String, dynamic>> collateralTypes,
   }) async {
-    final response = await _client.dio.put(
+    final response = await _dio.put(
       '${ApiConstants.businessDetail(businessId)}/collateral-settings',
       data: {
         'enable_collateral': enableCollateral,
@@ -295,7 +259,7 @@ class AuthRepository {
     if (address != null && address.isNotEmpty) payload['address'] = address;
     if (phone != null && phone.isNotEmpty) payload['phone'] = phone;
 
-    final response = await _client.dio.post(
+    final response = await _dio.post(
       ApiConstants.businessBranches(businessId),
       data: payload,
     );
@@ -320,7 +284,7 @@ class AuthRepository {
       'phone': (phone != null && phone.trim().isNotEmpty) ? phone.trim() : null,
     };
 
-    final response = await _client.dio.put(
+    final response = await _dio.put(
       ApiConstants.businessBranchDetail(businessId, branchId),
       data: payload,
     );
@@ -331,14 +295,14 @@ class AuthRepository {
   }
 
   Future<List<dynamic>> fetchBranches(int businessId) async {
-    final response = await _client.dio.get(
+    final response = await _dio.get(
       ApiConstants.businessBranches(businessId),
     );
     return response.data['data'] ?? [];
   }
 
   Future<List<dynamic>> fetchMembers(int businessId) async {
-    final response = await _client.dio.get(
+    final response = await _dio.get(
       ApiConstants.businessMembers(businessId),
     );
     return response.data['data'] ?? [];
@@ -358,7 +322,7 @@ class AuthRepository {
     if (name != null && name.isNotEmpty) payload['name'] = name;
     if (branchIds != null && branchIds.isNotEmpty) payload['branch_ids'] = branchIds;
 
-    final response = await _client.dio.post(
+    final response = await _dio.post(
       ApiConstants.businessMembers(businessId),
       data: payload,
     );
@@ -378,7 +342,7 @@ class AuthRepository {
     if (fromBranchId != null) payload['from_branch_id'] = fromBranchId;
     if (reason != null && reason.isNotEmpty) payload['reason'] = reason;
 
-    final response = await _client.dio.post(
+    final response = await _dio.post(
       ApiConstants.reassignMemberBranch(businessId, memberId),
       data: payload,
     );
@@ -388,39 +352,39 @@ class AuthRepository {
   }
 
   Future<void> removeMemberBranch(int businessId, int memberId, int branchId) async {
-    await _client.dio.delete(
+    await _dio.delete(
       ApiConstants.removeMemberBranch(businessId, memberId, branchId),
     );
   }
 
   Future<void> updateMemberRole(int businessId, int memberId, String role) async {
-    await _client.dio.put(
+    await _dio.put(
       ApiConstants.businessMember(businessId, memberId),
       data: {'role': role},
     );
   }
 
   Future<void> removeMember(int businessId, int memberId) async {
-    await _client.dio.delete(
+    await _dio.delete(
       ApiConstants.businessMember(businessId, memberId),
     );
   }
 
   Future<void> setManagerPin(int businessId, int memberId, String pin) async {
-    await _client.dio.put(
+    await _dio.put(
       ApiConstants.memberManagerPin(businessId, memberId),
       data: {'pin': pin},
     );
   }
 
   Future<void> revokeManagerPin(int businessId, int memberId) async {
-    await _client.dio.delete(
+    await _dio.delete(
       ApiConstants.memberManagerPin(businessId, memberId),
     );
   }
 
   Future<Map<String, dynamic>?> fetchResignStatus(int businessId) async {
-    final response = await _client.dio.get(
+    final response = await _dio.get(
       ApiConstants.resignStatus(businessId),
     );
     final data = response.data['data'];
@@ -432,7 +396,7 @@ class AuthRepository {
     if (status != null && status.isNotEmpty) {
       queryParams['status'] = status;
     }
-    final response = await _client.dio.get(
+    final response = await _dio.get(
       ApiConstants.resignationRequests(businessId),
       queryParameters: queryParams.isNotEmpty ? queryParams : null,
     );
@@ -444,7 +408,7 @@ class AuthRepository {
     if (reason != null && reason.trim().isNotEmpty) {
       payload['reason'] = reason.trim();
     }
-    final response = await _client.dio.post(
+    final response = await _dio.post(
       ApiConstants.resign(businessId),
       data: payload,
     );
@@ -452,7 +416,7 @@ class AuthRepository {
   }
 
   Future<Map<String, dynamic>> cancelResignation(int businessId, int requestId) async {
-    final response = await _client.dio.post(
+    final response = await _dio.post(
       ApiConstants.cancelResignation(businessId, requestId),
     );
     return response.data['data'] ?? {};
@@ -463,7 +427,7 @@ class AuthRepository {
     if (decisionNotes != null && decisionNotes.trim().isNotEmpty) {
       payload['decision_notes'] = decisionNotes.trim();
     }
-    final response = await _client.dio.post(
+    final response = await _dio.post(
       ApiConstants.approveResignation(businessId, requestId),
       data: payload,
     );
@@ -476,7 +440,7 @@ class AuthRepository {
       payload['decision_notes'] = decisionNotes.trim();
       payload['rejection_reason'] = decisionNotes.trim();
     }
-    final response = await _client.dio.post(
+    final response = await _dio.post(
       ApiConstants.rejectResignation(businessId, requestId),
       data: payload,
     );
@@ -488,7 +452,7 @@ class AuthRepository {
     if (decisionNotes != null && decisionNotes.trim().isNotEmpty) {
       payload['decision_notes'] = decisionNotes.trim();
     }
-    final response = await _client.dio.post(
+    final response = await _dio.post(
       ApiConstants.approveResignationById(requestId),
       data: payload,
     );
@@ -501,7 +465,7 @@ class AuthRepository {
       payload['decision_notes'] = rejectionReason.trim();
       payload['rejection_reason'] = rejectionReason.trim();
     }
-    final response = await _client.dio.post(
+    final response = await _dio.post(
       ApiConstants.rejectResignationById(requestId),
       data: payload,
     );
@@ -530,65 +494,91 @@ class AuthRepository {
 
     final prefs = await SharedPreferences.getInstance();
     try {
-      final response = await _client.dio.get(ApiConstants.me);
+      final response = await _dio.get(ApiConstants.me);
       final resData = response.data['data'];
       final user = resData['user'];
       final businesses = resData['businesses'] ?? user['businesses'];
-      // Ensure active business is set if available and keep names synced
-      final rawCurrentBizId = prefs.get('active_business_id');
-      final currentBizId = rawCurrentBizId == null
-          ? null
-          : int.tryParse(rawCurrentBizId.toString().trim());
-      if (businesses is List && businesses.isNotEmpty) {
-        final matches = businesses.where(
-          (b) => b['id']?.toString().trim() == currentBizId?.toString(),
-        );
-        if (currentBizId == null || currentBizId == 0 || matches.isEmpty) {
-          final firstBiz = businesses.first;
-          final firstBizId = int.tryParse(firstBiz['id']?.toString() ?? '') ?? 0;
-          await prefs.setInt('active_business_id', firstBizId);
-          await prefs.setString('active_business_name', firstBiz['name']?.toString() ?? '');
-          if (firstBiz['branches'] != null && (firstBiz['branches'] as List).isNotEmpty) {
-            final firstBranch = (firstBiz['branches'] as List).first;
-            final firstBranchId = int.tryParse(firstBranch['id']?.toString() ?? '') ?? 0;
-            await prefs.setInt('active_branch_id', firstBranchId);
-            await prefs.setString('branch_name', firstBranch['name']?.toString() ?? '');
-          } else {
-            await prefs.remove('active_branch_id');
-            await prefs.remove('branch_name');
-            await prefs.remove('branch_code');
-          }
-        } else {
-          final matchedBiz = matches.first;
-          await prefs.setString(
-            'active_business_name',
-            matchedBiz['name']?.toString() ?? '',
-          );
-        }
-      } else if (businesses is List && businesses.isEmpty) {
-        await prefs.remove('active_business_id');
-        await prefs.remove('active_business_name');
-        await prefs.remove('active_branch_id');
-        await prefs.remove('branch_name');
-        await prefs.remove('branch_code');
-      }
       return {
         'user': user,
         'businesses': businesses,
       };
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 401) {
+        try {
+          await SecureTokenStorage().clearToken();
+        } catch (_) {}
+        return null;
+      }
+      // Preserve cached session on network/timeout/5xx drops so offline banner handles retry.
+      ApiClient().onConnectivityChanged?.call(false);
+      return _buildOfflineCachedSession(prefs);
     } catch (_) {
-      return null;
+      ApiClient().onConnectivityChanged?.call(false);
+      return _buildOfflineCachedSession(prefs);
     }
   }
 
+  Map<String, dynamic> _buildOfflineCachedSession(SharedPreferences prefs) {
+    final cachedUserId = prefs.getString('user_id');
+    final cachedName = prefs.getString('user_name') ?? '';
+    final cachedEmail = prefs.getString('user_email') ?? '';
+    final cachedRole = prefs.getString('user_role') ?? 'staff';
+    final cachedAvatar = prefs.getString('user_avatar');
+
+    final user = <String, dynamic>{
+      if (cachedUserId != null && cachedUserId.isNotEmpty) 'id': cachedUserId,
+      'name': cachedName,
+      'email': cachedEmail,
+      'role': cachedRole,
+      if (cachedAvatar != null && cachedAvatar.isNotEmpty)
+        'avatar_url': cachedAvatar,
+    };
+
+    final rawBizId = prefs.get('active_business_id');
+    final bizId = rawBizId == null
+        ? null
+        : int.tryParse(rawBizId.toString().trim());
+    final bizName = prefs.getString('active_business_name') ?? '';
+    final rawBranchId = prefs.get('active_branch_id');
+    final branchId = rawBranchId == null
+        ? null
+        : int.tryParse(rawBranchId.toString().trim());
+    final branchName = prefs.getString('branch_name') ?? '';
+    final branchCode = prefs.getString('branch_code');
+
+    final businesses = <Map<String, dynamic>>[];
+    if (bizId != null && bizId > 0) {
+      final branches = <Map<String, dynamic>>[];
+      if (branchId != null && branchId > 0) {
+        branches.add({
+          'id': branchId,
+          'name': branchName,
+          if (branchCode != null && branchCode.isNotEmpty) 'code': branchCode,
+        });
+      }
+      businesses.add({
+        'id': bizId,
+        'name': bizName,
+        'role': cachedRole,
+        'branches': branches,
+      });
+    }
+
+    return {
+      'user': user,
+      'businesses': businesses,
+      'is_offline_fallback': true,
+    };
+  }
+
   Future<Map<String, dynamic>> fetchRentalRules(int businessId) async {
-    final response = await _client.dio.get(ApiConstants.businessRentalRules(businessId));
+    final response = await _dio.get(ApiConstants.businessRentalRules(businessId));
     final data = response.data['data'];
     return data is Map ? Map<String, dynamic>.from(data) : {};
   }
 
   Future<Map<String, dynamic>> updateRentalRules(int businessId, Map<String, dynamic> payload) async {
-    final response = await _client.dio.put(
+    final response = await _dio.put(
       ApiConstants.businessRentalRules(businessId),
       data: payload,
     );
@@ -597,7 +587,7 @@ class AuthRepository {
   }
 
   Future<Map<String, dynamic>> fetchBranchBookingRules(int branchId) async {
-    final response = await _client.dio.get(ApiConstants.branchBookingRules(branchId));
+    final response = await _dio.get(ApiConstants.branchBookingRules(branchId));
     final data = response.data['data'];
     return data is Map ? Map<String, dynamic>.from(data) : {};
   }
@@ -606,7 +596,7 @@ class AuthRepository {
     int branchId,
     Map<String, dynamic> payload,
   ) async {
-    final response = await _client.dio.put(
+    final response = await _dio.put(
       ApiConstants.branchBookingRules(branchId),
       data: payload,
     );
@@ -625,7 +615,7 @@ class AuthRepository {
       payload['phone'] = phone;
     }
 
-    final response = await _client.dio.put(
+    final response = await _dio.put(
       ApiConstants.updateProfile,
       data: payload,
     );
@@ -654,7 +644,7 @@ class AuthRepository {
       payload['current_password'] = currentPassword;
     }
 
-    final response = await _client.dio.put(
+    final response = await _dio.put(
       ApiConstants.updatePassword,
       data: payload,
     );
@@ -665,10 +655,9 @@ class AuthRepository {
   Future<void> logout() async {
     final isTesting =
         WidgetsBinding.instance.runtimeType.toString().contains('Test');
-    ApiClient.isLoggingOut = true;
     try {
       if (!isTesting) {
-        await _client.dio
+        await _dio
             .post(
               ApiConstants.logout,
               options: Options(
@@ -693,8 +682,6 @@ class AuthRepository {
         final prefs = await SharedPreferences.getInstance();
         await _clearStaleSessionPrefs(prefs);
       } catch (_) {}
-
-      ApiClient.isLoggingOut = false;
     }
   }
 
@@ -702,13 +689,15 @@ class AuthRepository {
 
   Future<void> completeWalkthrough({String? userId}) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('has_completed_walkthrough_v1', true);
-    if (userId != null && userId.isNotEmpty) {
-      await prefs.setBool('has_completed_walkthrough_v1_$userId', true);
+    final trimmedId = userId?.trim();
+    if (trimmedId != null && trimmedId.isNotEmpty) {
+      await prefs.setBool('has_completed_walkthrough_v1_$trimmedId', true);
+    } else {
+      await prefs.setBool('has_completed_walkthrough_v1', true);
     }
 
     try {
-      await _client.dio.post(ApiConstants.completeWalkthrough);
+      await _dio.post(ApiConstants.completeWalkthrough);
     } catch (_) {
       // Offline fallback preserves local SharedPreferences flag
     }
@@ -716,9 +705,9 @@ class AuthRepository {
 
   Future<bool> isWalkthroughCompleted({String? userId}) async {
     final prefs = await SharedPreferences.getInstance();
-    if (userId != null && userId.isNotEmpty) {
-      final perUser = prefs.getBool('has_completed_walkthrough_v1_$userId');
-      if (perUser != null) return perUser;
+    final trimmedId = userId?.trim();
+    if (trimmedId != null && trimmedId.isNotEmpty) {
+      return prefs.getBool('has_completed_walkthrough_v1_$trimmedId') ?? false;
     }
     return prefs.getBool('has_completed_walkthrough_v1') ?? false;
   }

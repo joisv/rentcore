@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io' show Platform;
-import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:print_bluetooth_thermal/print_bluetooth_thermal.dart';
 import '../models/thermal_printer_models.dart';
@@ -22,7 +21,6 @@ class MockPrinterDriver implements PrinterBluetoothDriver {
   MockPrinterDriver({this.simulateDelays = false});
 
   bool _connected = false;
-  String? _connectedAddress;
 
   final List<ThermalPrinterDevice> _mockBonded = [
     const ThermalPrinterDevice(
@@ -81,7 +79,6 @@ class MockPrinterDriver implements PrinterBluetoothDriver {
   Future<bool> connect(String address) async {
     if (simulateDelays) await Future.delayed(const Duration(milliseconds: 300));
     _connected = true;
-    _connectedAddress = address;
     return true;
   }
 
@@ -89,7 +86,6 @@ class MockPrinterDriver implements PrinterBluetoothDriver {
   Future<bool> disconnect() async {
     if (simulateDelays) await Future.delayed(const Duration(milliseconds: 150));
     _connected = false;
-    _connectedAddress = null;
     return true;
   }
 
@@ -113,7 +109,7 @@ class PlatformBluetoothDriver implements PrinterBluetoothDriver {
   Future<bool> checkAndRequestPermissions() async {
     try {
       if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) {
-        return _fallbackMock.checkAndRequestPermissions();
+        return await _fallbackMock.checkAndRequestPermissions();
       }
       return await PrintBluetoothThermal.isPermissionBluetoothGranted;
     } catch (e) {
@@ -126,7 +122,7 @@ class PlatformBluetoothDriver implements PrinterBluetoothDriver {
   Future<bool> isBluetoothAvailable() async {
     try {
       if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) {
-        return _fallbackMock.isBluetoothAvailable();
+        return await _fallbackMock.isBluetoothAvailable();
       }
       return await PrintBluetoothThermal.bluetoothEnabled;
     } catch (e) {
@@ -139,7 +135,7 @@ class PlatformBluetoothDriver implements PrinterBluetoothDriver {
   Future<List<ThermalPrinterDevice>> getBondedDevices() async {
     try {
       if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) {
-        return _fallbackMock.getBondedDevices();
+        return await _fallbackMock.getBondedDevices();
       }
       final pairedList = await PrintBluetoothThermal.pairedBluetooths;
       return pairedList.map((d) {
@@ -160,7 +156,7 @@ class PlatformBluetoothDriver implements PrinterBluetoothDriver {
   Future<List<ThermalPrinterDevice>> startDiscovery({Duration timeout = const Duration(seconds: 4)}) async {
     try {
       if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) {
-        return _fallbackMock.startDiscovery(timeout: timeout);
+        return await _fallbackMock.startDiscovery(timeout: timeout);
       }
       // PrintBluetoothThermal scan
       // Note: On Android, paired devices are retrieved first, then discovery is initiated.
@@ -176,7 +172,7 @@ class PlatformBluetoothDriver implements PrinterBluetoothDriver {
   Future<bool> connect(String address) async {
     try {
       if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) {
-        return _fallbackMock.connect(address);
+        return await _fallbackMock.connect(address);
       }
       final bool result = await PrintBluetoothThermal.connect(macPrinterAddress: address);
       return result;
@@ -190,7 +186,7 @@ class PlatformBluetoothDriver implements PrinterBluetoothDriver {
   Future<bool> disconnect() async {
     try {
       if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) {
-        return _fallbackMock.disconnect();
+        return await _fallbackMock.disconnect();
       }
       return await PrintBluetoothThermal.disconnect;
     } catch (e) {
@@ -210,7 +206,7 @@ class PlatformBluetoothDriver implements PrinterBluetoothDriver {
   Future<bool> writeBytes(Uint8List bytes) async {
     try {
       if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) {
-        return _fallbackMock.writeBytes(bytes);
+        return await _fallbackMock.writeBytes(bytes);
       }
       final bool result = await PrintBluetoothThermal.writeBytes(toPluginPayload(bytes));
       debugPrint('[PlatformBluetoothDriver] writeBytes(${bytes.length} bytes) -> $result');
@@ -225,7 +221,7 @@ class PlatformBluetoothDriver implements PrinterBluetoothDriver {
   Future<bool> isConnected() async {
     try {
       if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) {
-        return _fallbackMock.isConnected();
+        return await _fallbackMock.isConnected();
       }
       return await PrintBluetoothThermal.connectionStatus;
     } catch (e) {

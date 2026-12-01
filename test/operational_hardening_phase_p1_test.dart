@@ -2,8 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sewakasir/core/constants/navigation_keys.dart';
-import 'package:sewakasir/features/auth/providers/auth_provider.dart';
-import 'package:sewakasir/features/auth/providers/business_provider.dart';
 import 'package:sewakasir/features/cashier/data/cashier_repository.dart';
 import 'package:sewakasir/features/cashier/presentation/pos_transaction_detail_sheet.dart';
 import 'package:sewakasir/features/cashier/presentation/widgets/add_branch_expense_modal.dart';
@@ -18,6 +16,7 @@ class _FakeFailingPinCashierRepository extends CashierRepository {
     required int transactionId,
     required String reason,
     String? managerPin,
+    String? idempotencyKey,
   }) async {
     attempts++;
     throw Exception('PIN Manager salah atau otorisasi ditolak.');

@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -58,6 +59,7 @@ class _FakeGateBookingRepository extends BookingRepository {
     String? search,
     int? branchId,
     bool allBranches = false,
+    CancelToken? cancelToken,
   }) async => [];
 
   @override
@@ -73,13 +75,14 @@ class _FakeGateAssetRepository extends AssetRepository {
     String? search,
     int page = 1,
     bool allBranches = false,
+    CancelToken? cancelToken,
   }) async => [];
 
   @override
   Future<List<Map<String, dynamic>>> fetchCategories() async => [];
 
   @override
-  Future<List<Map<String, dynamic>>> fetchProducts({int? categoryId, String? search}) async => [];
+  Future<List<Map<String, dynamic>>> fetchProducts({int? categoryId, String? search, CancelToken? cancelToken}) async => [];
 }
 
 void main() {

@@ -54,9 +54,6 @@ final dashboardKpiProvider = FutureProvider.autoDispose<Map<String, dynamic>>((
   return repo.fetchKpi(branchId: bizState.activeBranchId);
 });
 
-/// Alias for dashboardSummaryProvider
-final dashboardSummaryProvider = dashboardKpiProvider;
-
 final dashboardQueueBookingsProvider =
     FutureProvider.autoDispose<List<Map<String, dynamic>>>((ref) async {
       final bizState = ref.watch(businessProvider);
@@ -64,9 +61,8 @@ final dashboardQueueBookingsProvider =
         return [];
       }
       final repo = ref.watch(bookingRepositoryProvider);
-      try {
-        return await repo.fetchBookings(branchId: bizState.activeBranchId);
-      } catch (_) {
-        return [];
-      }
+      return repo.fetchBookings(
+        branchId: bizState.activeBranchId,
+        allBranches: bizState.isConsolidated,
+      );
     });

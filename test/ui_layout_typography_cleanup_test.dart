@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:sewakasir/core/theme/app_theme.dart';
+import 'package:sewakasir/core/utils/date_formatter.dart';
 import 'package:sewakasir/features/auth/providers/auth_provider.dart';
 import 'package:sewakasir/features/auth/providers/business_provider.dart';
 import 'package:sewakasir/features/cashier/presentation/pos_transaction_detail_sheet.dart';
@@ -10,12 +11,21 @@ import 'package:sewakasir/features/cashier/providers/cashier_provider.dart';
 import 'package:sewakasir/features/home/data/dashboard_repository.dart';
 import 'package:sewakasir/features/home/presentation/home_screen.dart';
 import 'package:sewakasir/features/home/providers/dashboard_provider.dart';
+import 'package:sewakasir/features/notifications/providers/notification_provider.dart';
 import 'package:sewakasir/features/organization/presentation/payment_method_settings_screen.dart';
 import 'package:sewakasir/features/vouchers/data/voucher_repository.dart';
 import 'package:sewakasir/features/vouchers/presentation/voucher_form_dialog.dart';
 import 'package:sewakasir/features/vouchers/presentation/voucher_screen.dart';
 import 'package:sewakasir/features/vouchers/providers/voucher_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+class _IdleNotificationNotifier extends NotificationNotifier {
+  @override
+  NotificationState build() => const NotificationState();
+
+  @override
+  Future<void> fetchUnreadCountOnly() async {}
+}
 
 class _MockVoucherRepo extends VoucherRepository {
   final List<Map<String, dynamic>> mockVouchers;
@@ -263,7 +273,7 @@ void main() {
 
       // Verify Header without POS monitor icon
       expect(find.text('Rincian Transaksi'), findsOneWidget);
-      expect(find.byIcon(Icons.inventory_2_outlined), findsNothing);
+      expect(find.byIcon(Icons.point_of_sale_rounded), findsNothing);
 
       // Verify Customer & Staff rendered without avatar prefix icons
       expect(find.text('Fauzi Ramadhan'), findsOneWidget);
@@ -278,8 +288,10 @@ void main() {
       expect(find.text('Riwayat Pembayaran'), findsOneWidget);
       expect(find.textContaining('QRIS • Sewa Kontrak'), findsOneWidget);
 
-      // Verify Formatted Date: 31 Okt 2026, 07:58 (instead of raw ISO string)
-      expect(find.textContaining('31 Okt 2026, 07:58'), findsOneWidget);
+      // Verify formatted local date (instead of raw ISO string)
+      final expectedLocalDate = DateFormatter.formatFull('2026-10-31T07:58:49.000000Z');
+      expect(find.textContaining(expectedLocalDate), findsOneWidget);
+      expect(find.textContaining('2026-10-31T07:58'), findsNothing);
     });
 
     testWidgets('4. PaymentMethodSettingsScreen eliminates icons preceding headers and updates copywriting', (tester) async {
@@ -350,6 +362,8 @@ void main() {
         ProviderScope(
           overrides: [
             dashboardRepositoryProvider.overrideWithValue(_MockDashboardRepo(alerts)),
+            dashboardQueueBookingsProvider.overrideWith((ref) => Future.value(const [])),
+            notificationProvider.overrideWith(_IdleNotificationNotifier.new),
             businessProvider.overrideWith(() => _FixedBusinessNotifier()),
             authProvider.overrideWith(() => _FixedAuthNotifier()),
           ],
@@ -366,7 +380,7 @@ void main() {
 
       // Verify formatted overdue alert line
       expect(find.text('1 Unit Terlambat'), findsOneWidget);
-      expect(find.textContaining('Lihat Semua'), findsOneWidget);
+      expect(find.textContaining('Detail'), findsOneWidget);
       expect(find.text('PERINGATAN KETERLAMBATAN (1 UNIT)'), findsNothing);
     });
   });

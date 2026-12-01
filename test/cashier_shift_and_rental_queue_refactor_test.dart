@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -5,7 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:sewakasir/core/theme/app_theme.dart';
-import 'package:sewakasir/features/auth/providers/auth_provider.dart';
 import 'package:sewakasir/features/auth/providers/business_provider.dart';
 import 'package:sewakasir/features/bookings/data/booking_repository.dart';
 import 'package:sewakasir/features/bookings/presentation/bookings_screen.dart';
@@ -116,6 +116,7 @@ class _FakeCashierShiftRepo extends CashierRepository {
     String? differenceReason,
     String? closingNotes,
     int? branchId,
+    String? idempotencyKey,
   }) async {
     shiftClosedCalled = true;
     final res = {
@@ -157,6 +158,7 @@ class _FakeBookingRepoForQueue extends BookingRepository {
     String? search,
     int? branchId,
     bool allBranches = false,
+    CancelToken? cancelToken,
   }) async {
     var result = List<Map<String, dynamic>>.from(bookings);
     if (status != null && status != 'all') {
@@ -230,8 +232,8 @@ void main() {
 
         await tester.pumpAndSettle();
 
-        // Verify the 2 tab headers
-        expect(find.text('Shift Aktif'), findsOneWidget);
+        // Verify the 2 flat tab headers
+        expect(find.text('Kasir'), findsOneWidget);
         expect(find.text('Riwayat Shift'), findsOneWidget);
 
         // Verify old tab headers are completely absent
@@ -241,7 +243,7 @@ void main() {
     );
 
     testWidgets(
-      '2. Tab 1: Shift Aktif displays Active Session Info, Real-Time Cash Summary & Quick Actions',
+      '2. Tab 1: Kasir displays Active Session Info, Real-Time Cash Summary & Quick Actions',
       (tester) async {
         final repo = _FakeCashierShiftRepo();
 
@@ -273,24 +275,19 @@ void main() {
         expect(find.text('Modal Kas Awal'), findsOneWidget);
         expect(find.text('Rp 500.000'), findsWidgets);
 
-        // Real-Time Cash Summary
+        // Real-Time Cash Summary (no redundant sublabels, untruncated Total Non-Tunai)
         expect(find.text('Kas Masuk Tunai'), findsOneWidget);
         expect(find.text('Rp 1.500.000'), findsWidgets);
-        expect(
-          find.text('Total Non-Tunai (QRIS / Bank / EDC)'),
-          findsOneWidget,
-        );
+        expect(find.text('Total Non-Tunai'), findsOneWidget);
         expect(find.text('Rp 1.000.000'), findsWidgets);
-        expect(
-          find.text('Beban Pengeluaran Cabang (Kas Laci)'),
-          findsOneWidget,
-        );
+        expect(find.text('Beban Kas Keluar (Laci)'), findsOneWidget);
         expect(find.text('-Rp 50.000'), findsOneWidget);
-        expect(find.text('Total Fisik Kas Wajib di Laci'), findsOneWidget);
+        expect(find.text('Total Kas Wajib di Laci'), findsOneWidget);
+        expect(find.text('Total Fisik Kas Wajib di Laci'), findsNothing);
         expect(find.text('Rp 1.950.000'), findsWidgets);
 
-        // Quick Action Bar
-        expect(find.text('+ Catat Beban Pengeluaran'), findsOneWidget);
+        // Open Shift Action Bar
+        expect(find.text('+ Catat Kas Keluar'), findsOneWidget);
         expect(find.text('Tutup Shift & Closing'), findsNothing);
         expect(find.text('Tutup Shift'), findsOneWidget);
 
@@ -385,12 +382,12 @@ void main() {
         expect(find.text('Kas Terhitung'), findsNWidgets(3));
         expect(find.text('Selisih'), findsNWidgets(3));
 
-        // Verify Action buttons on shift cards
-        expect(find.text('Lihat Rekap Lengkap'), findsNWidgets(3));
+        // Verify Action buttons on shift cards (clean icon-free Lihat Rekap & Cetak Ulang Struk)
+        expect(find.text('Lihat Rekap'), findsNWidgets(3));
         expect(find.text('Cetak Ulang Struk'), findsNWidgets(3));
 
-        // Tap 'Lihat Rekap Lengkap' on the second card (Shift 97 with discrepancy)
-        final rekapBtn = find.text('Lihat Rekap Lengkap').at(1);
+        // Tap 'Lihat Rekap' on the second card (Shift 97 with discrepancy)
+        final rekapBtn = find.text('Lihat Rekap').at(1);
         await tester.ensureVisible(rekapBtn);
         await tester.tap(rekapBtn);
         await tester.pumpAndSettle();
@@ -603,13 +600,13 @@ void main() {
         );
 
         // Verify Action Buttons existence:
-        // "Rincian", "Kembalikan", "Bayar", and "Cetak Struk"
+        // "Rincian", "Kembalikan", "Serahkan Unit", and "Cetak Struk"
         expect(find.text('Rincian'), findsWidgets);
         expect(find.text('Kembalikan'), findsWidgets);
         expect(
-          find.text('Bayar'),
+          find.text('Serahkan Unit'),
           findsOneWidget,
-        ); // For RC-PENDING-03 which is unpaid
+        ); // For RC-PENDING-03 which awaits handover
         expect(find.text('Cetak Struk'), findsWidgets);
 
         // Tap 'Rincian' on the first booking
@@ -684,7 +681,7 @@ void main() {
 
         // Verify closing slip print dialog opened
         expect(find.byType(ThermalReceiptPreviewDialog), findsOneWidget);
-        expect(find.text('Struk Tutup Shift Kasir'), findsOneWidget);
+        expect(find.text('Hasil Rekonsiliasi Tutup Shift'), findsOneWidget);
 
         // Dismiss print dialog
         await tester.tap(

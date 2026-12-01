@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -83,6 +84,7 @@ class _FakeBookingRepository extends BookingRepository {
     int? branchId,
     int? categoryId,
     String? search,
+    CancelToken? cancelToken,
   }) async {
     availabilityCalls++;
     return [
@@ -213,7 +215,7 @@ void main() {
         expect(find.byKey(const Key('mode_scheduled_booking_tab')), findsNothing);
 
         // Form starts directly on Unit Selection & shows inline Waktu Mulai row
-        expect(find.text('MODEL PERANGKAT'), findsOneWidget);
+        expect(find.text('JENIS / MODEL BARANG'), findsOneWidget);
         expect(find.text('WAKTU MULAI'), findsOneWidget);
         expect(find.text('Mulai Sekarang'), findsOneWidget);
         expect(find.text('Jadwalkan ›'), findsOneWidget);
@@ -234,7 +236,7 @@ void main() {
         expect(find.byIcon(Icons.event_rounded), findsOneWidget);
         expect(find.text('Booking Terjadwal'), findsOneWidget);
         expect(find.text('Sekarang'), findsOneWidget);
-        expect(find.text('MODEL PERANGKAT'), findsOneWidget);
+        expect(find.text('JENIS / MODEL BARANG'), findsOneWidget);
         expect(find.text('Tersedia 2 dari 3 unit'), findsOneWidget);
 
         // Reset via "Sekarang" returns seamlessly to immediate rental
@@ -245,7 +247,7 @@ void main() {
 
         expect(find.text('Mulai Sekarang'), findsOneWidget);
         expect(find.text('Jadwalkan ›'), findsOneWidget);
-        expect(find.text('MODEL PERANGKAT'), findsOneWidget);
+        expect(find.text('JENIS / MODEL BARANG'), findsOneWidget);
 
         // Immediate rental submits with "Buat Sewa" CTA and no scheduled payment selector
         await tester.tap(find.text('iPhone 15 Pro').first);

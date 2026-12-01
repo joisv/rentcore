@@ -1,14 +1,18 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/app_colors.dart';
+import '../../../core/network/api_client.dart';
 import '../../../core/services/thermal_printer_service.dart';
 import '../../../core/utils/collateral_helper.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/date_formatter.dart';
+import '../../../core/utils/idempotency_helper.dart';
+import '../../../core/utils/string_formatter.dart';
 import '../../../core/widgets/skeleton_loading.dart';
 import '../../../shared/widgets/thermal_receipt_preview_dialog.dart';
 import '../../auth/providers/business_provider.dart';
@@ -205,7 +209,7 @@ class PosTransactionDetailSheet extends ConsumerWidget {
     final rawBranchName =
         (affiliate['name']?.toString() ?? (isCentral ? 'Pusat' : 'Cabang'))
             .trim();
-    final formattedBranch = _formatTitleCase(rawBranchName);
+    final formattedBranch = formatTitleCase(rawBranchName);
     final branchLower = formattedBranch.toLowerCase();
     final branchMetaLabel =
         branchLower.startsWith('cabang') || branchLower.startsWith('pusat')
@@ -1388,17 +1392,6 @@ class PosTransactionDetailSheet extends ConsumerWidget {
     );
   }
 
-  String _formatTitleCase(String raw) {
-    final trimmed = raw.trim();
-    if (trimmed.isEmpty) return trimmed;
-    if (trimmed != trimmed.toLowerCase()) return trimmed;
-    return trimmed
-        .split(RegExp(r'\s+'))
-        .where((w) => w.isNotEmpty)
-        .map((w) => '${w[0].toUpperCase()}${w.substring(1)}')
-        .join(' ');
-  }
-
   Widget _buildDetailKvRow(String label, String value) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1608,6 +1601,7 @@ class _VoidTransactionDialogState
   int _failedAttempts = 0;
   DateTime? _lockoutUntil;
   String? _pinError;
+  String? _voidIdempotencyKey;
   Timer? _countdownTimer;
 
   @override
@@ -1638,13 +1632,40 @@ class _VoidTransactionDialogState
     });
   }
 
+  bool _isPinMismatchError(Object err, String message) {
+    if (message.toLowerCase().contains('pin')) return true;
+    if (err is DioException) {
+      final apiErr = err.error;
+      if (apiErr is ApiException &&
+          apiErr.validationErrors != null &&
+          apiErr.validationErrors!.keys
+              .any((k) => k.toLowerCase().contains('pin'))) {
+        return true;
+      }
+      final data = err.response?.data;
+      if (data is Map) {
+        final errors = data['errors'];
+        if (errors is Map &&
+            errors.keys
+                .any((k) => k.toString().toLowerCase().contains('pin'))) {
+          return true;
+        }
+        final code = data['error_code']?.toString().toLowerCase() ?? '';
+        if (code.contains('pin')) return true;
+      }
+    }
+    return false;
+  }
+
   Future<void> _handleVoidSubmit() async {
+    if (_isSubmitting) return;
     if (!_formKey.currentState!.validate()) return;
     setState(() => _isSubmitting = true);
 
     final p = widget.payment;
     final pCode =
         p['transaction_code'] ?? p['receipt_number'] ?? 'TX-${p['id']}';
+    _voidIdempotencyKey ??= IdempotencyHelper.generateUuidV4();
 
     try {
       final repo = ref.read(cashierRepositoryProvider);
@@ -1654,7 +1675,9 @@ class _VoidTransactionDialogState
         managerPin: _pinController.text.trim().isNotEmpty
             ? _pinController.text.trim()
             : null,
+        idempotencyKey: _voidIdempotencyKey,
       );
+      _voidIdempotencyKey = null;
 
       _countdownTimer?.cancel();
       if (!mounted) return;
@@ -1672,12 +1695,11 @@ class _VoidTransactionDialogState
         ),
       );
     } catch (e) {
-      final errStr = e.toString().replaceFirst(RegExp(r'^Exception:\s*'), '');
-      final isPinError =
-          errStr.toLowerCase().contains('pin') ||
-          errStr.toLowerCase().contains('otorisasi') ||
-          errStr.toLowerCase().contains('unauthorized') ||
-          errStr.contains('403');
+      final errStr = ApiClient.extractErrorMessage(
+        e,
+        fallback: 'Gagal membatalkan transaksi.',
+      );
+      final isPinError = _isPinMismatchError(e, errStr);
 
       if (isPinError) {
         _failedAttempts++;

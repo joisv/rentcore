@@ -38,104 +38,104 @@ class ThermalReceiptEscPosBuilder {
     if (!isEcho) {
       builder.add(ThermalPrinterService.cmdDoubleSize);
     }
-    builder.add(_encode('${data.storeName}\n'));
+    builder.add(encode('${data.storeName}\n'));
     if (!isEcho) {
       builder.add(ThermalPrinterService.cmdNormalSize);
     }
     builder.add(ThermalPrinterService.cmdBoldOff);
 
     if (data.storeTagline.trim().isNotEmpty) {
-      builder.add(_encode('${data.storeTagline.trim()}\n'));
+      builder.add(encode('${data.storeTagline.trim()}\n'));
     }
 
     if (isEcho) {
       final subLine = data.storePhone.trim().isNotEmpty
           ? '${data.branchName} - ${data.storePhone.trim()}'
           : data.branchName;
-      builder.add(_encode('$subLine\n'));
+      builder.add(encode('$subLine\n'));
       if (data.storeAddress.trim().isNotEmpty) {
-        builder.add(_encode('${data.storeAddress.trim()}\n'));
+        builder.add(encode('${data.storeAddress.trim()}\n'));
       }
     } else {
       if (data.branchName.trim().isNotEmpty) {
-        builder.add(_encode('${data.branchName.trim()}\n'));
+        builder.add(encode('${data.branchName.trim()}\n'));
       }
       if (data.storeAddress.trim().isNotEmpty) {
-        builder.add(_encode('${data.storeAddress.trim()}\n'));
+        builder.add(encode('${data.storeAddress.trim()}\n'));
       }
       if (data.storePhone.trim().isNotEmpty) {
-        builder.add(_encode('Telp: ${data.storePhone.trim()}\n'));
+        builder.add(encode('Telp: ${data.storePhone.trim()}\n'));
       }
     }
 
     builder.add(ThermalPrinterService.cmdAlignCenter);
-    builder.add(_encode('$divider\n'));
+    builder.add(encode('$divider\n'));
 
     // 2. Reprint Tag & Document Title
     builder.add(ThermalPrinterService.cmdBoldOn);
     if (data.isReprint) {
-      builder.add(_encode('$reprintTag\n'));
+      builder.add(encode('$reprintTag\n'));
     }
-    builder.add(_encode('${data.title}\n'));
+    builder.add(encode('${data.title}\n'));
     builder.add(ThermalPrinterService.cmdBoldOff);
-    builder.add(_encode('$divider\n'));
+    builder.add(encode('$divider\n'));
 
     // 3. Transaction Metadata
     builder.add(ThermalPrinterService.cmdAlignLeft);
-    builder.add(_encode('${formatTwoColumn('No. Struk', data.transactionCode, width)}\n'));
+    builder.add(encode('${formatTwoColumn('No. Struk', data.transactionCode, width)}\n'));
     if (data.bookingCode != null &&
         data.bookingCode!.trim().isNotEmpty &&
         data.bookingCode!.trim() != data.transactionCode.trim()) {
-      builder.add(_encode('${formatTwoColumn('No. Booking', data.bookingCode!.trim(), width)}\n'));
+      builder.add(encode('${formatTwoColumn('No. Booking', data.bookingCode!.trim(), width)}\n'));
     }
     if (data.printedAt.trim().isNotEmpty) {
-      builder.add(_encode('${formatTwoColumn('Waktu', data.printedAt.trim(), width)}\n'));
+      builder.add(encode('${formatTwoColumn('Waktu', data.printedAt.trim(), width)}\n'));
     }
     if (data.showCashierName && data.cashierName.trim().isNotEmpty) {
-      builder.add(_encode('${formatTwoColumn('Kasir', data.cashierName.trim(), width)}\n'));
+      builder.add(encode('${formatTwoColumn('Kasir', data.cashierName.trim(), width)}\n'));
     }
     if (data.customerName.trim().isNotEmpty) {
-      builder.add(_encode('${formatTwoColumn('Pelanggan', data.customerName.trim(), width)}\n'));
+      builder.add(encode('${formatTwoColumn('Pelanggan', data.customerName.trim(), width)}\n'));
     }
     if (data.showCustomerPhone && data.formattedCustomerPhone.isNotEmpty) {
-      builder.add(_encode('${formatTwoColumn('No. Telp', data.formattedCustomerPhone, width)}\n'));
+      builder.add(encode('${formatTwoColumn('No. Telp', data.formattedCustomerPhone, width)}\n'));
     }
     if (data.rentalPeriodLabel.trim().isNotEmpty) {
-      builder.add(_encode('${formatTwoColumn('Periode', data.rentalPeriodLabel.trim(), width)}\n'));
+      builder.add(encode('${formatTwoColumn('Periode', data.rentalPeriodLabel.trim(), width)}\n'));
     }
     if (data.showCollateralInfo &&
         data.collateralSummary != null &&
         data.collateralSummary!.trim().isNotEmpty) {
-      builder.add(_encode('${formatTwoColumn('Jaminan', data.collateralSummary!.trim(), width)}\n'));
+      builder.add(encode('${formatTwoColumn('Jaminan', data.collateralSummary!.trim(), width)}\n'));
     }
-    builder.add(_encode('$divider\n'));
+    builder.add(encode('$divider\n'));
 
     // 4. Line Items
     if (data.items.isNotEmpty) {
       for (final item in data.items) {
         builder.add(
-          _encode(
+          encode(
             '${formatTwoColumn(item.displayName, formatReceiptCurrency(item.totalPrice), width)}\n',
           ),
         );
         final sub = item.detailSubtitle;
         if (sub != null && sub.isNotEmpty) {
-          builder.add(_encode('  $sub\n'));
+          builder.add(encode('  $sub\n'));
         }
       }
-      builder.add(_encode('$divider\n'));
+      builder.add(encode('$divider\n'));
     }
 
     // 5. Financial & Payment Summary
     if (data.subtotal > 0 &&
         (data.discount > 0 || data.penaltyAmount > 0 || data.items.length > 1)) {
       builder.add(
-        _encode('${formatTwoColumn('Subtotal', formatReceiptCurrency(data.subtotal), width)}\n'),
+        encode('${formatTwoColumn('Subtotal', formatReceiptCurrency(data.subtotal), width)}\n'),
       );
     }
     if (data.discount > 0) {
       builder.add(
-        _encode('${formatTwoColumn('Diskon', '-${formatReceiptCurrency(data.discount)}', width)}\n'),
+        encode('${formatTwoColumn('Diskon', '-${formatReceiptCurrency(data.discount)}', width)}\n'),
       );
     }
     if (data.showPenaltyDetails &&
@@ -144,16 +144,16 @@ class ThermalReceiptEscPosBuilder {
           ? data.calculatedLateFee
           : data.penaltyAmount;
       builder.add(
-        _encode('${formatTwoColumn('Denda Telat', formatReceiptCurrency(grossPenalty), width)}\n'),
+        encode('${formatTwoColumn('Denda Telat', formatReceiptCurrency(grossPenalty), width)}\n'),
       );
       if (data.waivedLateFee > 0) {
         builder.add(
-          _encode('${formatTwoColumn('Keringanan Denda', '-${formatReceiptCurrency(data.waivedLateFee)}', width)}\n'),
+          encode('${formatTwoColumn('Keringanan Denda', '-${formatReceiptCurrency(data.waivedLateFee)}', width)}\n'),
         );
         if (data.lateFeeWaiverReason != null &&
             data.lateFeeWaiverReason!.trim().isNotEmpty) {
           builder.add(
-            _encode('${formatTwoColumn('Alasan', data.lateFeeWaiverReason!.trim(), width)}\n'),
+            encode('${formatTwoColumn('Alasan', data.lateFeeWaiverReason!.trim(), width)}\n'),
           );
         }
       }
@@ -161,39 +161,39 @@ class ThermalReceiptEscPosBuilder {
 
     builder.add(ThermalPrinterService.cmdBoldOn);
     builder.add(
-      _encode('${formatTwoColumn('TOTAL', formatReceiptCurrency(data.totalAmount), width)}\n'),
+      encode('${formatTwoColumn('TOTAL', formatReceiptCurrency(data.totalAmount), width)}\n'),
     );
     builder.add(ThermalPrinterService.cmdBoldOff);
 
     builder.add(
-      _encode('${formatTwoColumn('Metode', data.paymentMethodLabel, width)}\n'),
+      encode('${formatTwoColumn('Metode', data.paymentMethodLabel, width)}\n'),
     );
     if (data.showChangeDue && data.paidAmount > 0) {
       builder.add(
-        _encode('${formatTwoColumn('Dibayar', formatReceiptCurrency(data.paidAmount), width)}\n'),
+        encode('${formatTwoColumn('Dibayar', formatReceiptCurrency(data.paidAmount), width)}\n'),
       );
       if (data.changeAmount > 0 ||
           data.paymentMethodLabel.toLowerCase() == 'tunai') {
         builder.add(
-          _encode('${formatTwoColumn('Kembalian', formatReceiptCurrency(data.changeAmount), width)}\n'),
+          encode('${formatTwoColumn('Kembalian', formatReceiptCurrency(data.changeAmount), width)}\n'),
         );
       }
     }
 
     builder.add(ThermalPrinterService.cmdBoldOn);
     if (data.isPartialOrDownPayment) {
-      builder.add(_encode('STATUS: DP (BELUM LUNAS)\n'));
+      builder.add(encode('STATUS: DP (BELUM LUNAS)\n'));
       builder.add(ThermalPrinterService.cmdBoldOff);
       if (data.remainingBalance > 0) {
         builder.add(
-          _encode('${formatTwoColumn('Sisa Tagihan', formatReceiptCurrency(data.remainingBalance), width)}\n'),
+          encode('${formatTwoColumn('Sisa Tagihan', formatReceiptCurrency(data.remainingBalance), width)}\n'),
         );
       }
     } else {
-      builder.add(_encode('STATUS: LUNAS\n'));
+      builder.add(encode('STATUS: LUNAS\n'));
       builder.add(ThermalPrinterService.cmdBoldOff);
     }
-    builder.add(_encode('$divider\n'));
+    builder.add(encode('$divider\n'));
 
     // 6. Optional QR Code
     final qrString = data.effectiveQrData;
@@ -206,18 +206,18 @@ class ThermalReceiptEscPosBuilder {
           useRasterQr: data.useRasterQr,
         ),
       );
-      builder.add(_encode('$qrString\n\n'));
+      builder.add(encode('$qrString\n\n'));
     }
 
     // 7. Return Terms & Footer Note
     builder.add(ThermalPrinterService.cmdAlignCenter);
     if (data.showReturnTerms && data.returnTermsText.trim().isNotEmpty) {
-      builder.add(_encode('${data.returnTermsText.trim()}\n'));
+      builder.add(encode('${data.returnTermsText.trim()}\n'));
     }
     if (data.footerNote.trim().isNotEmpty) {
-      builder.add(_encode('${data.footerNote.trim()}\n'));
+      builder.add(encode('${data.footerNote.trim()}\n'));
     }
-    builder.add(_encode('$divider\n'));
+    builder.add(encode('$divider\n'));
 
     // Feed & Cut
     final feed = data.extraFeedLines.clamp(0, 15);
@@ -299,7 +299,7 @@ class ThermalReceiptEscPosBuilder {
         .replaceAll('\u00A0', ' ');
   }
 
-  static List<int> _encode(String text) {
+  static List<int> encode(String text) {
     return const Latin1Codec(allowInvalid: true).encode(sanitizeText(text));
   }
 }

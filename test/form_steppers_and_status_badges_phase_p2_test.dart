@@ -279,7 +279,7 @@ void main() {
       await tester.tap(find.text('Kembali'));
       await tester.pumpAndSettle();
 
-      expect(find.text('MODEL PERANGKAT'), findsOneWidget);
+      expect(find.text('JENIS / MODEL BARANG'), findsOneWidget);
     });
   });
 }

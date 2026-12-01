@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sewakasir/core/widgets/animated_success_checkmark.dart';
 import 'package:sewakasir/features/cashier/data/cashier_repository.dart';
 import 'package:sewakasir/features/cashier/providers/cashier_provider.dart';
 import 'package:sewakasir/features/payments/models/payment_context.dart';
@@ -85,61 +84,7 @@ void main() {
     });
 
     testWidgets(
-      'AnimatedSuccessCheckmark triggers mediumImpact haptic on mount and maintains fixed 88x88 size across animation frames',
-      (tester) async {
-        final hapticCalls = <MethodCall>[];
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-            .setMockMethodCallHandler(SystemChannels.platform, (call) async {
-          if (call.method == 'HapticFeedback.vibrate') {
-            hapticCalls.add(call);
-          }
-          return null;
-        });
-
-        await tester.pumpWidget(
-          const MaterialApp(
-            home: Scaffold(
-              body: Center(
-                child: AnimatedSuccessCheckmark(size: 88),
-              ),
-            ),
-          ),
-        );
-
-        expect(hapticCalls.length, 1);
-        expect(hapticCalls.first.arguments, 'HapticFeedbackType.mediumImpact');
-
-        final badgeFinder = find.byType(AnimatedSuccessCheckmark);
-        expect(badgeFinder, findsOneWidget);
-        expect(tester.getSize(badgeFinder), const Size(88, 88));
-
-        // Verify CustomPaint is mounted inside the badge
-        expect(
-          find.descendant(
-            of: badgeFinder,
-            matching: find.byType(CustomPaint),
-          ),
-          findsOneWidget,
-        );
-
-        // Advance through key keyframes (200ms, 350ms, 520ms, 700ms) with zero layout shift
-        await tester.pump(const Duration(milliseconds: 200));
-        expect(tester.getSize(badgeFinder), const Size(88, 88));
-
-        await tester.pump(const Duration(milliseconds: 150)); // 350ms
-        expect(tester.getSize(badgeFinder), const Size(88, 88));
-
-        await tester.pump(const Duration(milliseconds: 170)); // 520ms
-        expect(tester.getSize(badgeFinder), const Size(88, 88));
-
-        await tester.pump(const Duration(milliseconds: 180)); // 700ms
-        expect(tester.getSize(badgeFinder), const Size(88, 88));
-        expect(tester.takeException(), isNull);
-      },
-    );
-
-    testWidgets(
-      'PaymentPage renders AnimatedSuccessCheckmark(size: 88) and staggers header, receipt card, and action buttons smoothly without overflow',
+      'PaymentPage renders success squircle badge and staggers header, receipt card, and action buttons smoothly without overflow',
       (tester) async {
         final hapticCalls = <MethodCall>[];
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger

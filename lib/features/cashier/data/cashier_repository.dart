@@ -18,13 +18,8 @@ class CashierApiException implements Exception {
 }
 
 class CashierRepository {
-  final ApiClient _client = ApiClient();
-  String? _pendingCloseShiftIdempotencyKey;
-
-  /// Attach a per-submission idempotency key for the next [closeShift] call.
-  void attachCloseShiftIdempotencyKey(String? key) {
-    _pendingCloseShiftIdempotencyKey = key;
-  }
+  final Dio _dio;
+  CashierRepository({Dio? dio}) : _dio = dio ?? ApiClient().dio;
 
   Future<Map<String, dynamic>> fetchClosingSummary({
     int? branchId,
@@ -53,7 +48,7 @@ class CashierRepository {
     } else if (date != null && date.isNotEmpty) {
       queryParams['date'] = date;
     }
-    final response = await _client.dio.get(
+    final response = await _dio.get(
       ApiConstants.closingSummary,
       queryParameters: queryParams.isNotEmpty ? queryParams : null,
       options: headers.isNotEmpty ? Options(headers: headers) : null,
@@ -70,9 +65,13 @@ class CashierRepository {
   }) async {
     final queryParams = <String, dynamic>{};
     if (branchId != null) queryParams['branch_id'] = branchId;
-    final response = await _client.dio.get(
+    final headers = <String, dynamic>{
+      'X-Branch-Id': branchId?.toString() ?? '',
+    };
+    final response = await _dio.get(
       ApiConstants.paymentMethods,
       queryParameters: queryParams.isNotEmpty ? queryParams : null,
+      options: Options(headers: headers),
     );
     final data = response.data['data'];
     if (data is List) {
@@ -83,9 +82,13 @@ class CashierRepository {
 
   Future<Map<String, dynamic>> fetchPaymentSettings({int? branchId}) async {
     final queryParams = <String, dynamic>{'branch_id': branchId ?? 'all'};
-    final response = await _client.dio.get(
+    final headers = <String, dynamic>{
+      'X-Branch-Id': branchId?.toString() ?? '',
+    };
+    final response = await _dio.get(
       ApiConstants.paymentSettings,
       queryParameters: queryParams,
+      options: Options(headers: headers),
     );
     final data = response.data['data'];
     if (data is Map) {
@@ -95,7 +98,7 @@ class CashierRepository {
   }
 
   Future<Map<String, dynamic>> updatePaymentSettings(dynamic payload) async {
-    final response = await _client.dio.request(
+    final response = await _dio.request(
       ApiConstants.paymentSettings,
       data: payload,
       options: Options(method: payload is FormData ? 'POST' : 'PUT'),
@@ -131,7 +134,7 @@ class CashierRepository {
   }) async {
     final payload = <String, dynamic>{
       'booking_id': bookingId,
-      if (paymentMethodId != null) 'payment_method_id': paymentMethodId,
+      'payment_method_id': ?paymentMethodId,
       if (paymentMethodCode != null && paymentMethodCode.trim().isNotEmpty) ...{
         'payment_method': paymentMethodCode.trim().toLowerCase(),
         'payment_channel': paymentMethodCode.trim().toLowerCase(),
@@ -177,7 +180,7 @@ class CashierRepository {
       'X-Idempotency-Key': effectiveKey,
     };
 
-    final response = await _client.dio.post(
+    final response = await _dio.post(
       ApiConstants.cashierPay,
       data: payload,
       options: headers.isNotEmpty ? Options(headers: headers) : null,
@@ -189,19 +192,31 @@ class CashierRepository {
     return {};
   }
 
+  String _resolveIdempotencyKey(String? idempotencyKey) {
+    return (idempotencyKey != null && idempotencyKey.trim().isNotEmpty)
+        ? idempotencyKey.trim()
+        : IdempotencyHelper.generateUuidV4();
+  }
+
   Future<Map<String, dynamic>> voidTransaction({
     required int transactionId,
     required String reason,
     String? managerPin,
+    String? idempotencyKey,
   }) async {
-    final payload = <String, dynamic>{'reason': reason};
+    final effectiveKey = _resolveIdempotencyKey(idempotencyKey);
+    final payload = <String, dynamic>{
+      'reason': reason,
+      'idempotency_key': effectiveKey,
+    };
     if (managerPin != null && managerPin.isNotEmpty) {
       payload['manager_pin'] = managerPin;
     }
 
-    final response = await _client.dio.post(
+    final response = await _dio.post(
       ApiConstants.voidTransaction(transactionId),
       data: payload,
+      options: Options(headers: {'X-Idempotency-Key': effectiveKey}),
     );
     final data = response.data['data'];
     if (data is Map) {
@@ -214,15 +229,21 @@ class CashierRepository {
     required int expenseId,
     required String reason,
     String? managerPin,
+    String? idempotencyKey,
   }) async {
-    final payload = <String, dynamic>{'reason': reason};
+    final effectiveKey = _resolveIdempotencyKey(idempotencyKey);
+    final payload = <String, dynamic>{
+      'reason': reason,
+      'idempotency_key': effectiveKey,
+    };
     if (managerPin != null && managerPin.isNotEmpty) {
       payload['manager_pin'] = managerPin;
     }
 
-    final response = await _client.dio.post(
+    final response = await _dio.post(
       ApiConstants.voidExpense(expenseId),
       data: payload,
+      options: Options(headers: {'X-Idempotency-Key': effectiveKey}),
     );
     final data = response.data['data'];
     if (data is Map) {
@@ -234,7 +255,7 @@ class CashierRepository {
   Future<Map<String, dynamic>> fetchReceipt(
     dynamic transactionOrReceiptId,
   ) async {
-    final response = await _client.dio.get(
+    final response = await _dio.get(
       ApiConstants.cashierReceipt(transactionOrReceiptId),
     );
     final data = response.data['data'];
@@ -266,7 +287,7 @@ class CashierRepository {
     if (paymentStatus != null && paymentStatus.isNotEmpty) {
       queryParams['payment_status'] = paymentStatus;
     }
-    final response = await _client.dio.get(
+    final response = await _dio.get(
       ApiConstants.bookings,
       queryParameters: queryParams,
       options: headers.isNotEmpty ? Options(headers: headers) : null,
@@ -281,7 +302,7 @@ class CashierRepository {
   }
 
   Future<Map<String, dynamic>> fetchBookingDetail(dynamic bookingId) async {
-    final response = await _client.dio.get(
+    final response = await _dio.get(
       '${ApiConstants.bookings}/$bookingId',
     );
     final data = response.data['data'];
@@ -316,7 +337,7 @@ class CashierRepository {
       queryParams['end_date'] = endDate;
     }
 
-    final response = await _client.dio.get(
+    final response = await _dio.get(
       ApiConstants.cashierExpenses,
       queryParameters: queryParams.isNotEmpty ? queryParams : null,
       options: headers.isNotEmpty ? Options(headers: headers) : null,
@@ -337,28 +358,34 @@ class CashierRepository {
     String? notes,
     String? managerPin,
     String? receiptImageBase64,
+    String? idempotencyKey,
   }) async {
+    final effectiveKey = _resolveIdempotencyKey(idempotencyKey);
     final payload = <String, dynamic>{
       'title': title,
       'amount': amount,
       'category': category,
       'payment_source': paymentSource,
+      'idempotency_key': effectiveKey,
     };
     if (branchId != null) payload['branch_id'] = branchId;
     if (notes != null && notes.isNotEmpty) payload['notes'] = notes;
-    if (managerPin != null && managerPin.isNotEmpty)
+    if (managerPin != null && managerPin.isNotEmpty) {
       payload['manager_pin'] = managerPin;
+    }
     if (receiptImageBase64 != null && receiptImageBase64.isNotEmpty) {
       payload['receipt_image'] = receiptImageBase64;
     }
 
-    final headers = <String, dynamic>{};
+    final headers = <String, dynamic>{
+      'X-Idempotency-Key': effectiveKey,
+    };
     if (branchId != null) headers['X-Branch-Id'] = branchId.toString();
 
-    final response = await _client.dio.post(
+    final response = await _dio.post(
       ApiConstants.cashierExpenses,
       data: payload,
-      options: headers.isNotEmpty ? Options(headers: headers) : null,
+      options: Options(headers: headers),
     );
     final data = response.data['data'];
     if (data is Map) {
@@ -371,7 +398,7 @@ class CashierRepository {
     final headers = <String, dynamic>{};
     if (branchId != null) headers['X-Branch-Id'] = branchId.toString();
 
-    final response = await _client.dio.get(
+    final response = await _dio.get(
       ApiConstants.currentShift,
       options: headers.isNotEmpty ? Options(headers: headers) : null,
     );
@@ -386,19 +413,26 @@ class CashierRepository {
     required double openingCashFloat,
     int? branchId,
     String? notes,
+    String? idempotencyKey,
   }) async {
-    final payload = <String, dynamic>{'opening_cash_float': openingCashFloat};
+    final effectiveKey = _resolveIdempotencyKey(idempotencyKey);
+    final payload = <String, dynamic>{
+      'opening_cash_float': openingCashFloat,
+      'idempotency_key': effectiveKey,
+    };
     if (branchId != null) payload['branch_id'] = branchId;
     if (notes != null) payload['notes'] = notes;
 
-    final headers = <String, dynamic>{};
+    final headers = <String, dynamic>{
+      'X-Idempotency-Key': effectiveKey,
+    };
     if (branchId != null) headers['X-Branch-Id'] = branchId.toString();
 
     try {
-      final response = await _client.dio.post(
+      final response = await _dio.post(
         ApiConstants.openShift,
         data: payload,
-        options: headers.isNotEmpty ? Options(headers: headers) : null,
+        options: Options(headers: headers),
       );
       final data = response.data['data'];
       if (data is Map) {
@@ -421,12 +455,11 @@ class CashierRepository {
     String? differenceReason,
     String? closingNotes,
     int? branchId,
+    String? idempotencyKey,
   }) async {
-    final pendingKey = _pendingCloseShiftIdempotencyKey;
-    _pendingCloseShiftIdempotencyKey = null;
     final effectiveKey =
-        (pendingKey != null && pendingKey.trim().isNotEmpty)
-        ? pendingKey.trim()
+        (idempotencyKey != null && idempotencyKey.trim().isNotEmpty)
+        ? idempotencyKey.trim()
         : IdempotencyHelper.generateUuidV4();
     final payload = <String, dynamic>{
       'actual_cash_counted': actualCashCounted,
@@ -446,7 +479,7 @@ class CashierRepository {
     if (branchId != null) headers['X-Branch-Id'] = branchId.toString();
 
     try {
-      final response = await _client.dio.post(
+      final response = await _dio.post(
         ApiConstants.closeShift,
         data: payload,
         options: headers.isNotEmpty ? Options(headers: headers) : null,
@@ -499,13 +532,8 @@ class CashierRepository {
       queryParams['end_date'] = endDate;
     }
 
-    try {
-      final response = await _client.dio.get(
-        ApiConstants.shiftHistory,
-        queryParameters: queryParams.isNotEmpty ? queryParams : null,
-        options: headers.isNotEmpty ? Options(headers: headers) : null,
-      );
-      final data = response.data['data'];
+    List<Map<String, dynamic>> extractShiftList(dynamic rawResponseData) {
+      final data = rawResponseData is Map ? rawResponseData['data'] : null;
       if (data is List) {
         return data.map((e) => Map<String, dynamic>.from(e as Map)).toList();
       } else if (data is Map && data['data'] is List) {
@@ -513,24 +541,25 @@ class CashierRepository {
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
-    } catch (_) {
-      try {
-        final response = await _client.dio.get(
-          ApiConstants.shifts,
-          queryParameters: queryParams.isNotEmpty ? queryParams : null,
-          options: headers.isNotEmpty ? Options(headers: headers) : null,
-        );
-        final data = response.data['data'];
-        if (data is List) {
-          return data.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-        } else if (data is Map && data['data'] is List) {
-          return (data['data'] as List)
-              .map((e) => Map<String, dynamic>.from(e as Map))
-              .toList();
-        }
-      } catch (_) {}
+      return [];
     }
-    return [];
+
+    try {
+      final response = await _dio.get(
+        ApiConstants.shiftHistory,
+        queryParameters: queryParams.isNotEmpty ? queryParams : null,
+        options: headers.isNotEmpty ? Options(headers: headers) : null,
+      );
+      return extractShiftList(response.data);
+    } on DioException catch (e) {
+      if (e.response?.statusCode != 404) rethrow;
+      final response = await _dio.get(
+        ApiConstants.shifts,
+        queryParameters: queryParams.isNotEmpty ? queryParams : null,
+        options: headers.isNotEmpty ? Options(headers: headers) : null,
+      );
+      return extractShiftList(response.data);
+    }
   }
 
   Future<Map<String, dynamic>> fetchShiftSchedule({int? branchId}) async {
@@ -541,7 +570,7 @@ class CashierRepository {
       headers['X-Branch-Id'] = branchId.toString();
     }
 
-    final response = await _client.dio.get(
+    final response = await _dio.get(
       ApiConstants.shiftSchedule,
       queryParameters: queryParams.isNotEmpty ? queryParams : null,
       options: headers.isNotEmpty ? Options(headers: headers) : null,
@@ -556,7 +585,7 @@ class CashierRepository {
   Future<Map<String, dynamic>> updateShiftSchedule(
     Map<String, dynamic> payload,
   ) async {
-    final response = await _client.dio.put(
+    final response = await _dio.put(
       ApiConstants.shiftSchedule,
       data: payload,
     );

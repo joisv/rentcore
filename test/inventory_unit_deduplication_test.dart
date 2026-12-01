@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -34,6 +35,7 @@ class _DuplicateMockAssetRepository extends AssetRepository {
   Future<List<Map<String, dynamic>>> fetchProducts({
     int? categoryId,
     String? search,
+    CancelToken? cancelToken,
   }) async => [];
 
   @override
@@ -43,6 +45,7 @@ class _DuplicateMockAssetRepository extends AssetRepository {
     int? categoryId,
     int? branchId,
     bool allBranches = false,
+    CancelToken? cancelToken,
   }) async => rawUnits;
 
   @override
@@ -54,6 +57,7 @@ class _DuplicateMockAssetRepository extends AssetRepository {
     bool allBranches = false,
     int page = 1,
     int perPage = 20,
+    CancelToken? cancelToken,
   }) async {
     return PaginatedResult(
       items: rawUnits,
@@ -135,33 +139,26 @@ void main() {
     },
   ];
 
-  test('PhysicalUnitsNotifier loadUnits replaces state and deduplicates items', () async {
+  test('inventoryListProvider deduplicates items and sorts newest first', () async {
     final mockRepo = _DuplicateMockAssetRepository(duplicateUnitsList);
     final container = ProviderContainer(
       overrides: [
         assetRepositoryProvider.overrideWithValue(mockRepo),
+        businessProvider.overrideWith(
+          () => _TestBusinessNotifier(mockBusiness),
+        ),
       ],
     );
     addTearDown(container.dispose);
 
-    final notifier = container.read(physicalUnitsProvider.notifier);
+    final units = await container.read(inventoryListProvider.future);
+    // Even though raw list has 3 items (with duplicate ID 101), list has exactly 2 unique items (newest first)
+    expect(units.length, equals(2));
+    expect(units.map((u) => u['id']).toList(), equals([102, 101]));
 
-    // Initial state is empty
-    expect(container.read(physicalUnitsProvider).units, isEmpty);
-
-    // Call loadUnits
-    await notifier.loadUnits();
-
-    final state = container.read(physicalUnitsProvider);
-    expect(state.isLoading, isFalse);
-    expect(state.error, isNull);
-    // Even though raw list has 3 items (with duplicate ID 101), state has exactly 2 unique items
-    expect(state.units.length, equals(2));
-    expect(state.units.map((u) => u['id']).toList(), equals([101, 102]));
-
-    // Calling loadUnits again replaces the state (does not append to state.units)
-    await notifier.loadUnits();
-    expect(container.read(physicalUnitsProvider).units.length, equals(2));
+    container.invalidate(inventoryListProvider);
+    final refreshed = await container.read(inventoryListProvider.future);
+    expect(refreshed.length, equals(2));
   });
 
   testWidgets('InventoryScreen renders each physical unit exactly once on initial load', (tester) async {

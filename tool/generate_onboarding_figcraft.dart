@@ -1,3 +1,4 @@
+// ignore_for_file: avoid_print
 import 'dart:convert';
 import 'dart:io';
 
@@ -90,9 +91,7 @@ void main() async {
   const cSurface = '#FFFFFF';       // Pure White Elevated Card
   const cSurfaceMuted = '#F4F4F5';  // Surface Muted / Inactive Capsule
   const cObsidian = '#181A1E';      // Deep Obsidian Charcoal (Primary CTA & Brand)
-  const cObsidianLight = '#27272A'; // Obsidian Soft Tone
   const cBorder = '#E4E4E7';        // Hairline Minimalist Border
-  const cBorderSubtle = '#F0F0F2';  // Subtle Secondary Divider
   const cTextPrimary = '#181A1E';   // Primary Text
   const cTextSecondary = '#71717A'; // Secondary Text
   const cTextMuted = '#A1A1AA';     // Muted Meta Text
@@ -102,13 +101,6 @@ void main() async {
   const cEmerald = '#059669';       // Ready / Success Green
   const cEmeraldBg = '#ECFDF5';
   const cEmeraldBorder = '#A7F3D0';
-  const cAmber = '#D97706';         // Warning Amber
-  const cAmberBg = '#FFFBEB';
-  const cAmberBorder = '#FDE68A';
-  const cRose = '#E11D48';          // Danger / Alert
-  const cRoseBg = '#FFF1F2';
-  const cRoyalBlue = '#2563EB';     // Active / Info
-  const cRoyalBlueBg = '#EFF6FF';
 
   // =========================================================================
   // FRAME 1: STEP 1 - AUTHENTICATION & ENTRANCE GATE

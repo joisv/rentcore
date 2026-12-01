@@ -277,7 +277,11 @@ void main() {
         await tester.pumpAndSettle();
 
         final guideTile = find.byKey(const Key('menu_app_guide'));
-        await tester.ensureVisible(guideTile);
+        await tester.scrollUntilVisible(
+          guideTile,
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
         expect(guideTile, findsOneWidget);
         expect(find.text('Panduan Aplikasi'), findsOneWidget);
 

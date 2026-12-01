@@ -1,9 +1,11 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/currency_formatter.dart';
+import '../../../core/utils/date_formatter.dart';
 import '../providers/voucher_provider.dart';
 
 class VoucherFormDialog extends ConsumerStatefulWidget {
@@ -54,6 +56,7 @@ class _VoucherFormDialogState extends ConsumerState<VoucherFormDialog> {
   late DateTime _endDate;
   late bool _isActive;
   late bool _isUsed;
+  bool _isSubmitting = false;
   String? _errorMessage;
 
   bool get isEditMode => widget.voucher != null;
@@ -97,10 +100,14 @@ class _VoucherFormDialogState extends ConsumerState<VoucherFormDialog> {
     _barcodeType = v?['barcode_type'] ?? 'qr_code';
 
     final startAtStr = v?['start_at'];
-    _startDate = startAtStr != null ? DateTime.tryParse(startAtStr.toString()) ?? DateTime.now() : DateTime.now().subtract(const Duration(hours: 1));
+    _startDate =
+        DateFormatter.parseLocal(startAtStr) ??
+        DateTime.now().subtract(const Duration(hours: 1));
 
     final endAtStr = v?['end_at'];
-    _endDate = endAtStr != null ? DateTime.tryParse(endAtStr.toString()) ?? DateTime.now().add(const Duration(days: 30)) : DateTime.now().add(const Duration(days: 30));
+    _endDate =
+        DateFormatter.parseLocal(endAtStr) ??
+        DateTime.now().add(const Duration(days: 30));
 
     _isActive = v?['is_active'] ?? true;
   }
@@ -155,29 +162,36 @@ class _VoucherFormDialogState extends ConsumerState<VoucherFormDialog> {
   }
 
   Future<void> _submit() async {
+    if (_isSubmitting) return;
     if (!_formKey.currentState!.validate()) return;
-    setState(() => _errorMessage = null);
-
-    final payload = <String, dynamic>{
-      'name': _nameController.text.trim(),
-      'description': _descController.text.trim().isNotEmpty ? _descController.text.trim() : null,
-      'min_transaction_amount': double.parse(_minSpendController.text.trim()),
-      'max_discount_cap': _maxCapController.text.trim().isNotEmpty ? double.parse(_maxCapController.text.trim()) : null,
-      'barcode_type': _barcodeType,
-      'start_at': _startDate.toIso8601String(),
-      'end_at': _endDate.toIso8601String(),
-      'affiliate_id': _selectedBranchId,
-      'usage_limit_total': _totalQuotaController.text.trim().isNotEmpty ? int.parse(_totalQuotaController.text.trim()) : null,
-      'usage_limit_per_customer': int.tryParse(_customerQuotaController.text.trim()) ?? 1,
-      'is_active': _isActive,
-    };
-
-    if (!isEditMode || !_isUsed) {
-      payload['code'] = _codeController.text.trim().toUpperCase();
-      payload['discount_percentage'] = double.parse(_discountPercentController.text.trim());
-    }
+    setState(() {
+      _isSubmitting = true;
+      _errorMessage = null;
+    });
 
     try {
+      final minSpendText = _minSpendController.text.trim();
+      final maxCapText = _maxCapController.text.trim();
+      final totalQuotaText = _totalQuotaController.text.trim();
+      final payload = <String, dynamic>{
+        'name': _nameController.text.trim(),
+        'description': _descController.text.trim().isNotEmpty ? _descController.text.trim() : null,
+        'min_transaction_amount': CurrencyFormatter.parse(minSpendText),
+        'max_discount_cap': maxCapText.isNotEmpty ? CurrencyFormatter.parse(maxCapText) : null,
+        'barcode_type': _barcodeType,
+        'start_at': _startDate.toUtc().toIso8601String(),
+        'end_at': _endDate.toUtc().toIso8601String(),
+        'affiliate_id': _selectedBranchId,
+        'usage_limit_total': totalQuotaText.isNotEmpty ? int.tryParse(totalQuotaText) : null,
+        'usage_limit_per_customer': int.tryParse(_customerQuotaController.text.trim()) ?? 1,
+        'is_active': _isActive,
+      };
+
+      if (!isEditMode || !_isUsed) {
+        payload['code'] = _codeController.text.trim().toUpperCase();
+        payload['discount_percentage'] = CurrencyFormatter.parse(_discountPercentController.text);
+      }
+
       final notifier = ref.read(voucherProvider.notifier);
       if (isEditMode) {
         final id = widget.voucher!['id'] is int ? widget.voucher!['id'] : int.parse(widget.voucher!['id'].toString());
@@ -198,6 +212,10 @@ class _VoucherFormDialogState extends ConsumerState<VoucherFormDialog> {
     } catch (e) {
       if (mounted) {
         setState(() => _errorMessage = e.toString().replaceAll('Exception: ', ''));
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
       }
     }
   }
@@ -355,8 +373,9 @@ class _VoucherFormDialogState extends ConsumerState<VoucherFormDialog> {
                       ),
                       validator: (val) {
                         if (val == null || val.trim().isEmpty) return 'Wajib diisi';
-                        final num = double.tryParse(val.trim());
-                        if (num == null || num < 1 || num > 100) return '1 - 100%';
+                        if (!RegExp(r'^[0-9.,\s]+$').hasMatch(val.trim())) return '1 - 100%';
+                        final num = CurrencyFormatter.parse(val);
+                        if (num < 1 || num > 100) return '1 - 100%';
                         return null;
                       },
                     ),
@@ -366,11 +385,22 @@ class _VoucherFormDialogState extends ConsumerState<VoucherFormDialog> {
                     child: TextFormField(
                       controller: _maxCapController,
                       keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                       decoration: const InputDecoration(
                         labelText: 'Plafon Maksimal',
                         hintText: 'Tanpa batas',
                         prefixText: 'Rp ',
                       ),
+                      validator: (val) {
+                        if (val == null || val.trim().isEmpty) return null;
+                        if (!RegExp(r'^[0-9.,\s]+$').hasMatch(val.trim())) {
+                          return 'Nominal tidak valid';
+                        }
+                        if (CurrencyFormatter.parse(val) < 0) {
+                          return 'Nominal tidak valid';
+                        }
+                        return null;
+                      },
                     ),
                   ),
                 ],
@@ -381,6 +411,7 @@ class _VoucherFormDialogState extends ConsumerState<VoucherFormDialog> {
               TextFormField(
                 controller: _minSpendController,
                 keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 decoration: const InputDecoration(
                   labelText: 'Minimal Transaksi *',
                   hintText: '300000',
@@ -388,8 +419,10 @@ class _VoucherFormDialogState extends ConsumerState<VoucherFormDialog> {
                 ),
                 validator: (val) {
                   if (val == null || val.trim().isEmpty) return 'Minimal transaksi wajib diisi';
-                  final num = double.tryParse(val.trim());
-                  if (num == null || num < 0) return 'Nominal tidak valid';
+                  if (!RegExp(r'^[0-9.,\s]+$').hasMatch(val.trim())) {
+                    return 'Nominal tidak valid';
+                  }
+                  if (CurrencyFormatter.parse(val) < 0) return 'Nominal tidak valid';
                   return null;
                 },
               ),
@@ -466,10 +499,17 @@ class _VoucherFormDialogState extends ConsumerState<VoucherFormDialog> {
                     child: TextFormField(
                       controller: _totalQuotaController,
                       keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                       decoration: const InputDecoration(
                         labelText: 'Kuota',
                         hintText: 'Tak terbatas',
                       ),
+                      validator: (val) {
+                        if (val == null || val.trim().isEmpty) return null;
+                        final parsed = int.tryParse(val.trim());
+                        if (parsed == null || parsed < 1) return 'Min 1';
+                        return null;
+                      },
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -477,6 +517,7 @@ class _VoucherFormDialogState extends ConsumerState<VoucherFormDialog> {
                     child: TextFormField(
                       controller: _customerQuotaController,
                       keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                       decoration: const InputDecoration(
                         labelText: 'Batas / Pelanggan *',
                         hintText: '1',
@@ -552,8 +593,17 @@ class _VoucherFormDialogState extends ConsumerState<VoucherFormDialog> {
                         minimumSize: const Size(double.infinity, 48),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                       ),
-                      onPressed: _submit,
-                      child: Text(isEditMode ? 'Simpan Perubahan' : 'Terbitkan Voucher'),
+                      onPressed: _isSubmitting ? null : _submit,
+                      child: _isSubmitting
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : Text(isEditMode ? 'Simpan Perubahan' : 'Terbitkan Voucher'),
                     ),
                   ),
                 ],

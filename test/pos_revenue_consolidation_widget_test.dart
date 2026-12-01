@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sewakasir/features/auth/providers/business_provider.dart';
 import 'package:sewakasir/features/cashier/data/cashier_repository.dart';
-import 'package:sewakasir/features/cashier/presentation/cashier_screen.dart';
 import 'package:sewakasir/features/cashier/presentation/pos_transaction_detail_sheet.dart';
 import 'package:sewakasir/features/cashier/presentation/revenue_report_screen.dart';
 import 'package:sewakasir/features/cashier/providers/cashier_provider.dart';
@@ -240,14 +239,13 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      // 1. Verify branch selector header displays consolidated scope
-      expect(find.text('Cakupan:'), findsOneWidget);
-      expect(find.text('Semua Cabang (Konsolidasi)'), findsOneWidget);
-      expect(find.text('Ganti'), findsOneWidget);
+      // 1. Verify branch selector pill displays consolidated scope
+      expect(find.byKey(const Key('report_branch_scope_pill')), findsOneWidget);
+      expect(find.text('Semua Cabang'), findsOneWidget);
 
       // 2. Verify date filter chips rendered
       expect(find.text('Hari Ini'), findsOneWidget);
-      expect(find.text('Kemarin'), findsOneWidget);
+      expect(find.text('Minggu Ini'), findsOneWidget);
       expect(find.text('Bulan Ini'), findsOneWidget);
 
       // 4. Verify Consolidated Omset and Konsolidasi badge
@@ -256,7 +254,7 @@ void main() {
       expect(find.text('18 transaksi berhasil diselesaikan'), findsOneWidget);
 
       // 5. Verify Tunai vs Non-Tunai split
-      expect(find.text('Tunai (Cash)'), findsOneWidget);
+      expect(find.text('Tunai'), findsWidgets);
       expect(find.text('Rp 4.500.000'), findsWidgets); // in summaries and payment method list
       expect(find.text('Non-Tunai'), findsOneWidget);
       expect(find.text('Rp 8.000.000'), findsWidgets); // in summaries and payment method list
@@ -300,18 +298,18 @@ void main() {
             businessProvider.overrideWith(() => _TestBusinessNotifier(businessState)),
           ],
           child: const MaterialApp(
-            home: CashierScreen(),
+            home: RevenueReportScreen(),
           ),
         ),
       );
 
       await tester.pumpAndSettle();
 
-      // On Tab 1: Shift Aktif -> Scroll down to Recent Transactions
-      await tester.drag(find.byType(SingleChildScrollView).first, const Offset(0, -900));
+      // Scroll down to Recent Transactions on Omset / RevenueReportScreen
+      final recFinder = find.text('REC-PST-0001');
+      await tester.ensureVisible(recFinder);
       await tester.pumpAndSettle();
 
-      final recFinder = find.text('REC-PST-0001');
       expect(recFinder, findsOneWidget);
 
       // Tap recent transaction item

@@ -122,7 +122,7 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      expect(find.text('Pusat Pemberitahuan'), findsOneWidget);
+      expect(find.text('Notifikasi'), findsOneWidget);
       expect(find.text('Semua'), findsOneWidget);
       expect(find.text('Belum Dibaca'), findsOneWidget);
       expect(find.text('Mutasi Unit'), findsOneWidget);
@@ -175,18 +175,18 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      // Verify Header Badge
-      expect(find.text('1'), findsWidgets); // Unread badge in AppBar
+      // Verify Header action & Notification Cards
+      expect(find.text('Notifikasi'), findsOneWidget);
       expect(find.text('Tandai Dibaca'), findsOneWidget);
 
-      // Verify Notification Cards
-      expect(find.text('Pengajuan Mutasi iPhone 15 Pro'), findsOneWidget);
+      // Verify Notification Cards (rendered as Text.rich with relative time)
+      expect(find.textContaining('Pengajuan Mutasi iPhone 15 Pro'), findsOneWidget);
       expect(find.text('Staf Alpha mengajukan transfer unit ke Cabang Beta.'), findsOneWidget);
-      expect(find.text('Lihat Mutasi Unit'), findsOneWidget);
+      expect(find.textContaining('Lihat Mutasi Unit'), findsOneWidget);
 
-      expect(find.text('Permohonan Resign Staf'), findsOneWidget);
+      expect(find.textContaining('Permohonan Resign Staf'), findsOneWidget);
       expect(find.text('Staf Beta mengajukan resign dari organisasi.'), findsOneWidget);
-      expect(find.text('Tinjau Organisasi'), findsOneWidget);
+      expect(find.textContaining('Tinjau Pengajuan Tim'), findsOneWidget);
 
       // Test "Tandai Dibaca" tap
       await tester.tap(find.text('Tandai Dibaca'));
@@ -247,13 +247,13 @@ void main() {
       await tester.pumpAndSettle();
 
       // Check overdue notification card
-      expect(find.text('Unit Sewa Overdue (2 Jam)'), findsOneWidget);
-      expect(find.text('Proses Pengembalian / Antrean'), findsOneWidget);
+      expect(find.textContaining('Unit Sewa Overdue (2 Jam)'), findsOneWidget);
+      expect(find.textContaining('Proses Pengembalian / Antrean'), findsOneWidget);
       expect(find.byIcon(Icons.alarm_on_rounded), findsOneWidget);
 
       // Check low stock notification card
-      expect(find.text('Stok Siap Sewa Menipis (Cabang Utama)'), findsOneWidget);
-      expect(find.text('Cek Stok Unit Siap'), findsOneWidget);
+      expect(find.textContaining('Stok Siap Sewa Menipis (Cabang Utama)'), findsOneWidget);
+      expect(find.textContaining('Cek Stok Unit Siap'), findsOneWidget);
       expect(find.byIcon(Icons.warning_amber_rounded), findsOneWidget);
     });
 
@@ -318,7 +318,7 @@ void main() {
       await tester.tap(find.byIcon(Icons.notifications_outlined));
       await tester.pumpAndSettle();
 
-      expect(find.text('Pusat Pemberitahuan'), findsOneWidget);
+      expect(find.text('Notifikasi'), findsOneWidget);
     });
   });
 

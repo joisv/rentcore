@@ -62,10 +62,8 @@ void main() {
       await tester.pumpAndSettle();
 
       // Check Tab 3 exists
-      expect(find.text('Kebijakan Sewa'), findsOneWidget);
-
-      // Tap Tab 3
-      await tester.tap(find.text('Kebijakan Sewa'));
+      expect(find.text('Kebijakan'), findsOneWidget);
+      await tester.tap(find.text('Kebijakan'));
       await tester.pumpAndSettle();
 
       // Verify sections and descriptions
@@ -127,7 +125,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Tap Tab 3
-      await tester.tap(find.text('Kebijakan Sewa'));
+      await tester.tap(find.text('Kebijakan'));
       await tester.pumpAndSettle();
 
       // Staff should NOT see the Save button
@@ -190,7 +188,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Tap Tab 3
-      await tester.tap(find.text('Kebijakan Sewa'));
+      await tester.tap(find.text('Kebijakan'));
       await tester.pumpAndSettle();
 
       // Initially, max addons is 5 (not unlimited), so text field is visible
