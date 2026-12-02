@@ -22,6 +22,7 @@ class PrinterState {
   final ReceiptCustomizationSettings settings;
   final bool isScanning;
   final bool isConnecting;
+  final String? connectingDeviceAddress;
   final bool isPrinting;
   final bool hasEverConnectedPrinter;
   final String? lastEchoLog;
@@ -40,6 +41,7 @@ class PrinterState {
     this.settings = const ReceiptCustomizationSettings(),
     this.isScanning = false,
     this.isConnecting = false,
+    this.connectingDeviceAddress,
     this.isPrinting = false,
     this.hasEverConnectedPrinter = false,
     this.lastEchoLog,
@@ -54,6 +56,8 @@ class PrinterState {
     ReceiptCustomizationSettings? settings,
     bool? isScanning,
     bool? isConnecting,
+    String? connectingDeviceAddress,
+    bool clearConnectingDeviceAddress = false,
     bool? isPrinting,
     bool? hasEverConnectedPrinter,
     String? lastEchoLog,
@@ -67,6 +71,9 @@ class PrinterState {
       settings: settings ?? this.settings,
       isScanning: isScanning ?? this.isScanning,
       isConnecting: isConnecting ?? this.isConnecting,
+      connectingDeviceAddress: clearConnectingDeviceAddress
+          ? null
+          : (connectingDeviceAddress ?? this.connectingDeviceAddress),
       isPrinting: isPrinting ?? this.isPrinting,
       hasEverConnectedPrinter: hasEverConnectedPrinter ?? this.hasEverConnectedPrinter,
       lastEchoLog: lastEchoLog ?? this.lastEchoLog,
@@ -341,6 +348,7 @@ class PrinterNotifier extends Notifier<PrinterState> {
 
     state = state.copyWith(
       isConnecting: true,
+      connectingDeviceAddress: device.address,
       status: PrinterConnectionStatus.connecting,
       clearError: true,
     );
@@ -350,6 +358,7 @@ class PrinterNotifier extends Notifier<PrinterState> {
       if (!hasPerm) {
         state = state.copyWith(
           isConnecting: false,
+          clearConnectingDeviceAddress: true,
           status: PrinterConnectionStatus.error,
           errorMessage: 'Izin Bluetooth ditolak. Aktifkan izin Perangkat Terdekat (Bluetooth) di Pengaturan aplikasi.',
         );
@@ -360,6 +369,7 @@ class PrinterNotifier extends Notifier<PrinterState> {
       if (!isBtOn) {
         state = state.copyWith(
           isConnecting: false,
+          clearConnectingDeviceAddress: true,
           status: PrinterConnectionStatus.error,
           errorMessage: 'Bluetooth nonaktif. Silakan nyalakan Bluetooth Anda terlebih dahulu.',
         );
@@ -380,6 +390,7 @@ class PrinterNotifier extends Notifier<PrinterState> {
 
         state = state.copyWith(
           isConnecting: false,
+          clearConnectingDeviceAddress: true,
           connectedDevice: connected,
           hasEverConnectedPrinter: true,
           status: PrinterConnectionStatus.connected,
@@ -388,6 +399,7 @@ class PrinterNotifier extends Notifier<PrinterState> {
       } else {
         state = state.copyWith(
           isConnecting: false,
+          clearConnectingDeviceAddress: true,
           status: PrinterConnectionStatus.error,
           errorMessage: 'Gagal terhubung ke ${device.name}. Pastikan printer menyala dan dalam jarak dekat.',
         );
@@ -396,6 +408,7 @@ class PrinterNotifier extends Notifier<PrinterState> {
     } catch (e) {
       state = state.copyWith(
         isConnecting: false,
+        clearConnectingDeviceAddress: true,
         status: PrinterConnectionStatus.error,
         errorMessage: 'Terjadi kesalahan saat menghubungkan: $e',
       );
@@ -412,9 +425,13 @@ class PrinterNotifier extends Notifier<PrinterState> {
       await prefs.remove(_kPrinterSavedDeviceKey);
       await prefs.remove(_kPrefMacAddress);
       await prefs.remove(_kPrefPrinterName);
+      await prefs.remove('last_connected_printer_mac');
+      await prefs.remove('last_connected_printer_name');
+      await prefs.remove('selected_printer_device');
 
       state = state.copyWith(
         clearConnectedDevice: true,
+        clearConnectingDeviceAddress: true,
         status: PrinterConnectionStatus.disconnected,
       );
     } catch (e) {
@@ -458,14 +475,20 @@ class PrinterNotifier extends Notifier<PrinterState> {
     await saveSettings(updated);
   }
 
-  /// Ensures [_service.connectedDevice] is populated from state or SharedPreferences
-  /// and sends [bytes] via [_service.sendPrintJob] (which silently auto-reconnects if disconnected).
-  Future<bool> sendRawBytes(Uint8List bytes) async {
+  Future<bool> _runPrintJob({
+    required Future<bool> Function() execute,
+    required String noDeviceMessage,
+    required String defaultFailureMessage,
+    required String exceptionPrefix,
+    String? Function()? buildEchoLog,
+  }) async {
     if (state.isPrinting) return false;
     state = state.copyWith(isPrinting: true, clearError: true);
     try {
-      ThermalPrinterDevice? target =
-          state.connectedDevice ?? _service.connectedDevice ?? await _service.loadSavedDeviceFromPrefs();
+      final ThermalPrinterDevice? target =
+          state.connectedDevice ??
+          _service.connectedDevice ??
+          await _service.loadSavedDeviceFromPrefs();
       if (target != null && _service.connectedDevice == null) {
         _service.setConnectedDevice(target);
       }
@@ -473,17 +496,18 @@ class PrinterNotifier extends Notifier<PrinterState> {
       if (target == null || target.address.trim().isEmpty) {
         state = state.copyWith(
           isPrinting: false,
-          errorMessage: 'Belum ada printer yang dipilih. Silakan hubungkan printer dari daftar.',
+          errorMessage: noDeviceMessage,
         );
         return false;
       }
 
-      final success = await _service.sendPrintJob(bytes, state.settings.printMode);
+      final success = await execute();
       if (!success) {
-        final err = _service.lastError ?? 'Gagal mencetak. Periksa koneksi printer.';
+        final err = _service.lastError ?? defaultFailureMessage;
         state = state.copyWith(
           isPrinting: false,
-          connectedDevice: _service.connectedDevice ?? target.copyWith(isConnected: false),
+          connectedDevice:
+              _service.connectedDevice ?? target.copyWith(isConnected: false),
           status: PrinterConnectionStatus.disconnected,
           errorMessage: err,
         );
@@ -493,141 +517,87 @@ class PrinterNotifier extends Notifier<PrinterState> {
       state = state.copyWith(
         isPrinting: false,
         status: PrinterConnectionStatus.connected,
-        connectedDevice: (_service.connectedDevice ?? target).copyWith(isConnected: true),
+        connectedDevice: (_service.connectedDevice ?? target).copyWith(
+          isConnected: true,
+        ),
+        lastEchoLog: buildEchoLog?.call(),
       );
       return true;
     } catch (e) {
       state = state.copyWith(
         isPrinting: false,
-        errorMessage: 'Gagal mengirim data ke printer: $e',
+        errorMessage: '$exceptionPrefix: $e',
       );
       return false;
     }
   }
 
-  Future<bool> printTestReceipt() async {
-    if (state.isPrinting) return false;
-    state = state.copyWith(isPrinting: true, clearError: true);
-    try {
-      ThermalPrinterDevice? target =
-          state.connectedDevice ?? _service.connectedDevice ?? await _service.loadSavedDeviceFromPrefs();
-      if (target != null && _service.connectedDevice == null) {
-        _service.setConnectedDevice(target);
-      }
+  /// Ensures [_service.connectedDevice] is populated from state or SharedPreferences
+  /// and sends [bytes] via [_service.sendPrintJob] (which silently auto-reconnects if disconnected).
+  Future<bool> sendRawBytes(Uint8List bytes) {
+    return _runPrintJob(
+      execute: () => _service.sendPrintJob(bytes, state.settings.printMode),
+      noDeviceMessage:
+          'Belum ada printer yang dipilih. Silakan hubungkan printer dari daftar.',
+      defaultFailureMessage: 'Gagal mencetak. Periksa koneksi printer.',
+      exceptionPrefix: 'Gagal mengirim data ke printer',
+    );
+  }
 
-      if (target == null || target.address.trim().isEmpty) {
-        state = state.copyWith(
-          isPrinting: false,
-          errorMessage: 'Belum ada printer yang dipilih. Silakan hubungkan printer dari daftar.',
-        );
-        return false;
-      }
-
-      Uint8List bytes;
-      if (state.settings.printMode == PrintMode.echo) {
-        final biz = ref.exists(businessProvider)
-            ? ref.read(businessProvider)
-            : const BusinessState();
-        final sampleDoc = ReceiptDocumentData.sample(
-          biz,
-          settings: state.settings,
-          modeOverride: PrintMode.echo,
-        );
-        bytes = _service.buildReceiptBytes(sampleDoc);
-      } else {
-        bytes = _service.buildTestSlipBytes(state.settings);
-      }
-
-      final success = await _service.sendPrintJob(bytes, state.settings.printMode);
-
-      if (!success) {
-        final err = _service.lastError ?? 'Gagal mengirim test print. Periksa koneksi printer.';
-        state = state.copyWith(
-          isPrinting: false,
-          connectedDevice: _service.connectedDevice ?? target.copyWith(isConnected: false),
-          status: PrinterConnectionStatus.disconnected,
-          errorMessage: err,
-        );
-        return false;
-      }
-
-      state = state.copyWith(
-        isPrinting: false,
-        status: PrinterConnectionStatus.connected,
-        connectedDevice: (_service.connectedDevice ?? target).copyWith(isConnected: true),
-        lastEchoLog: state.settings.printMode == PrintMode.echo
-            ? '[ECHO CETAK BERHASIL]\n'
-                'Waktu: ${DateTime.now().toString().substring(0, 19)}\n'
-                'Ukuran: ${state.settings.paperWidth.label}\n'
-                'Status: Sukses Dicetak (Format Kompak)'
-            : null,
-      );
-      return true;
-    } catch (e) {
-      state = state.copyWith(
-        isPrinting: false,
-        errorMessage: 'Gagal mengirim test print: $e',
-      );
-      return false;
-    }
+  Future<bool> printTestReceipt() {
+    return _runPrintJob(
+      execute: () {
+        final Uint8List bytes;
+        if (state.settings.printMode == PrintMode.echo) {
+          final biz = ref.exists(businessProvider)
+              ? ref.read(businessProvider)
+              : const BusinessState();
+          final sampleDoc = ReceiptDocumentData.sample(
+            biz,
+            settings: state.settings,
+            modeOverride: PrintMode.echo,
+          );
+          bytes = _service.buildReceiptBytes(sampleDoc);
+        } else {
+          bytes = _service.buildTestSlipBytes(state.settings);
+        }
+        return _service.sendPrintJob(bytes, state.settings.printMode);
+      },
+      noDeviceMessage:
+          'Belum ada printer yang dipilih. Silakan hubungkan printer dari daftar.',
+      defaultFailureMessage:
+          'Gagal mengirim test print. Periksa koneksi printer.',
+      exceptionPrefix: 'Gagal mengirim test print',
+      buildEchoLog: () => state.settings.printMode == PrintMode.echo
+          ? '[ECHO CETAK BERHASIL]\n'
+              'Waktu: ${DateTime.now().toString().substring(0, 19)}\n'
+              'Ukuran: ${state.settings.paperWidth.label}\n'
+              'Status: Sukses Dicetak (Format Kompak)'
+          : null,
+    );
   }
 
   /// Unified print pipeline accepting [ReceiptDocumentData] directly.
   /// Used by Checkout, Dashboard Queue Reprint, Transaction Detail Reprint, and Preview screens.
-  Future<bool> printReceiptDocument(ReceiptDocumentData data) async {
-    if (state.isPrinting) return false;
-    state = state.copyWith(isPrinting: true, clearError: true);
-    try {
-      ThermalPrinterDevice? target =
-          state.connectedDevice ?? _service.connectedDevice ?? await _service.loadSavedDeviceFromPrefs();
-      if (target != null && _service.connectedDevice == null) {
-        _service.setConnectedDevice(target);
-      }
-
-      if (target == null || target.address.trim().isEmpty) {
-        state = state.copyWith(
-          isPrinting: false,
-          errorMessage: 'Belum ada printer yang dipilih atau terhubung.',
-        );
-        return false;
-      }
-
-      final success = await _service.printReceipt(data);
-
-      if (!success) {
-        final err = _service.lastError ?? 'Gagal mencetak struk transaksi. Periksa koneksi printer.';
-        state = state.copyWith(
-          isPrinting: false,
-          connectedDevice: _service.connectedDevice ?? target.copyWith(isConnected: false),
-          status: PrinterConnectionStatus.disconnected,
-          errorMessage: err,
-        );
-        return false;
-      }
-
-      state = state.copyWith(
-        isPrinting: false,
-        status: PrinterConnectionStatus.connected,
-        connectedDevice: (_service.connectedDevice ?? target).copyWith(isConnected: true),
-        lastEchoLog: data.printMode == PrintMode.echo
-            ? '[ECHO STRUK]\n'
-                'Judul: ${data.title}\n'
-                'Ref: ${data.transactionCode}\n'
-                'Total: Rp ${data.totalAmount.toInt()}\n'
-                'Status: Sukses Dicetak (Format Kompak)'
-            : null,
-      );
-      return true;
-    } catch (e) {
-      state = state.copyWith(
-        isPrinting: false,
-        errorMessage: 'Gagal mencetak struk: $e',
-      );
-      return false;
-    }
+  Future<bool> printReceiptDocument(ReceiptDocumentData data) {
+    return _runPrintJob(
+      execute: () => _service.printReceipt(data),
+      noDeviceMessage: 'Belum ada printer yang dipilih atau terhubung.',
+      defaultFailureMessage:
+          'Gagal mencetak struk transaksi. Periksa koneksi printer.',
+      exceptionPrefix: 'Gagal mencetak struk',
+      buildEchoLog: () => data.printMode == PrintMode.echo
+          ? '[ECHO STRUK]\n'
+              'Judul: ${data.title}\n'
+              'Ref: ${data.transactionCode}\n'
+              'Total: Rp ${data.totalAmount.toInt()}\n'
+              'Status: Sukses Dicetak (Format Kompak)'
+          : null,
+    );
   }
 
   void reset() {
+    _service.setConnectedDevice(null);
     state = const PrinterState();
   }
 }

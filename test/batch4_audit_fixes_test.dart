@@ -86,6 +86,7 @@ class _SpyBookingRepository extends BookingRepository {
     String? externalReference,
     String? notes,
     String? idempotencyKey,
+    int? branchId,
   }) async {
     lastExtendExternalRef = externalReference;
     return {
@@ -112,6 +113,7 @@ class _SpyBookingRepository extends BookingRepository {
     String? reason,
     String? notes,
     String? idempotencyKey,
+    int? branchId,
   }) async {
     lastAdjustExternalRef = externalReference;
     return {
@@ -125,6 +127,7 @@ class _SpyBookingRepository extends BookingRepository {
     int bookingId,
     Map<String, dynamic> returnData, {
     String? idempotencyKey,
+    int? branchId,
   }) async {
     lastReturnPayload = Map<String, dynamic>.from(returnData);
     return {

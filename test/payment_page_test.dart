@@ -54,6 +54,7 @@ class _FakeCashierRepo extends CashierRepository {
     double? collateralDepositAmount,
     bool? startNow,
     bool? keepOriginalEndAt,
+    int? branchId,
   }) async {
     lastBookingId = bookingId;
     lastPaymentMethodId = paymentMethodId;
@@ -124,6 +125,7 @@ class _FakeBookingRepo extends BookingRepository {
     String? externalReference,
     String? notes,
     String? idempotencyKey,
+    int? branchId,
   }) async {
     lastExtendBookingId = bookingId;
     lastExtendHours = additionalHours;
@@ -174,6 +176,7 @@ class _FakeBookingRepo extends BookingRepository {
     String? reason,
     String? notes,
     String? idempotencyKey,
+    int? branchId,
   }) async {
     lastAdjustBookingId = bookingId;
     lastAdjustBookingItemId = bookingItemId;

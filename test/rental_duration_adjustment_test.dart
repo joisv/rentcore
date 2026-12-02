@@ -42,6 +42,7 @@ class _FakeBookingRepository extends BookingRepository {
     String? reason,
     String? notes,
     String? idempotencyKey,
+    int? branchId,
   }) async {
     lastAdjustBookingId = bookingId;
     lastAdjustPayload = {

@@ -9,7 +9,6 @@ class ApiConstants {
 
   // Can be adjusted via runtime settings in development builds
   static const String defaultBaseUrl = 'http://192.168.1.101:8000/api/v1';
-  static const String lanPcBaseUrl = 'http://192.168.1.101:8000/api/v1';
   static const String currentLanPcBaseUrl = 'http://192.168.1.101:8000/api/v1';
   static const String usbReverseBaseUrl = 'http://127.0.0.1:8000/api/v1';
   static const String emulatorBaseUrl = 'http://10.0.2.2:8000/api/v1';
@@ -78,7 +77,6 @@ class ApiConstants {
   static const String inventoryImportTemplate = '/inventory/import-template';
   static const String categories = '/categories';
   static const String products = '/products';
-  static String productDetail(dynamic id) => '/products/$id';
   static String updateProduct(dynamic id) => '/products/$id';
   static String productRates(dynamic id) => '/products/$id/rates';
   static const String calculatePrice = '/pricing/calculate';
@@ -98,7 +96,6 @@ class ApiConstants {
   static String checkInBooking(dynamic id) => '/bookings/$id/check-in';
   static String markBookingNoShow(dynamic id) => '/bookings/$id/no-show';
   static String cancelBooking(dynamic id) => '/bookings/$id/cancel';
-  static String extendBookingGrace(dynamic id) => '/bookings/$id/extend-grace';
   static String extendBookingPickup(dynamic id) => '/bookings/$id/extend-pickup';
   static String rescheduleBooking(dynamic id) => '/bookings/$id/reschedule';
   static String extendBooking(dynamic id) => '/bookings/$id/extend';
@@ -121,7 +118,6 @@ class ApiConstants {
   static String cashierReceipt(dynamic id) =>
       '/cashier/transactions/$id/receipt';
   static const String cashierExpenses = '/cashier/expenses';
-  static String approveExpense(dynamic id) => '/cashier/expenses/$id/approve';
   static String voidExpense(dynamic id) => '/cashier/expenses/$id/void';
   static const String currentShift = '/cashier/shift/current';
   static const String openShift = '/cashier/shift/open';

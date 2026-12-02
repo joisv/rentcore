@@ -8,12 +8,14 @@ class OnboardingState {
   final bool hasCompletedWalkthrough;
   final int wizardStep;
   final bool isChecklistDismissed;
+  final bool isChecklistCompleted;
 
   const OnboardingState({
     this.isLoading = true,
     this.hasCompletedWalkthrough = false,
     this.wizardStep = 0,
     this.isChecklistDismissed = false,
+    this.isChecklistCompleted = false,
   });
 
   OnboardingState copyWith({
@@ -21,6 +23,7 @@ class OnboardingState {
     bool? hasCompletedWalkthrough,
     int? wizardStep,
     bool? isChecklistDismissed,
+    bool? isChecklistCompleted,
   }) {
     return OnboardingState(
       isLoading: isLoading ?? this.isLoading,
@@ -29,6 +32,8 @@ class OnboardingState {
       wizardStep: wizardStep ?? this.wizardStep,
       isChecklistDismissed:
           isChecklistDismissed ?? this.isChecklistDismissed,
+      isChecklistCompleted:
+          isChecklistCompleted ?? this.isChecklistCompleted,
     );
   }
 }
@@ -53,6 +58,7 @@ class OnboardingNotifier extends Notifier<OnboardingState> {
     bool completed = false;
     if (user != null && user['has_completed_walkthrough_v1'] == true) {
       completed = true;
+      await _repository.cacheWalkthroughCompleted(userId: userId);
     } else {
       if (!ref.mounted) return;
       completed = await _repository.isWalkthroughCompleted(userId: userId);
@@ -63,6 +69,11 @@ class OnboardingNotifier extends Notifier<OnboardingState> {
     final step = draft['step'] as int? ?? 0;
     if (!ref.mounted) return;
     final dismissed = await _repository.isChecklistDismissed(businessId);
+    if (!ref.mounted) return;
+    final checklistCompleted = await _repository.isChecklistCompleted(
+      businessId,
+      userId: userId,
+    );
 
     if (!ref.mounted) return;
     state = state.copyWith(
@@ -70,6 +81,7 @@ class OnboardingNotifier extends Notifier<OnboardingState> {
       hasCompletedWalkthrough: completed,
       wizardStep: step,
       isChecklistDismissed: dismissed,
+      isChecklistCompleted: checklistCompleted,
     );
   }
 
@@ -78,21 +90,6 @@ class OnboardingNotifier extends Notifier<OnboardingState> {
     final userId = user?['id']?.toString();
     await _repository.completeWalkthrough(userId: userId);
     state = state.copyWith(hasCompletedWalkthrough: true);
-  }
-
-  Future<void> setWizardStep(int step) async {
-    final user = ref.read(authProvider).user;
-    final userId = user?['id']?.toString();
-    final draft = await _repository.loadWizardDraft(userId: userId);
-    await _repository.saveWizardDraft(
-      userId: userId,
-      step: step,
-      name: draft['name'] as String?,
-      branchStructure: draft['branch_structure'] as String?,
-      categories: (draft['categories'] as List<dynamic>?)?.cast<String>(),
-      pendingBusinessId: draft['pending_biz_id'] as int?,
-    );
-    state = state.copyWith(wizardStep: step);
   }
 
   void reset() {
@@ -104,9 +101,11 @@ class OnboardingNotifier extends Notifier<OnboardingState> {
     state = state.copyWith(isChecklistDismissed: true);
   }
 
-  Future<void> resetChecklistDismissal(int businessId) async {
-    await _repository.setChecklistDismissed(businessId, false);
-    state = state.copyWith(isChecklistDismissed: false);
+  Future<void> markChecklistCompleted(int businessId) async {
+    final userId = ref.read(authProvider).user?['id']?.toString();
+    await _repository.setChecklistCompleted(businessId, true, userId: userId);
+    if (!ref.mounted) return;
+    state = state.copyWith(isChecklistCompleted: true);
   }
 }
 

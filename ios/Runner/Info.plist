@@ -24,18 +24,7 @@
 	<string>????</string>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
-	<key>CFBundleURLTypes</key>
-	<array>
-		<dict>
-			<key>CFBundleTypeRole</key>
-			<string>Editor</string>
-			<key>CFBundleURLSchemes</key>
-			<array>
-				<!-- Wired via Xcode build setting REVERSED_CLIENT_ID from GoogleService-Info.plist -->
-				<string>$(REVERSED_CLIENT_ID)</string>
-			</array>
-		</dict>
-	</array>
+	<!-- Add CFBundleURLTypes with the real reversed client ID from GoogleService-Info.plist when iOS Google Sign-In is configured -->
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>SewaKasir membutuhkan akses Bluetooth untuk menghubungkan dan mencetak struk pada printer termal.</string>
 	<key>NSBluetoothPeripheralUsageDescription</key>

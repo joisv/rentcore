@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/network/api_client.dart';
 import '../../../core/utils/debounced_search_controller.dart';
 import '../../auth/providers/business_provider.dart';
 import '../data/customer_repository.dart';
@@ -125,7 +126,7 @@ class CustomerNotifier extends Notifier<CustomerState> {
       state = state.copyWith(
         isLoading: false,
         isLoadingMore: false,
-        error: e.toString().replaceFirst('Exception: ', ''),
+        error: ApiClient.extractErrorMessage(e),
       );
     }
   }
@@ -176,7 +177,7 @@ class CustomerNotifier extends Notifier<CustomerState> {
       if (!ref.mounted) return false;
       state = state.copyWith(
         isSubmitting: false,
-        error: e.toString().replaceFirst('Exception: ', ''),
+        error: ApiClient.extractErrorMessage(e),
       );
       return false;
     }
@@ -204,7 +205,7 @@ class CustomerNotifier extends Notifier<CustomerState> {
       if (!ref.mounted) return false;
       state = state.copyWith(
         isSubmitting: false,
-        error: e.toString().replaceFirst('Exception: ', ''),
+        error: ApiClient.extractErrorMessage(e),
       );
       return false;
     }
@@ -232,7 +233,7 @@ class CustomerNotifier extends Notifier<CustomerState> {
       if (!ref.mounted) return false;
       state = state.copyWith(
         isSubmitting: false,
-        error: e.toString().replaceFirst('Exception: ', ''),
+        error: ApiClient.extractErrorMessage(e),
       );
       return false;
     }

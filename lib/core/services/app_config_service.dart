@@ -81,14 +81,22 @@ bool isVersionLowerThan(String installedVersion, String minVersion) {
 
 class AppConfigService {
   final Dio? _overrideDio;
+  Dio? _cachedDio;
+  String? _cachedBaseUrl;
 
   AppConfigService({Dio? dio}) : _overrideDio = dio;
 
   Dio _buildDio() {
     if (_overrideDio != null) return _overrideDio;
-    return Dio(
+    final currentBaseUrl = ApiClient().currentBaseUrl;
+    if (_cachedDio != null && _cachedBaseUrl == currentBaseUrl) {
+      return _cachedDio!;
+    }
+    _cachedDio?.close(force: false);
+    _cachedBaseUrl = currentBaseUrl;
+    _cachedDio = Dio(
       BaseOptions(
-        baseUrl: ApiClient().currentBaseUrl,
+        baseUrl: currentBaseUrl,
         connectTimeout: const Duration(seconds: 4),
         receiveTimeout: const Duration(seconds: 4),
         sendTimeout: const Duration(seconds: 4),
@@ -97,6 +105,13 @@ class AppConfigService {
         },
       ),
     );
+    return _cachedDio!;
+  }
+
+  void dispose() {
+    _cachedDio?.close(force: false);
+    _cachedDio = null;
+    _cachedBaseUrl = null;
   }
 
   /// Fetches `/api/v1/app-config` with a 4s timeout.

@@ -64,6 +64,9 @@ class AuthRepository {
     if (user['avatar_url'] != null) {
       await prefs.setString('user_avatar', user['avatar_url']);
     }
+    if (user is Map<String, dynamic>) {
+      await _persistWalkthroughFlagIfCompleted(prefs, user);
+    }
     if (user['affiliate'] != null) {
       await prefs.setString('branch_name', user['affiliate']['name'] ?? '');
       await prefs.setString('branch_code', user['affiliate']['code'] ?? '');
@@ -75,6 +78,12 @@ class AuthRepository {
       final defaultBiz = _pickDefaultBusiness(businesses);
       await prefs.setInt('active_business_id', defaultBiz['id'] ?? 0);
       await prefs.setString('active_business_name', defaultBiz['name'] ?? '');
+      final defaultBizRole = defaultBiz['role']?.toString().trim() ?? '';
+      if (defaultBizRole.isNotEmpty) {
+        await prefs.setString('active_business_role', defaultBizRole);
+      } else {
+        await prefs.remove('active_business_role');
+      }
       final branches = defaultBiz['branches'];
       if (branches is List && branches.isNotEmpty) {
         final firstBranch = branches.first;
@@ -93,6 +102,7 @@ class AuthRepository {
     } else if (businesses is List && businesses.isEmpty) {
       await prefs.remove('active_business_id');
       await prefs.remove('active_business_name');
+      await prefs.remove('active_business_role');
       await prefs.remove('active_branch_id');
       await prefs.remove('branch_name');
       await prefs.remove('branch_code');
@@ -113,6 +123,7 @@ class AuthRepository {
   Future<void> _clearStaleSessionPrefs(SharedPreferences prefs) async {
     await prefs.remove('active_business_id');
     await prefs.remove('active_business_name');
+    await prefs.remove('active_business_role');
     await prefs.remove('active_branch_id');
     await prefs.remove('branch_name');
     await prefs.remove('branch_code');
@@ -186,6 +197,11 @@ class AuthRepository {
     final bizId = int.tryParse(data['id']?.toString() ?? '');
     if (bizId != null) await prefs.setInt('active_business_id', bizId);
     await prefs.setString('active_business_name', data['name']?.toString() ?? '');
+    final bizRole = data['role']?.toString().trim();
+    await prefs.setString(
+      'active_business_role',
+      (bizRole != null && bizRole.isNotEmpty) ? bizRole : 'owner',
+    );
     if (data['branches'] != null && (data['branches'] as List).isNotEmpty) {
       final branch = (data['branches'] as List).first;
       final branchId = int.tryParse(branch['id']?.toString() ?? '');
@@ -370,10 +386,24 @@ class AuthRepository {
     );
   }
 
-  Future<void> setManagerPin(int businessId, int memberId, String pin) async {
+  Future<void> setManagerPin(
+    int businessId,
+    int memberId,
+    String pin, {
+    int? branchId,
+  }) async {
+    final normalizedPin = pin.trim();
+    final payload = <String, dynamic>{
+      'pin': normalizedPin,
+      'manager_pin': normalizedPin,
+      'branch_id': ?branchId,
+    };
     await _dio.put(
       ApiConstants.memberManagerPin(businessId, memberId),
-      data: {'pin': pin},
+      data: payload,
+      options: branchId != null
+          ? Options(headers: {'X-Branch-Id': branchId.toString()})
+          : null,
     );
   }
 
@@ -472,10 +502,19 @@ class AuthRepository {
     return response.data['data'] ?? {};
   }
 
-  Future<void> setActiveContext({required int businessId, required String businessName, int? branchId, String? branchName}) async {
+  Future<void> setActiveContext({
+    required int businessId,
+    required String businessName,
+    String? businessRole,
+    int? branchId,
+    String? branchName,
+  }) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setInt('active_business_id', businessId);
     await prefs.setString('active_business_name', businessName);
+    if (businessRole != null && businessRole.trim().isNotEmpty) {
+      await prefs.setString('active_business_role', businessRole.trim());
+    }
     if (branchId != null) {
       await prefs.setInt('active_branch_id', branchId);
     } else {
@@ -498,6 +537,12 @@ class AuthRepository {
       final resData = response.data['data'];
       final user = resData['user'];
       final businesses = resData['businesses'] ?? user['businesses'];
+      if (user is Map) {
+        await _persistWalkthroughFlagIfCompleted(
+          prefs,
+          Map<String, dynamic>.from(user),
+        );
+      }
       return {
         'user': user,
         'businesses': businesses,
@@ -523,13 +568,25 @@ class AuthRepository {
     final cachedName = prefs.getString('user_name') ?? '';
     final cachedEmail = prefs.getString('user_email') ?? '';
     final cachedRole = prefs.getString('user_role') ?? 'staff';
+    final cachedBusinessRole = prefs.getString('active_business_role');
+    final effectiveBizRole =
+        (cachedBusinessRole != null && cachedBusinessRole.trim().isNotEmpty)
+            ? cachedBusinessRole.trim()
+            : cachedRole;
     final cachedAvatar = prefs.getString('user_avatar');
+    final hasWalkthroughDone =
+        (cachedUserId != null &&
+            cachedUserId.isNotEmpty &&
+            (prefs.getBool('has_completed_walkthrough_v1_$cachedUserId') ??
+                false)) ||
+        (prefs.getBool('has_completed_walkthrough_v1') ?? false);
 
     final user = <String, dynamic>{
       if (cachedUserId != null && cachedUserId.isNotEmpty) 'id': cachedUserId,
       'name': cachedName,
       'email': cachedEmail,
       'role': cachedRole,
+      if (hasWalkthroughDone) 'has_completed_walkthrough_v1': true,
       if (cachedAvatar != null && cachedAvatar.isNotEmpty)
         'avatar_url': cachedAvatar,
     };
@@ -559,7 +616,7 @@ class AuthRepository {
       businesses.add({
         'id': bizId,
         'name': bizName,
-        'role': cachedRole,
+        'role': effectiveBizRole,
         'branches': branches,
       });
     }
@@ -687,7 +744,20 @@ class AuthRepository {
 
   // --- Walkthrough & Onboarding State Management ---
 
-  Future<void> completeWalkthrough({String? userId}) async {
+  Future<void> _persistWalkthroughFlagIfCompleted(
+    SharedPreferences prefs,
+    Map<String, dynamic> user,
+  ) async {
+    if (user['has_completed_walkthrough_v1'] != true) return;
+    final trimmedId = user['id']?.toString().trim();
+    if (trimmedId != null && trimmedId.isNotEmpty) {
+      await prefs.setBool('has_completed_walkthrough_v1_$trimmedId', true);
+    } else {
+      await prefs.setBool('has_completed_walkthrough_v1', true);
+    }
+  }
+
+  Future<void> cacheWalkthroughCompleted({String? userId}) async {
     final prefs = await SharedPreferences.getInstance();
     final trimmedId = userId?.trim();
     if (trimmedId != null && trimmedId.isNotEmpty) {
@@ -695,6 +765,10 @@ class AuthRepository {
     } else {
       await prefs.setBool('has_completed_walkthrough_v1', true);
     }
+  }
+
+  Future<void> completeWalkthrough({String? userId}) async {
+    await cacheWalkthroughCompleted(userId: userId);
 
     try {
       await _dio.post(ApiConstants.completeWalkthrough);
@@ -814,5 +888,33 @@ class AuthRepository {
   Future<void> setChecklistDismissed(int businessId, bool dismissed) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('checklist_dismissed_$businessId', dismissed);
+  }
+
+  Future<bool> isChecklistCompleted(int? businessId, {String? userId}) async {
+    if (businessId == null) return false;
+    final prefs = await SharedPreferences.getInstance();
+    final trimmedId = userId?.trim();
+    if (trimmedId != null && trimmedId.isNotEmpty) {
+      final userScoped =
+          prefs.getBool('checklist_completed_${trimmedId}_$businessId');
+      if (userScoped != null) return userScoped;
+    }
+    return prefs.getBool('checklist_completed_$businessId') ?? false;
+  }
+
+  Future<void> setChecklistCompleted(
+    int businessId,
+    bool completed, {
+    String? userId,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    final trimmedId = userId?.trim();
+    if (trimmedId != null && trimmedId.isNotEmpty) {
+      await prefs.setBool(
+        'checklist_completed_${trimmedId}_$businessId',
+        completed,
+      );
+    }
+    await prefs.setBool('checklist_completed_$businessId', completed);
   }
 }

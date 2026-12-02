@@ -36,6 +36,7 @@ class _PaymentMethodSettingsScreenState
   bool _danaEnabled = true;
   bool _linkajaEnabled = true;
   bool _ovoEnabled = true;
+  bool _gopayEnabled = true;
   bool _qrisEnabled = true;
   bool _isDynamicQrisEnabled = false;
   String? _qrisRawPayload;
@@ -61,31 +62,51 @@ class _PaymentMethodSettingsScreenState
           (_newQrisBase64 != null && _newQrisBase64!.trim().isNotEmpty) ||
           _pickedQrisBytes != null);
 
+  bool _parseFlag(dynamic raw, {bool defaultValue = true}) {
+    if (raw == null) return defaultValue;
+    if (raw is bool) return raw;
+    if (raw is num) return raw != 0;
+    final s = raw.toString().trim().toLowerCase();
+    if (s == 'false' || s == '0' || s == 'no') return false;
+    if (s == 'true' || s == '1' || s == 'yes') return true;
+    return defaultValue;
+  }
+
   void _populateFromConfig(Map<String, dynamic> data, {bool force = false}) {
     if (_isInitialized && !force) return;
     _isInitialized = true;
 
     final config =
         (data['config'] is Map
-            ? data['config'] as Map<String, dynamic>
+            ? Map<String, dynamic>.from(data['config'] as Map)
             : null) ??
         (data['payment_methods_config'] is Map
-            ? data['payment_methods_config'] as Map<String, dynamic>
+            ? Map<String, dynamic>.from(data['payment_methods_config'] as Map)
             : null) ??
         (data['payment_methods_config_override'] is Map
-            ? data['payment_methods_config_override'] as Map<String, dynamic>
+            ? Map<String, dynamic>.from(
+                data['payment_methods_config_override'] as Map,
+              )
             : null) ??
         data;
 
     _ewalletMasterEnabled =
-        config['ewallet_enabled'] != false && config['wallet_enable'] != false;
+        _parseFlag(config['ewallet_enabled']) &&
+        _parseFlag(config['wallet_enable']);
 
-    final providers =
-        (config['ewallet_providers'] as Map<String, dynamic>?) ?? {};
-    _shopeepayEnabled = providers['shopeepay'] != false;
-    _danaEnabled = providers['dana'] != false;
-    _linkajaEnabled = providers['linkaja'] != false;
-    _ovoEnabled = providers['ovo'] != false;
+    final rawProviders = config['ewallet_providers'];
+    final providers = rawProviders is Map
+        ? Map<String, dynamic>.from(rawProviders)
+        : <String, dynamic>{};
+    _shopeepayEnabled = _parseFlag(
+      providers['shopeepay'] ?? config['shopeepay_enabled'],
+    );
+    _danaEnabled = _parseFlag(providers['dana'] ?? config['dana_enabled']);
+    _linkajaEnabled = _parseFlag(
+      providers['linkaja'] ?? config['linkaja_enabled'],
+    );
+    _ovoEnabled = _parseFlag(providers['ovo'] ?? config['ovo_enabled']);
+    _gopayEnabled = _parseFlag(providers['gopay'] ?? config['gopay_enabled']);
 
     _qrisRawPayload = config['qris_raw_payload'] as String?;
     _qrisImageUrl = config['qris_image_url'] as String?;
@@ -93,18 +114,18 @@ class _PaymentMethodSettingsScreenState
     final hasImage =
         (_qrisImageUrl != null && _qrisImageUrl!.trim().isNotEmpty) ||
         qrisPath.isNotEmpty ||
-        config['has_qris_image'] == true;
+        _parseFlag(config['has_qris_image'], defaultValue: false);
 
     _qrisEnabled =
         hasImage &&
-        config['qris_statis_enabled'] != false &&
-        config['is_qris_enabled'] != false;
+        _parseFlag(config['qris_statis_enabled']) &&
+        _parseFlag(config['is_qris_enabled']);
     _isDynamicQrisEnabled =
         hasImage &&
         (_qrisRawPayload != null && _qrisRawPayload!.trim().isNotEmpty) &&
-        config['is_dynamic_qris_enabled'] == true;
-    _cashEnabled = config['cash_enabled'] != false;
-    _bankTransferEnabled = config['bank_transfer_enabled'] != false;
+        _parseFlag(config['is_dynamic_qris_enabled'], defaultValue: false);
+    _cashEnabled = _parseFlag(config['cash_enabled']);
+    _bankTransferEnabled = _parseFlag(config['bank_transfer_enabled']);
   }
 
   Future<void> _pickQrisImage() async {
@@ -179,94 +200,19 @@ class _PaymentMethodSettingsScreenState
   }
 
   void _showImageUploadDialog() {
-    final textController = TextEditingController();
-    showDialog(
+    showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        title: const Row(
-          children: [
-            Icon(
-              Icons.qr_code_scanner_rounded,
-              color: AppColors.obsidian,
-              size: 22,
-            ),
-            SizedBox(width: 8),
-            Text(
-              'Unggah Gambar QRIS',
-              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
-            ),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Masukkan data gambar QRIS berupa Base64 URI atau pilih sampel barcode toko untuk demonstrasi kasir.',
-              style: TextStyle(
-                fontSize: 12,
-                height: 1.4,
-                color: AppColors.textSecondary,
-              ),
-            ),
-            const SizedBox(height: 14),
-            TextField(
-              controller: textController,
-              maxLines: 3,
-              style: const TextStyle(fontSize: 11, fontFamily: 'monospace'),
-              decoration: InputDecoration(
-                labelText: 'Data Gambar Base64',
-                hintText: 'data:image/png;base64,iVBORw0KGgo...',
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            OutlinedButton.icon(
-              icon: const Icon(Icons.auto_awesome_rounded, size: 16),
-              label: const Text(
-                'Gunakan Sampel QRIS Toko',
-                style: TextStyle(fontSize: 12),
-              ),
-              onPressed: () {
-                // Standard transparent 1x1 PNG data URI for quick test
-                textController.text = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
-              },
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Batal'),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              final raw = textController.text.trim();
-              if (raw.isNotEmpty) {
-                setState(() {
-                  _newQrisBase64 = raw;
-                  _pickedQrisImage = null;
-                  _pickedQrisBytes = null;
-                  _removeQrisImage = false;
-                });
-                Navigator.pop(ctx);
-              }
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.obsidian,
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
-              ),
-            ),
-            child: const Text('Gunakan Gambar'),
-          ),
-        ],
-      ),
-    );
+      builder: (_) => const _QrisBase64UploadDialog(),
+    ).then((raw) {
+      if (raw != null && raw.isNotEmpty && mounted) {
+        setState(() {
+          _newQrisBase64 = raw;
+          _pickedQrisImage = null;
+          _pickedQrisBytes = null;
+          _removeQrisImage = false;
+        });
+      }
+    });
   }
 
   Future<void> _saveSettings() async {
@@ -284,6 +230,7 @@ class _PaymentMethodSettingsScreenState
           'ewallet_providers[dana]': _danaEnabled ? 1 : 0,
           'ewallet_providers[linkaja]': _linkajaEnabled ? 1 : 0,
           'ewallet_providers[ovo]': _ovoEnabled ? 1 : 0,
+          'ewallet_providers[gopay]': _gopayEnabled ? 1 : 0,
           'qris_statis_enabled': _qrisEnabled ? 1 : 0,
           'is_qris_enabled': _qrisEnabled ? 1 : 0,
           'is_dynamic_qris_enabled': _isDynamicQrisEnabled ? 1 : 0,
@@ -306,6 +253,7 @@ class _PaymentMethodSettingsScreenState
             'dana': _danaEnabled,
             'linkaja': _linkajaEnabled,
             'ovo': _ovoEnabled,
+            'gopay': _gopayEnabled,
           },
           'qris_statis_enabled': _qrisEnabled,
           'is_qris_enabled': _qrisEnabled,
@@ -322,6 +270,8 @@ class _PaymentMethodSettingsScreenState
 
         updatedData = await repo.updatePaymentSettings(payload);
       }
+
+      if (!mounted) return;
 
       // 1. Immediately mutate local state from freshly returned data
       if (updatedData.isNotEmpty) {
@@ -403,7 +353,16 @@ class _PaymentMethodSettingsScreenState
     final isOwnerOrAdmin =
         userRole == 'owner' || userRole == 'admin' || isSuperAdmin;
 
-    final branches = ref.watch(organizationProvider).branches;
+    final rawBizBranches = currentBiz?['branches'];
+    final bizBranches = rawBizBranches is List
+        ? rawBizBranches
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList()
+        : const <Map<String, dynamic>>[];
+    final branches = bizBranches.isNotEmpty
+        ? bizBranches
+        : ref.watch(organizationProvider).branches;
 
     final settingsAsync = ref.watch(paymentSettingsProvider(_selectedBranchId));
 
@@ -543,7 +502,12 @@ class _PaymentMethodSettingsScreenState
                                 setState(() {
                                   _selectedBranchId = val;
                                   _isInitialized = false;
+                                  _pickedQrisImage = null;
+                                  _pickedQrisBytes = null;
+                                  _newQrisBase64 = null;
+                                  _removeQrisImage = false;
                                 });
+                                ref.invalidate(paymentSettingsProvider(val));
                               }
                             : null,
                       ),
@@ -1168,6 +1132,18 @@ class _PaymentMethodSettingsScreenState
                       isEwalletProvider: true,
                       onChanged: (val) => setState(() => _ovoEnabled = val),
                     ),
+                    airyHairlineDivider(),
+
+                    // GoPay
+                    _buildProviderTile(
+                      key: 'toggle_gopay',
+                      name: 'GoPay',
+                      subtitle: 'Dompet digital GoPay Gojek / GoTo',
+                      value: _gopayEnabled,
+                      enabled: isOwnerOrAdmin,
+                      isEwalletProvider: true,
+                      onChanged: (val) => setState(() => _gopayEnabled = val),
+                    ),
                   ],
                 ),
               ),
@@ -1264,6 +1240,107 @@ class _PaymentMethodSettingsScreenState
           ),
         ],
       ),
+    );
+  }
+}
+
+class _QrisBase64UploadDialog extends StatefulWidget {
+  const _QrisBase64UploadDialog();
+
+  @override
+  State<_QrisBase64UploadDialog> createState() =>
+      _QrisBase64UploadDialogState();
+}
+
+class _QrisBase64UploadDialogState extends State<_QrisBase64UploadDialog> {
+  final _textController = TextEditingController();
+
+  @override
+  void dispose() {
+    _textController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      title: const Row(
+        children: [
+          Icon(
+            Icons.qr_code_scanner_rounded,
+            color: AppColors.obsidian,
+            size: 22,
+          ),
+          SizedBox(width: 8),
+          Text(
+            'Unggah Gambar QRIS',
+            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+          ),
+        ],
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Masukkan data gambar QRIS berupa Base64 URI atau pilih sampel barcode toko untuk demonstrasi kasir.',
+            style: TextStyle(
+              fontSize: 12,
+              height: 1.4,
+              color: AppColors.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: _textController,
+            maxLines: 3,
+            style: const TextStyle(fontSize: 11, fontFamily: 'monospace'),
+            decoration: InputDecoration(
+              labelText: 'Data Gambar Base64',
+              hintText: 'data:image/png;base64,iVBORw0KGgo...',
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            icon: const Icon(Icons.auto_awesome_rounded, size: 16),
+            label: const Text(
+              'Gunakan Sampel QRIS Toko',
+              style: TextStyle(fontSize: 12),
+            ),
+            onPressed: () {
+              // Standard transparent 1x1 PNG data URI for quick test
+              _textController.text =
+                  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+            },
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Batal'),
+        ),
+        ElevatedButton(
+          onPressed: () {
+            final raw = _textController.text.trim();
+            if (raw.isNotEmpty) {
+              Navigator.pop(context, raw);
+            }
+          },
+          style: ElevatedButton.styleFrom(
+            backgroundColor: AppColors.obsidian,
+            foregroundColor: Colors.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(8),
+            ),
+          ),
+          child: const Text('Gunakan Gambar'),
+        ),
+      ],
     );
   }
 }

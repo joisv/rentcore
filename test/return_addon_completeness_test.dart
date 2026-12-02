@@ -29,6 +29,7 @@ class _FakeReturnBookingRepository extends BookingRepository {
     int bookingId,
     Map<String, dynamic> returnData, {
     String? idempotencyKey,
+    int? branchId,
   }) async {
     processReturnCalls++;
     lastReturnBookingId = bookingId;

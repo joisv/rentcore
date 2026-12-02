@@ -245,26 +245,27 @@ class ThermalReceiptEscPosBuilder {
     var current = '';
     for (final word in words) {
       if (word.isEmpty) continue;
-      if (current.isEmpty) {
-        if (word.length <= safeWidth) {
-          current = word;
-        } else {
-          for (int i = 0; i < word.length; i += safeWidth) {
-            final end =
-                (i + safeWidth < word.length) ? i + safeWidth : word.length;
-            final chunk = word.substring(i, end);
-            if (end < word.length) {
-              wrapped.add(chunk);
-            } else {
-              current = chunk;
-            }
+      if (current.isNotEmpty && current.length + 1 + word.length <= safeWidth) {
+        current = '$current $word';
+        continue;
+      }
+      if (current.isNotEmpty) {
+        wrapped.add(current);
+        current = '';
+      }
+      if (word.length <= safeWidth) {
+        current = word;
+      } else {
+        for (int i = 0; i < word.length; i += safeWidth) {
+          final end =
+              (i + safeWidth < word.length) ? i + safeWidth : word.length;
+          final chunk = word.substring(i, end);
+          if (end < word.length) {
+            wrapped.add(chunk);
+          } else {
+            current = chunk;
           }
         }
-      } else if (current.length + 1 + word.length <= safeWidth) {
-        current = '$current $word';
-      } else {
-        wrapped.add(current);
-        current = word;
       }
     }
     if (current.isNotEmpty) wrapped.add(current);

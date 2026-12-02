@@ -5,6 +5,7 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/date_formatter.dart';
+import '../../../../core/utils/idempotency_helper.dart';
 import '../../../payments/models/payment_context.dart';
 import '../../../payments/presentation/payment_page.dart';
 import '../../../vouchers/providers/voucher_provider.dart';
@@ -77,6 +78,8 @@ class _DurationAdjustmentSheetBodyState
   double _appliedVoucherDiscount = 0.0;
   String? _voucherFeedbackMessage;
   bool _isVoucherFeedbackError = false;
+  String? _submitIdempotencyKey;
+  String? _submitAttemptSignature;
 
   final _pinController = TextEditingController();
   final _reasonController = TextEditingController();
@@ -1442,10 +1445,31 @@ class _DurationAdjustmentSheetBodyState
     );
   }
 
+  String _resolveSubmitIdempotencyKey(String signature) {
+    if (_submitIdempotencyKey == null || _submitAttemptSignature != signature) {
+      _submitAttemptSignature = signature;
+      _submitIdempotencyKey = IdempotencyHelper.generateUuidV4();
+    }
+    return _submitIdempotencyKey!;
+  }
+
+  void _clearSubmitIdempotencyKey() {
+    _submitIdempotencyKey = null;
+    _submitAttemptSignature = null;
+  }
+
   Future<void> _submitFreeVoucherExtension(
     DurationAdjustmentTarget activeTarget,
     DurationAdjustmentSummary summary,
   ) async {
+    final container = ProviderScope.containerOf(
+      widget.parentContext,
+      listen: false,
+    );
+    final attemptKey = _resolveSubmitIdempotencyKey(
+      'free|$_bookingId|${activeTarget.itemId}|${summary.totalDeltaHours}|'
+      '${summary.extensionSubtotal}|$_appliedVoucherCode|$_appliedVoucherId',
+    );
     setState(() => _isSubmitting = true);
     try {
       await ref
@@ -1459,9 +1483,13 @@ class _DurationAdjustmentSheetBodyState
             extensionSubtotal: summary.extensionSubtotal,
             voucherCode: _appliedVoucherCode,
             voucherId: _appliedVoucherId,
+            idempotencyKey: attemptKey,
           );
+      _clearSubmitIdempotencyKey();
       if (mounted) Navigator.pop(context);
-      RentalQueueActions.invalidateQueueProviders(ref);
+      RentalQueueActions.invalidatePostTransactionProvidersWithContainer(
+        container,
+      );
       widget.onRefresh?.call();
       _showParentSnackBar(
         'Perpanjangan sewa ${summary.totalDeltaHours} jam berhasil dikonfirmasi (Gratis Voucher)!',
@@ -1478,6 +1506,27 @@ class _DurationAdjustmentSheetBodyState
     DurationOption selectedOption,
     DurationAdjustmentSummary summary,
   ) async {
+    final container = ProviderScope.containerOf(
+      widget.parentContext,
+      listen: false,
+    );
+    final attemptKey = _resolveSubmitIdempotencyKey(
+      'paid|$_bookingId|${activeTarget.itemId}|${summary.totalDeltaHours}|'
+      '${summary.netExtensionAmount}|${summary.extensionSubtotal}|'
+      '${summary.hasAppliedVoucher ? _appliedVoucherCode : ''}|'
+      '${summary.hasAppliedVoucher ? _appliedVoucherId : ''}',
+    );
+    var didInvalidate = false;
+    void handlePaymentSuccess() {
+      if (didInvalidate) return;
+      didInvalidate = true;
+      _clearSubmitIdempotencyKey();
+      RentalQueueActions.invalidatePostTransactionProvidersWithContainer(
+        container,
+      );
+      widget.onRefresh?.call();
+    }
+
     Navigator.pop(context);
     final result = await Navigator.push<PaymentResult>(
       widget.parentContext,
@@ -1491,6 +1540,7 @@ class _DurationAdjustmentSheetBodyState
             deviceModel: activeTarget.shortName,
             additionalHours: summary.totalDeltaHours,
             extensionFee: summary.netExtensionAmount,
+            idempotencyKey: attemptKey,
             extraPayload: {
               if (activeTarget.itemId != null)
                 'booking_item_id': activeTarget.itemId,
@@ -1506,13 +1556,13 @@ class _DurationAdjustmentSheetBodyState
               },
             },
           ),
+          onPaymentSuccess: handlePaymentSuccess,
         ),
       ),
     );
 
     if (result != null && result.isSuccess) {
-      RentalQueueActions.invalidateQueueProviders(ref);
-      widget.onRefresh?.call();
+      handlePaymentSuccess();
       _showParentSnackBar(
         'Perpanjangan sewa ${summary.totalDeltaHours} jam berhasil dibayar & diperbarui!',
         backgroundColor: AppColors.success,
@@ -1524,6 +1574,16 @@ class _DurationAdjustmentSheetBodyState
     DurationAdjustmentTarget activeTarget,
     DurationAdjustmentSummary summary,
   ) async {
+    final container = ProviderScope.containerOf(
+      widget.parentContext,
+      listen: false,
+    );
+    final attemptKey = _resolveSubmitIdempotencyKey(
+      'paylater|$_bookingId|${activeTarget.itemId}|${summary.totalDeltaHours}|'
+      '${summary.netExtensionAmount}|${summary.extensionSubtotal}|'
+      '${summary.hasAppliedVoucher ? _appliedVoucherCode : ''}|'
+      '${summary.hasAppliedVoucher ? _appliedVoucherId : ''}',
+    );
     setState(() => _isSubmitting = true);
     try {
       await ref
@@ -1537,9 +1597,13 @@ class _DurationAdjustmentSheetBodyState
             extensionSubtotal: summary.extensionSubtotal,
             voucherCode: summary.hasAppliedVoucher ? _appliedVoucherCode : null,
             voucherId: summary.hasAppliedVoucher ? _appliedVoucherId : null,
+            idempotencyKey: attemptKey,
           );
+      _clearSubmitIdempotencyKey();
       if (mounted) Navigator.pop(context);
-      RentalQueueActions.invalidateQueueProviders(ref);
+      RentalQueueActions.invalidatePostTransactionProvidersWithContainer(
+        container,
+      );
       widget.onRefresh?.call();
       _showParentSnackBar(
         'Sewa diperpanjang ${summary.totalDeltaHours} jam (tagihan dicatat).',
@@ -1554,6 +1618,18 @@ class _DurationAdjustmentSheetBodyState
     DurationAdjustmentTarget activeTarget,
     DurationAdjustmentSummary summary,
   ) async {
+    final container = ProviderScope.containerOf(
+      widget.parentContext,
+      listen: false,
+    );
+    final trimmedPin = summary.refundDue > 0 ? _pinController.text.trim() : null;
+    final trimmedReason = _reasonController.text.trim().isNotEmpty
+        ? _reasonController.text.trim()
+        : null;
+    final attemptKey = _resolveSubmitIdempotencyKey(
+      'decrease|$_bookingId|${activeTarget.itemId}|${summary.totalDeltaHours}|'
+      '${summary.fee}|${trimmedPin ?? ''}|${trimmedReason ?? ''}',
+    );
     setState(() => _isSubmitting = true);
     try {
       await ref
@@ -1564,15 +1640,15 @@ class _DurationAdjustmentSheetBodyState
             direction: 'decrease',
             hoursDelta: summary.totalDeltaHours,
             additionalFee: summary.fee,
-            managerPin: summary.refundDue > 0
-                ? _pinController.text.trim()
-                : null,
-            reason: _reasonController.text.trim().isNotEmpty
-                ? _reasonController.text.trim()
-                : null,
+            managerPin: trimmedPin,
+            reason: trimmedReason,
+            idempotencyKey: attemptKey,
           );
+      _clearSubmitIdempotencyKey();
       if (mounted) Navigator.pop(context);
-      RentalQueueActions.invalidateQueueProviders(ref);
+      RentalQueueActions.invalidatePostTransactionProvidersWithContainer(
+        container,
+      );
       widget.onRefresh?.call();
       final refundText = summary.refundDue > 0
           ? ' Refund ${CurrencyFormatter.format(summary.refundDue)} dicatat.'

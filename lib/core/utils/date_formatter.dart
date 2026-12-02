@@ -98,6 +98,24 @@ class DateFormatter {
     return DateTime.tryParse(raw)?.toLocal();
   }
 
+  /// Formats a [DateTime] in local time with explicit numeric UTC offset
+  /// (e.g. `2026-12-02T20:15:00+07:00`) to avoid UTC wall-clock shifts.
+  static String formatIsoWithOffset(DateTime dt) {
+    final local = dt.toLocal();
+    final offset = local.timeZoneOffset;
+    final sign = offset.isNegative ? '-' : '+';
+    final absMinutes = offset.inMinutes.abs();
+    final offHours = (absMinutes ~/ 60).toString().padLeft(2, '0');
+    final offMins = (absMinutes % 60).toString().padLeft(2, '0');
+    final y = local.year.toString().padLeft(4, '0');
+    final m = local.month.toString().padLeft(2, '0');
+    final d = local.day.toString().padLeft(2, '0');
+    final hh = local.hour.toString().padLeft(2, '0');
+    final mm = local.minute.toString().padLeft(2, '0');
+    final ss = local.second.toString().padLeft(2, '0');
+    return '$y-$m-${d}T$hh:$mm:$ss$sign$offHours:$offMins';
+  }
+
   static String formatFull(dynamic dateTime) {
     if (dateTime == null) return '-';
     final dt = parseLocal(dateTime);

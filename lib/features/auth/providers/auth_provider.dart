@@ -21,12 +21,14 @@ export 'auth_repository_provider.dart' show authRepositoryProvider;
 
 class AuthState {
   final bool isLoading;
+  final bool isCheckingSession;
   final bool isAuthenticated;
   final Map<String, dynamic>? user;
   final String? errorMessage;
 
   const AuthState({
     this.isLoading = false,
+    this.isCheckingSession = false,
     this.isAuthenticated = false,
     this.user,
     this.errorMessage,
@@ -34,12 +36,14 @@ class AuthState {
 
   AuthState copyWith({
     bool? isLoading,
+    bool? isCheckingSession,
     bool? isAuthenticated,
     Map<String, dynamic>? user,
     String? errorMessage,
   }) {
     return AuthState(
       isLoading: isLoading ?? this.isLoading,
+      isCheckingSession: isCheckingSession ?? this.isCheckingSession,
       isAuthenticated: isAuthenticated ?? this.isAuthenticated,
       user: user ?? this.user,
       errorMessage: errorMessage,
@@ -62,12 +66,12 @@ class AuthNotifier extends Notifier<AuthState> {
       ApiClient().onUnauthorized = null;
     });
     Future.microtask(() => checkCurrentSession());
-    return const AuthState();
+    return const AuthState(isLoading: true, isCheckingSession: true);
   }
 
   Future<void> checkCurrentSession() async {
     if (!ref.mounted) return;
-    state = state.copyWith(isLoading: true);
+    state = state.copyWith(isLoading: true, isCheckingSession: true);
     final sessionData = await _repository.checkSession();
     if (!ref.mounted) return;
     if (sessionData != null) {
@@ -98,6 +102,7 @@ class AuthNotifier extends Notifier<AuthState> {
       }
       state = state.copyWith(
         isLoading: false,
+        isCheckingSession: false,
         isAuthenticated: true,
         user: user,
       );
@@ -105,6 +110,7 @@ class AuthNotifier extends Notifier<AuthState> {
       if (!ref.mounted) return;
       state = state.copyWith(
         isLoading: false,
+        isCheckingSession: false,
         isAuthenticated: false,
         user: null,
       );
@@ -114,7 +120,11 @@ class AuthNotifier extends Notifier<AuthState> {
   Future<bool> _completeSignIn(
     Future<Map<String, dynamic>> Function() authenticate,
   ) async {
-    state = state.copyWith(isLoading: true, errorMessage: null);
+    state = state.copyWith(
+      isLoading: true,
+      isCheckingSession: false,
+      errorMessage: null,
+    );
     try {
       _invalidateTenantAndUserData();
       final data = await authenticate();
@@ -184,7 +194,7 @@ class AuthNotifier extends Notifier<AuthState> {
       return true;
     } catch (e) {
       state = state.copyWith(
-        errorMessage: e.toString().replaceAll('Exception: ', ''),
+        errorMessage: ApiClient.extractErrorMessage(e),
       );
       return false;
     }
@@ -252,7 +262,7 @@ class AuthNotifier extends Notifier<AuthState> {
       return true;
     } catch (e) {
       state = state.copyWith(
-        errorMessage: e.toString().replaceAll('Exception: ', ''),
+        errorMessage: ApiClient.extractErrorMessage(e),
       );
       return false;
     }
@@ -347,6 +357,7 @@ class AuthNotifier extends Notifier<AuthState> {
     ref.invalidate(cashierBookingsProvider);
     ref.invalidate(bookingDetailProvider);
     ref.invalidate(cashierExpensesProvider);
+    ref.invalidate(shiftHistoryDateRangeProvider);
     ref.invalidate(shiftHistoryProvider);
     ref.invalidate(shiftScheduleProvider);
     ref.invalidate(paymentMethodsProvider);
@@ -394,7 +405,6 @@ class AuthNotifier extends Notifier<AuthState> {
     ref.invalidate(transferRepositoryProvider);
     ref.invalidate(transfersListProvider);
     ref.invalidate(destinationAffiliatesProvider);
-    ref.invalidate(branchRecipientsProvider);
     if (ref.exists(selectedTransferDirectionProvider)) {
       try { ref.read(selectedTransferDirectionProvider.notifier).setDirection('all'); } catch (_) {}
     }

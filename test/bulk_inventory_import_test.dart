@@ -77,6 +77,7 @@ class _FakeBulkImportAssetRepository extends AssetRepository {
   Future<Map<String, dynamic>> bulkImportInventory({
     required List<Map<String, dynamic>> items,
     int? branchId,
+    String? idempotencyKey,
   }) async {
     lastSubmittedItems = items;
     lastBranchId = branchId;

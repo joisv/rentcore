@@ -62,6 +62,7 @@ class _FakeRescheduleCashierRepository extends CashierRepository {
     double? collateralDepositAmount,
     bool? startNow,
     bool? keepOriginalEndAt,
+    int? branchId,
   }) async {
     final call = {
       'booking_id': bookingId,
@@ -206,6 +207,8 @@ class _FakeRescheduleBookingRepository extends BookingRepository {
     double? collateralDepositAmount,
     bool startNow = false,
     bool keepOriginalEndAt = false,
+    String? idempotencyKey,
+    int? branchId,
   }) async {
     checkInCalls++;
     lastCheckInStartNow = startNow;

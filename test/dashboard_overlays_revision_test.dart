@@ -87,6 +87,10 @@ class _FakeOverlayBookingRepo extends BookingRepository {
   Future<Map<String, dynamic>> cancelBooking(
     dynamic bookingId, {
     String? reason,
+    double? refundAmount,
+    String? refundMethod,
+    String? idempotencyKey,
+    int? branchId,
   }) async {
     cancelledBookingId = (bookingId as num).toInt();
     cancelledReason = reason;

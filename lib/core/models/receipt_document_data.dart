@@ -44,19 +44,8 @@ class ReceiptDocumentItem {
 
 /// Formats a numeric amount into Indonesian Rupiah without decimals (e.g. `Rp 300.000`).
 String formatReceiptCurrency(num amount) {
-  final negative = amount < 0;
-  final s = amount.abs().round().toString();
-  final buffer = StringBuffer();
-  int count = 0;
-  for (int i = s.length - 1; i >= 0; i--) {
-    buffer.write(s[i]);
-    count++;
-    if (count % 3 == 0 && i > 0) {
-      buffer.write('.');
-    }
-  }
-  final formatted = buffer.toString().split('').reversed.join('');
-  return negative ? '-Rp $formatted' : 'Rp $formatted';
+  final formatted = CurrencyFormatter.formatNumber(amount.abs());
+  return amount < 0 ? '-Rp $formatted' : 'Rp $formatted';
 }
 
 /// Masks a phone number for customer privacy when enabled in printer settings.

@@ -31,7 +31,7 @@ class _FakeBookingRepositoryForReturn extends BookingRepository {
   int processReturnCallCount = 0;
 
   @override
-  Future<Map<String, dynamic>> processReturn(int bookingId, Map<String, dynamic> returnData, {String? idempotencyKey}) async {
+  Future<Map<String, dynamic>> processReturn(int bookingId, Map<String, dynamic> returnData, {String? idempotencyKey, int? branchId}) async {
     processReturnCallCount++;
     processReturnBookingId = bookingId;
     processReturnPayload = returnData;

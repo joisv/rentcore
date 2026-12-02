@@ -64,7 +64,7 @@ class _FakeExchangeBookingRepository extends BookingRepository {
   }
 
   @override
-  Future<Map<String, dynamic>> exchangeRentalUnit(dynamic bookingId, Map<String, dynamic> payload, {String? idempotencyKey}) async {
+  Future<Map<String, dynamic>> exchangeRentalUnit(dynamic bookingId, Map<String, dynamic> payload, {String? idempotencyKey, int? branchId}) async {
     lastPayload = payload;
     return {
       'success': true,

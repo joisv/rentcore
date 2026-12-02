@@ -32,6 +32,7 @@ class _ThrowingAuthRepository extends AuthRepository {
   Future<void> setActiveContext({
     required int businessId,
     required String businessName,
+    String? businessRole,
     int? branchId,
     String? branchName,
   }) async {}
@@ -56,6 +57,7 @@ class _DelayedAuthRepository extends AuthRepository {
   Future<void> setActiveContext({
     required int businessId,
     required String businessName,
+    String? businessRole,
     int? branchId,
     String? branchName,
   }) async {}

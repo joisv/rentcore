@@ -54,7 +54,8 @@ class AppConfig {
 
   /// Active application environment.
   static AppEnvironment get environment =>
-      debugEnvironmentOverride ?? resolveEnvironment();
+      (!kReleaseMode ? debugEnvironmentOverride : null) ??
+      resolveEnvironment();
 
   /// True when running in locked Production mode.
   static bool get isProduction => environment == AppEnvironment.production;

@@ -154,6 +154,35 @@ void main() {
     );
 
     test(
+      'preserves explicit empty X-Branch-Id omission across a 503 GET retry even when active_branch_id is saved',
+      () async {
+        SharedPreferences.setMockInitialValues({'active_branch_id': 9});
+        final observedBranchHeaders = <Object?>[];
+        final apiClient = ApiClient();
+        final originalAdapter = apiClient.dio.httpClientAdapter;
+        addTearDown(() => apiClient.dio.httpClientAdapter = originalAdapter);
+
+        final adapter = _MockHttpClientAdapter((options, call) async {
+          observedBranchHeaders.add(options.headers['X-Branch-Id']);
+          if (call == 1) {
+            return _jsonResponse({'message': 'Service Unavailable'}, 503);
+          }
+          return _jsonResponse({'success': true, 'data': []}, 200);
+        });
+        apiClient.dio.httpClientAdapter = adapter;
+
+        final response = await apiClient.dio.get(
+          '/bookings',
+          options: Options(headers: {'X-Branch-Id': ''}),
+        );
+
+        expect(response.statusCode, 200);
+        expect(adapter.callCount, 2);
+        expect(observedBranchHeaders, [null, null]);
+      },
+    );
+
+    test(
       'NEVER retries unsafe POST/PUT/DELETE mutations on 503 or timeout',
       () async {
         final recordedDelays = <Duration>[];

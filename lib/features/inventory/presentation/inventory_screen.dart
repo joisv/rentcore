@@ -8,10 +8,7 @@ import '../../../core/network/api_client.dart';
 import '../../../core/utils/debounced_search_controller.dart';
 import '../../../core/widgets/skeleton_loading.dart';
 import '../../../core/widgets/spotlight_tour_overlay.dart';
-import '../../../shared/widgets/business_selector_sheet.dart';
 import '../../auth/providers/business_provider.dart';
-import '../../cashier/presentation/widgets/report_shared_widgets.dart'
-    show formatReportBranchName;
 import '../../home/providers/dashboard_provider.dart';
 import '../providers/asset_provider.dart';
 import 'add_product_sheet.dart';
@@ -19,6 +16,9 @@ import 'bulk_inventory_import_screen.dart';
 import 'widgets/add_asset_sheet.dart';
 import 'widgets/edit_asset_sheet.dart';
 import 'widgets/filter_aset_bottom_sheet.dart';
+import 'widgets/inventory_empty_states.dart';
+import 'widgets/inventory_filter_bar.dart';
+import 'widgets/inventory_model_card.dart';
 import 'widgets/inventory_sheet_helpers.dart';
 
 class InventoryScreen extends ConsumerStatefulWidget {
@@ -324,6 +324,10 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
           ScreenTourManager.controller.hostContext == context) {
         ScreenTourManager.dismissActiveTour();
       }
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _handleInventoryVisibilityTick();
+      });
     }
   }
 
@@ -627,11 +631,13 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
             )
           : null,
       body: !hasBusiness
-          ? _buildNoBusinessView(context)
+          ? const InventoryNoBusinessView()
           : Column(
               children: [
-                if (bizState.isConsolidated) _buildBranchBar(context, bizState),
-                if (!bizState.canRegisterUnits) _buildOwnerOnlyPolicyBanner(),
+                if (bizState.isConsolidated)
+                  InventoryBranchBar(bizState: bizState),
+                if (!bizState.canRegisterUnits)
+                  const InventoryOwnerOnlyPolicyBanner(),
                 Expanded(
                   child: _buildUnifiedBody(
                     context: context,
@@ -645,137 +651,6 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                 ),
               ],
             ),
-    );
-  }
-
-  Widget _buildOwnerOnlyPolicyBanner() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
-      child: Container(
-        key: const Key('inventory_owner_only_notice'),
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(
-          color: const Color(0xFFF8FAFC),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
-        ),
-        child: const Row(
-          children: [
-            Icon(
-              Icons.lock_outline_rounded,
-              size: 16,
-              color: Color(0xFF64748B),
-            ),
-            SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                'Pendaftaran unit baru hanya dapat dilakukan oleh Owner sesuai kebijakan bisnis.',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: Color(0xFF64748B),
-                  height: 1.35,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildBranchBar(BuildContext context, BusinessState bizState) {
-    final isConsolidated = bizState.isConsolidated;
-    final branchName = isConsolidated
-        ? 'Semua Cabang (Konsolidasi)'
-        : (bizState.resolvedBranchName.isNotEmpty
-            ? formatReportBranchName(bizState.resolvedBranchName)
-            : 'Pilih Cabang');
-    final isCentral = !isConsolidated && bizState.isCentralBranch;
-
-    return Container(
-      width: double.infinity,
-      color: Colors.white,
-      padding: const EdgeInsets.fromLTRB(20, 2, 20, 8),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          color: const Color(0xFFF8FAFC),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
-        ),
-        child: Row(
-          children: [
-            Icon(
-              isConsolidated
-                  ? Icons.hub_outlined
-                  : (isCentral
-                        ? Icons.store_outlined
-                        : Icons.storefront_outlined),
-              size: 16,
-              color: const Color(0xFF0F172A),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text.rich(
-                TextSpan(
-                  text: 'Cabang: ',
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: Color(0xFF64748B),
-                  ),
-                  children: [
-                    TextSpan(
-                      text: branchName,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                        color: Color(0xFF0F172A),
-                      ),
-                    ),
-                    if (isCentral)
-                      const TextSpan(
-                        text: ' (Pusat)',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.info,
-                        ),
-                      ),
-                  ],
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            InkWell(
-              onTap: () => BusinessSelectorSheet.show(context),
-              borderRadius: BorderRadius.circular(6),
-              child: const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'Ganti',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.accent,
-                      ),
-                    ),
-                    SizedBox(width: 2),
-                    Icon(
-                      Icons.keyboard_arrow_down_rounded,
-                      size: 16,
-                      color: AppColors.accent,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 
@@ -849,12 +724,15 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
         categoryFilter != null;
 
     if (allGroups.isEmpty && !hasAnySearchOrFilter) {
-      return _buildInventoryOnboardingEmptyState(
-        context: context,
+      return InventoryOnboardingEmptyState(
         hasModels: false,
         canRegisterUnits: bizState.canRegisterUnits,
         onCreateModel: () => _openAddProductSheet(context),
+        onOpenBulkImport: () => _openBulkImportScreen(context),
         onRefresh: () async => _refreshAll(),
+        stepsStripSpotlightKey: _emptyStepsStripSpotlightKey,
+        addModelSpotlightKey: _emptyAddModelSpotlightKey,
+        importSpotlightKey: _emptyImportSpotlightKey,
       );
     }
 
@@ -871,15 +749,22 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
       children: [
         KeyedSubtree(
           key: _populatedModelConceptSpotlightKey,
-          child: _buildSearchAndFilterBar(
+          child: InventorySearchAndFilterBar(
+            searchController: _searchController,
             hasActiveFilter: statusFilter != null || categoryFilter != null,
-            categoriesAsync: categoriesAsync,
-            categoryFilter: categoryFilter,
-            statusFilter: statusFilter,
+            onSearchChanged: _onSearchChanged,
+            onClearSearch: _clearSearch,
+            onOpenFilterModal: () => _openFilterModal(context),
           ),
         ),
         if (categories.isNotEmpty)
-          _buildCategoryQuickFilterStrip(categories, categoryFilter),
+          InventoryCategoryQuickFilterStrip(
+            categories: categories,
+            activeCategoryId: categoryFilter,
+            onSelectCategory: (catId) => ref
+                .read(selectedAssetCategoryFilterProvider.notifier)
+                .setFilter(catId),
+          ),
         Expanded(
           child: _buildGroupsContent(
             context: context,
@@ -909,7 +794,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
     return result;
   }
 
-  List<_ModelAssetGroup> _buildModelAssetGroups(
+  List<InventoryModelAssetGroup> _buildModelAssetGroups(
     List<Map<String, dynamic>> products,
     List<Map<String, dynamic>> assets,
   ) {
@@ -976,7 +861,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                 : computedReady)
           : (rawReady ?? 0);
 
-      return _ModelAssetGroup(
+      return InventoryModelAssetGroup(
         groupKey: key,
         model: model,
         allUnits: units,
@@ -987,8 +872,8 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
     }).toList();
   }
 
-  List<_ModelAssetGroup> _filterModelAssetGroups(
-    List<_ModelAssetGroup> groups, {
+  List<InventoryModelAssetGroup> _filterModelAssetGroups(
+    List<InventoryModelAssetGroup> groups, {
     required String searchQuery,
     required String? statusFilter,
     required int? categoryFilter,
@@ -1033,7 +918,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
         return null;
       }
 
-      return _ModelAssetGroup(
+      return InventoryModelAssetGroup(
         groupKey: group.groupKey,
         model: group.model,
         allUnits: group.allUnits,
@@ -1041,7 +926,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
         readyCount: group.readyCount,
         totalCount: group.totalCount,
       );
-    }).whereType<_ModelAssetGroup>().toList();
+    }).whereType<InventoryModelAssetGroup>().toList();
   }
 
   bool _modelMatchesQuery(Map<String, dynamic> model, String q) {
@@ -1073,7 +958,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
 
   List<Map<String, dynamic>> _resolveCategories(
     AsyncValue<List<Map<String, dynamic>>> categoriesAsync,
-    List<_ModelAssetGroup> groups,
+    List<InventoryModelAssetGroup> groups,
   ) {
     final fromProvider = categoriesAsync.value;
     if (fromProvider != null && fromProvider.isNotEmpty) {
@@ -1094,238 +979,27 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
     return derived;
   }
 
-  Widget _buildSearchAndFilterBar({
-    required bool hasActiveFilter,
-    required AsyncValue<List<Map<String, dynamic>>> categoriesAsync,
-    required int? categoryFilter,
-    required String? statusFilter,
-  }) {
-    return Container(
-      color: Colors.white,
-      padding: const EdgeInsets.fromLTRB(20, 4, 20, 10),
-      child: Row(
-        children: [
-          Expanded(
-            child: SizedBox(
-              height: 44,
-              child: TextField(
-                key: const Key('inventory_unified_search_field'),
-                controller: _searchController,
-                style: const TextStyle(
-                  fontSize: 13.5,
-                  color: Color(0xFF0F172A),
-                ),
-                decoration: InputDecoration(
-                  hintText: 'Cari model, kode unit, atau serial number...',
-                  hintStyle: const TextStyle(
-                    fontSize: 13,
-                    color: Color(0xFF94A3B8),
-                    fontWeight: FontWeight.w400,
-                  ),
-                  prefixIcon: const Icon(
-                    Icons.search_rounded,
-                    size: 20,
-                    color: Color(0xFF94A3B8),
-                  ),
-                  suffixIcon: _searchController.text.isNotEmpty
-                      ? IconButton(
-                          icon: const Icon(
-                            Icons.clear_rounded,
-                            size: 18,
-                            color: Color(0xFF64748B),
-                          ),
-                          onPressed: _clearSearch,
-                        )
-                      : null,
-                  filled: true,
-                  fillColor: const Color(0xFFF8FAFC),
-                  isDense: true,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 11,
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(
-                      color: Color(0xFFE2E8F0),
-                      width: 1,
-                    ),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(
-                      color: Color(0xFF0F172A),
-                      width: 1.4,
-                    ),
-                  ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(
-                      color: Color(0xFFE2E8F0),
-                      width: 1,
-                    ),
-                  ),
-                ),
-                onChanged: _onSearchChanged,
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          _buildFilterButton(
-            hasActiveFilter: hasActiveFilter,
-            onTap: () => _openFilterModal(context),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildFilterButton({
-    required bool hasActiveFilter,
-    required VoidCallback onTap,
-  }) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        key: const Key('inventory_filter_button'),
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
-          width: 44,
-          height: 44,
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: hasActiveFilter
-                  ? const Color(0xFF0F172A)
-                  : const Color(0xFFE2E8F0),
-              width: 1,
-            ),
-          ),
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              Icon(
-                Icons.tune_rounded,
-                size: 20,
-                color: hasActiveFilter
-                    ? const Color(0xFF0F172A)
-                    : const Color(0xFF475569),
-              ),
-              if (hasActiveFilter)
-                Positioned(
-                  top: 8,
-                  right: 8,
-                  child: Container(
-                    key: const Key('inventory_filter_active_dot'),
-                    width: 8,
-                    height: 8,
-                    decoration: const BoxDecoration(
-                      color: Color(0xFF10B981),
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildCategoryQuickFilterStrip(
-    List<Map<String, dynamic>> categories,
-    int? activeCategoryId,
-  ) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 20),
-        child: Row(
-          children: [
-            _buildQuickCategoryPill(
-              label: 'Semua',
-              selected: activeCategoryId == null,
-              onTap: () => ref
-                  .read(selectedAssetCategoryFilterProvider.notifier)
-                  .setFilter(null),
-            ),
-            ...categories.map((cat) {
-              final catId = int.tryParse('${cat['id'] ?? ''}');
-              final catName = cat['name']?.toString() ?? '';
-              if (catId == null || catName.isEmpty) {
-                return const SizedBox.shrink();
-              }
-              return Padding(
-                padding: const EdgeInsets.only(left: 8),
-                child: _buildQuickCategoryPill(
-                  label: catName,
-                  selected: activeCategoryId == catId,
-                  onTap: () => ref
-                      .read(selectedAssetCategoryFilterProvider.notifier)
-                      .setFilter(activeCategoryId == catId ? null : catId),
-                ),
-              );
-            }),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildQuickCategoryPill({
-    required String label,
-    required bool selected,
-    required VoidCallback onTap,
-  }) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(10),
-        child: Container(
-          height: 34,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: selected ? AppColors.accentSoft : AppColors.canvas,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: selected
-                  ? AppColors.accentBorder
-                  : AppColors.hairlineBorder,
-              width: 1,
-            ),
-          ),
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 12.5,
-              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-              color: selected ? AppColors.accent : AppColors.inkSecondary,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _buildGroupsContent({
     required BuildContext context,
     required BusinessState bizState,
-    required List<_ModelAssetGroup> filteredGroups,
+    required List<InventoryModelAssetGroup> filteredGroups,
     required bool hasSearch,
     required bool hasFilter,
     required bool hasActiveStatusOrSearch,
   }) {
     if (filteredGroups.isEmpty) {
       if (hasSearch) {
-        return _buildSearchEmptyState();
+        return InventorySearchEmptyState(
+          searchQuery: _searchQuery,
+          onRefresh: () async => _refreshAll(),
+          onClearSearch: _clearSearch,
+        );
       }
       if (hasFilter) {
-        return _buildFilterEmptyState();
+        return InventoryFilterEmptyState(
+          onRefresh: () async => _refreshAll(),
+          onResetFilters: _resetAllFilters,
+        );
       }
     }
 
@@ -1349,605 +1023,29 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
               ),
             );
           }
-          return _buildUnifiedModelCard(
-            context,
-            bizState,
-            filteredGroups[index],
+          final group = filteredGroups[index];
+          final isExpanded = _expandedModelKeys.contains(group.groupKey);
+          return InventoryModelCard(
+            bizState: bizState,
+            group: group,
+            isExpanded: isExpanded,
             forceExpandAll: hasActiveStatusOrSearch,
+            onToggleExpand: () => setState(() {
+              if (isExpanded) {
+                _expandedModelKeys.remove(group.groupKey);
+              } else {
+                _expandedModelKeys.add(group.groupKey);
+              }
+            }),
+            onEditProduct: (p) => _openEditProductSheet(context, p),
+            onAddUnit: (modelId) =>
+                _openAddAssetSheet(context, initialModelId: modelId),
+            onEditUnit: (u) => _openEditAssetSheet(context, u),
+            onDeleteUnit: (u) => _confirmDeleteFromCard(context, u),
+            onApproveUnit: (u) => _approvePendingUnit(context, u),
+            onRejectUnit: (u) => _rejectPendingUnit(context, u),
           );
         },
-      ),
-    );
-  }
-
-  Widget _buildSearchEmptyState() {
-    return RefreshIndicator(
-      onRefresh: () async => _refreshAll(),
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(24, 48, 24, 32),
-        children: [
-          Center(
-            child: Container(
-              width: 56,
-              height: 56,
-              decoration: BoxDecoration(
-                color: const Color(0xFFF1F5F9),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
-              ),
-              child: const Icon(
-                Icons.search_off_rounded,
-                size: 26,
-                color: Color(0xFF64748B),
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-          const Text(
-            'Tidak Ada Aset Ditemukan',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontWeight: FontWeight.w700,
-              fontSize: 17,
-              color: Color(0xFF0F172A),
-              letterSpacing: -0.3,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'Tidak ada model atau unit fisik yang cocok dengan pencarian "$_searchQuery".',
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: Color(0xFF64748B),
-              fontSize: 13,
-              height: 1.45,
-            ),
-          ),
-          const SizedBox(height: 20),
-          Center(
-            child: SizedBox(
-              height: 44,
-              child: ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF0F172A),
-                  foregroundColor: Colors.white,
-                  elevation: 0,
-                  padding: const EdgeInsets.symmetric(horizontal: 18),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                icon: const Icon(Icons.clear_rounded, size: 16),
-                label: const Text(
-                  'Reset Pencarian',
-                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
-                ),
-                onPressed: _clearSearch,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildFilterEmptyState() {
-    return RefreshIndicator(
-      onRefresh: () async => _refreshAll(),
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(24, 48, 24, 32),
-        children: [
-          Center(
-            child: Container(
-              width: 56,
-              height: 56,
-              decoration: BoxDecoration(
-                color: const Color(0xFFF1F5F9),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
-              ),
-              child: const Icon(
-                Icons.filter_alt_off_outlined,
-                size: 26,
-                color: Color(0xFF64748B),
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-          const Text(
-            'Tidak Ada Aset Sesuai Filter',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontWeight: FontWeight.w700,
-              fontSize: 17,
-              color: Color(0xFF0F172A),
-              letterSpacing: -0.3,
-            ),
-          ),
-          const SizedBox(height: 6),
-          const Text(
-            'Tidak ditemukan model atau unit inventaris dengan status atau kategori yang dipilih.',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: Color(0xFF64748B),
-              fontSize: 13,
-              height: 1.45,
-            ),
-          ),
-          const SizedBox(height: 20),
-          Center(
-            child: SizedBox(
-              height: 44,
-              child: ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF0F172A),
-                  foregroundColor: Colors.white,
-                  elevation: 0,
-                  padding: const EdgeInsets.symmetric(horizontal: 18),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                icon: const Icon(Icons.clear_rounded, size: 16),
-                label: const Text(
-                  'Reset Semua Filter',
-                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
-                ),
-                onPressed: _resetAllFilters,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ==========================================
-  // UNIFIED MODEL + PHYSICAL UNITS CARD
-  // ==========================================
-  Widget _buildUnifiedModelCard(
-    BuildContext context,
-    BusinessState bizState,
-    _ModelAssetGroup group, {
-    required bool forceExpandAll,
-  }) {
-    final product = group.model;
-    final name = product['name']?.toString() ?? '-';
-    final imageUrl = extractModelImageUrl(product);
-    final rawTiers = product['pricing_tiers'] ?? product['pricingTiers'];
-    final tiers = rawTiers is List
-        ? rawTiers
-              .whereType<Map>()
-              .map((e) => Map<String, dynamic>.from(e))
-              .toList()
-        : <Map<String, dynamic>>[];
-
-    final dailyRateText = extractModelPrimaryRate(product, tiersOverride: tiers);
-    final metadataText = _buildModelMetadata(product);
-    final modelId = int.tryParse(product['id']?.toString() ?? '');
-
-    final visibleUnits = group.visibleUnits;
-    final bool isExpanded =
-        forceExpandAll || _expandedModelKeys.contains(group.groupKey);
-    final bool hasCollapseToggle = !forceExpandAll && visibleUnits.length > 4;
-    final displayedUnits = (!isExpanded && hasCollapseToggle)
-        ? visibleUnits.take(4).toList()
-        : visibleUnits;
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE2E8F0), width: 1),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Top Model Header + Action Row
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    buildModelThumbnailWidget(name, imageUrl, size: 44),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  name,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: 15.5,
-                                    color: Color(0xFF0F172A),
-                                    letterSpacing: -0.2,
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                              if (dailyRateText != null) ...[
-                                const SizedBox(width: 8),
-                                Flexible(
-                                  child: Text(
-                                    dailyRateText,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 14,
-                                      color: Color(0xFF0F172A),
-                                      fontFeatures: [
-                                        FontFeature.tabularFigures(),
-                                      ],
-                                    ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    textAlign: TextAlign.end,
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                          if (metadataText.isNotEmpty) ...[
-                            const SizedBox(height: 3),
-                            Text(
-                              metadataText,
-                              style: const TextStyle(
-                                color: Color(0xFF64748B),
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w400,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ],
-                          const SizedBox(height: 8),
-                          _buildStockPill(group.readyCount, group.totalCount),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: SizedBox(
-                        height: 34,
-                        child: OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                            backgroundColor: Colors.white,
-                            foregroundColor: const Color(0xFF0F172A),
-                            side: const BorderSide(
-                              color: Color(0xFFE2E8F0),
-                              width: 1,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            padding: const EdgeInsets.symmetric(horizontal: 10),
-                          ),
-                          onPressed: () =>
-                              _openEditProductSheet(context, product),
-                          child: const FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              'Edit Tarif',
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w600,
-                              ),
-                              maxLines: 1,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    if (bizState.canRegisterUnits) ...[
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: SizedBox(
-                          height: 34,
-                          child: ElevatedButton(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFF0F172A),
-                              foregroundColor: Colors.white,
-                              elevation: 0,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              padding: const EdgeInsets.symmetric(horizontal: 10),
-                            ),
-                            onPressed: () => _openAddAssetSheet(
-                              context,
-                              initialModelId: modelId,
-                            ),
-                            child: const FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                '+ Tambah Unit',
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                                maxLines: 1,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ],
-            ),
-          ),
-
-          // Hairline Divider + Bottom Physical Units Section
-          const Divider(height: 1, thickness: 1, color: Color(0xFFF1F5F9)),
-          if (displayedUnits.isEmpty)
-            Container(
-              color: const Color(0xFFF8FAFC),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              child: Row(
-                children: [
-                  const Expanded(
-                    child: Text(
-                      'Belum ada unit fisik terdaftar',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: Color(0xFF64748B),
-                      ),
-                    ),
-                  ),
-                  if (bizState.canRegisterUnits)
-                    InkWell(
-                      onTap: () =>
-                          _openAddAssetSheet(context, initialModelId: modelId),
-                      borderRadius: BorderRadius.circular(6),
-                      child: const Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                        child: Text(
-                          '+ Tambah Unit',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFF0F172A),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            )
-          else ...[
-            for (var i = 0; i < displayedUnits.length; i++) ...[
-              if (i > 0)
-                const Divider(
-                  height: 1,
-                  thickness: 1,
-                  color: Color(0xFFF1F5F9),
-                ),
-              _buildPhysicalUnitRow(context, bizState, displayedUnits[i]),
-            ],
-            if (hasCollapseToggle) ...[
-              const Divider(height: 1, thickness: 1, color: Color(0xFFF1F5F9)),
-              InkWell(
-                key: Key('inventory_expand_units_${group.groupKey}'),
-                onTap: () => setState(() {
-                  if (isExpanded) {
-                    _expandedModelKeys.remove(group.groupKey);
-                  } else {
-                    _expandedModelKeys.add(group.groupKey);
-                  }
-                }),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 11,
-                  ),
-                  child: Text(
-                    isExpanded
-                        ? 'Tampilkan lebih sedikit'
-                        : 'Lihat semua (${visibleUnits.length} unit)',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: Color(0xFF0F172A),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPhysicalUnitRow(
-    BuildContext context,
-    BusinessState bizState,
-    Map<String, dynamic> unit,
-  ) {
-    final assetCode = unit['asset_code']?.toString() ?? '-';
-    final rawSn = unit['serial_number']?.toString().trim() ?? '';
-    final grade = unit['condition_grade']?.toString().trim() ?? '';
-    final battery = unit['battery_health'] != null
-        ? int.tryParse(unit['battery_health'].toString())
-        : null;
-    final status = unit['status']?.toString() ?? 'ready';
-    final rawAff = unit['affiliate'] ?? unit['branch'];
-    final rawBranch =
-        rawAff is Map ? (rawAff['name']?.toString().trim() ?? '') : '';
-    final bizBranches =
-        (bizState.currentBusiness?['branches'] as List<dynamic>?) ?? const [];
-    final showBranch = bizState.isConsolidated || bizBranches.length > 1;
-    final formattedBranch = (showBranch && rawBranch.isNotEmpty)
-        ? formatReportBranchName(rawBranch)
-        : '';
-
-    final specParts = <String>[
-      if (rawSn.isNotEmpty) 'SN: $rawSn',
-      if (grade.isNotEmpty) 'Grade $grade',
-      if (battery != null && battery > 0) 'BH $battery%',
-      if (formattedBranch.isNotEmpty) formattedBranch,
-    ];
-
-    final isPendingApproval = status.toLowerCase() == 'pending_approval';
-    final showOwnerApprovalActions =
-        isPendingApproval && bizState.isCurrentUserOwner;
-
-    return InkWell(
-      onTap: () => _openEditAssetSheet(context, unit),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        assetCode,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: Color(0xFF0F172A),
-                          fontFeatures: [FontFeature.tabularFigures()],
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      if (specParts.isNotEmpty) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          specParts.join(' • '),
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: Color(0xFF64748B),
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                _buildStatusPill(status),
-                const SizedBox(width: 4),
-                Tooltip(
-                  message: 'Edit Unit',
-                  child: InkWell(
-                    key: Key('edit_unit_btn_${unit['id']}'),
-                    onTap: () => _openEditAssetSheet(context, unit),
-                    borderRadius: BorderRadius.circular(8),
-                    child: const SizedBox(
-                      width: 32,
-                      height: 32,
-                      child: Icon(
-                        Icons.edit_outlined,
-                        size: 17,
-                        color: Color(0xFF64748B),
-                      ),
-                    ),
-                  ),
-                ),
-                Tooltip(
-                  message: 'Hapus Unit',
-                  child: InkWell(
-                    key: Key('delete_unit_btn_${unit['id']}'),
-                    onTap: () => _confirmDeleteFromCard(context, unit),
-                    borderRadius: BorderRadius.circular(8),
-                    child: const SizedBox(
-                      width: 32,
-                      height: 32,
-                      child: Icon(
-                        Icons.delete_outline_rounded,
-                        size: 17,
-                        color: Color(0xFFDC2626),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            if (showOwnerApprovalActions) ...[
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  SizedBox(
-                    height: 32,
-                    child: ElevatedButton(
-                      key: Key('approve_unit_btn_${unit['id']}'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF0F172A),
-                        foregroundColor: Colors.white,
-                        elevation: 0,
-                        padding: const EdgeInsets.symmetric(horizontal: 14),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                      ),
-                      onPressed: () => _approvePendingUnit(context, unit),
-                      child: const Text(
-                        'Setujui',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  SizedBox(
-                    height: 32,
-                    child: OutlinedButton(
-                      key: Key('reject_unit_btn_${unit['id']}'),
-                      style: OutlinedButton.styleFrom(
-                        backgroundColor: Colors.white,
-                        foregroundColor: const Color(0xFFDC2626),
-                        side: const BorderSide(
-                          color: Color(0xFFE2E8F0),
-                          width: 1,
-                        ),
-                        elevation: 0,
-                        padding: const EdgeInsets.symmetric(horizontal: 14),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                      ),
-                      onPressed: () => _rejectPendingUnit(context, unit),
-                      child: const Text(
-                        'Tolak',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ],
-        ),
       ),
     );
   }
@@ -1961,8 +1059,8 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
     final messenger = ScaffoldMessenger.of(context);
     try {
       await ref.read(assetRepositoryProvider).approveAsset(unitId);
-      _refreshAll();
       if (!mounted) return;
+      _refreshAll();
       messenger.showSnackBar(
         const SnackBar(
           content: Text('Unit baru disetujui dan kini berstatus Siap Sewa.'),
@@ -2088,193 +1186,6 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
     }
   }
 
-  String _toTitleCase(String text) {
-    final trimmed = text.trim();
-    if (trimmed.isEmpty) return '';
-    return trimmed.split(RegExp(r'\s+')).map((word) {
-      if (word.isEmpty) return word;
-      return word[0].toUpperCase() + word.substring(1).toLowerCase();
-    }).join(' ');
-  }
-
-  String _buildModelMetadata(Map<String, dynamic> model) {
-    final rawCat = model['category'];
-    final category = rawCat is Map ? Map<String, dynamic>.from(rawCat) : null;
-    final catName = category?['name']?.toString().trim() ?? '';
-    final brand = model['brand']?.toString().trim() ?? '';
-    final color = _toTitleCase(model['color']?.toString() ?? '');
-    final formattedSpec = _formatSpecification(
-      model['storage_capacity']?.toString() ?? '',
-    );
-
-    final colorSpecParts = <String>[
-      if (color.isNotEmpty) color,
-      if (formattedSpec.isNotEmpty) formattedSpec,
-    ];
-    final colorSpec = colorSpecParts.join(' / ');
-
-    final segments = <String>[];
-    final seen = <String>{};
-    void addUnique(String value) {
-      final cleaned = value.trim();
-      if (cleaned.isEmpty) return;
-      if (seen.add(cleaned.toLowerCase())) {
-        segments.add(cleaned);
-      }
-    }
-
-    addUnique(brand);
-    if (catName.isNotEmpty) {
-      addUnique(catName);
-    } else if (brand.isEmpty) {
-      addUnique('Gadget');
-    }
-    addUnique(colorSpec);
-
-    return segments.join(' • ');
-  }
-
-  String _formatSpecification(String raw) {
-    var s = raw.trim();
-    if (s.isEmpty) return '';
-
-    if (RegExp(r'mah\s*gb$', caseSensitive: false).hasMatch(s)) {
-      s = s.replaceAll(RegExp(r'gb$', caseSensitive: false), '').trim();
-    }
-
-    final mahMatch = RegExp(
-      r'^(\d+)\s*mah$',
-      caseSensitive: false,
-    ).firstMatch(s);
-    if (mahMatch != null) {
-      final numVal = int.tryParse(mahMatch.group(1)!) ?? 0;
-      final formattedNum = numVal >= 1000
-          ? numVal.toString().replaceAllMapped(
-              RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
-              (m) => '${m[1]}.',
-            )
-          : numVal.toString();
-      return '$formattedNum mAh';
-    }
-
-    final tbMatch = RegExp(r'^(\d+)\s*tb$', caseSensitive: false).firstMatch(s);
-    if (tbMatch != null) {
-      return '${tbMatch.group(1)} TB';
-    }
-
-    final gbMatch = RegExp(r'^(\d+)\s*gb$', caseSensitive: false).firstMatch(s);
-    if (gbMatch != null) {
-      return '${gbMatch.group(1)} GB';
-    }
-
-    final numOnly = int.tryParse(s);
-    if (numOnly != null) {
-      if (numOnly >= 1000) {
-        final formattedNum = numOnly.toString().replaceAllMapped(
-          RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
-          (m) => '${m[1]}.',
-        );
-        return '$formattedNum mAh';
-      } else {
-        return '$numOnly GB';
-      }
-    }
-
-    return _toTitleCase(s);
-  }
-
-  Widget _buildStockPill(int readyCount, int totalCount) {
-    final hasReady = readyCount > 0;
-    final bgColor = hasReady ? const Color(0xFFECFDF5) : const Color(0xFFF1F5F9);
-    final textColor =
-        hasReady ? const Color(0xFF047857) : const Color(0xFF64748B);
-    final text = '$readyCount Siap Sewa • $totalCount Total';
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: bgColor,
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Text(
-        text,
-        style: TextStyle(
-          fontSize: 11.5,
-          fontWeight: FontWeight.w600,
-          color: textColor,
-          fontFeatures: const [FontFeature.tabularFigures()],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildStatusPill(String status) {
-    final (String label, Color bg, Color text, Color? borderColor) =
-        switch (status.toLowerCase()) {
-      'ready' || 'siap sewa' => (
-        'Siap Sewa',
-        const Color(0xFFECFDF5),
-        const Color(0xFF047857),
-        null,
-      ),
-      'pending_approval' || 'menunggu persetujuan' => (
-        'Menunggu Persetujuan',
-        const Color(0xFFFFFBEB),
-        const Color(0xFFB45309),
-        const Color(0xFFFDE68A),
-      ),
-      'rejected' || 'ditolak' => (
-        'Ditolak',
-        const Color(0xFFFEF2F2),
-        const Color(0xFFDC2626),
-        const Color(0xFFFECACA),
-      ),
-      'rented' || 'sedang sewa' => (
-        'Sedang Sewa',
-        const Color(0xFFEFF6FF),
-        const Color(0xFF1D4ED8),
-        null,
-      ),
-      'maintenance' || 'perawatan' => (
-        'Perawatan',
-        const Color(0xFFFFFBEB),
-        const Color(0xFFB45309),
-        null,
-      ),
-      'in_transit' || 'dalam mutasi' => (
-        'Dalam Mutasi',
-        const Color(0xFFFAF5FF),
-        const Color(0xFF7E22CE),
-        null,
-      ),
-      _ => (
-        status,
-        const Color(0xFFF1F5F9),
-        const Color(0xFF475569),
-        null,
-      ),
-    };
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(6),
-        border: borderColor != null
-            ? Border.all(color: borderColor, width: 1)
-            : null,
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: 11.5,
-          fontWeight: FontWeight.w600,
-          color: text,
-        ),
-      ),
-    );
-  }
-
   void _openFilterModal(BuildContext context) {
     showModalBottomSheet(
       context: context,
@@ -2284,52 +1195,6 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (ctx) => const FilterAsetBottomSheet(),
-    );
-  }
-
-  Widget _buildNoBusinessView(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32.0),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(
-              Icons.storefront_outlined,
-              size: 48,
-              color: Color(0xFF64748B),
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              'Belum Ada Bisnis Rental',
-              style: TextStyle(
-                fontWeight: FontWeight.w700,
-                fontSize: 18,
-                color: Color(0xFF0F172A),
-              ),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Silakan pilih atau daftarkan bisnis rental Anda untuk mengelola inventaris.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: Color(0xFF64748B), fontSize: 13),
-            ),
-            const SizedBox(height: 20),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF0F172A),
-                foregroundColor: Colors.white,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-              onPressed: () => BusinessSelectorSheet.show(context),
-              child: const Text('Pilih Bisnis Rental'),
-            ),
-          ],
-        ),
-      ),
     );
   }
 
@@ -2370,266 +1235,6 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
       onRegisterUnit: () {
         _openAddAssetSheet(context, initialModelId: modelId);
       },
-    );
-  }
-
-  Widget _buildInventoryOnboardingEmptyState({
-    required BuildContext context,
-    bool hasModels = false,
-    bool canRegisterUnits = true,
-    required VoidCallback onCreateModel,
-    VoidCallback? onRegisterUnit,
-    required Future<void> Function() onRefresh,
-  }) {
-    final bool canRegisterUnit = hasModels && onRegisterUnit != null;
-    final String primaryLabel = canRegisterUnit
-        ? '+ Tambah Unit Fisik'
-        : '+ Buat Jenis / Model Barang';
-    final VoidCallback primaryAction =
-        canRegisterUnit ? onRegisterUnit : onCreateModel;
-
-    return RefreshIndicator(
-      onRefresh: onRefresh,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          return SingleChildScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: constraints.maxHeight),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 400),
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 16, 24, 28),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        // 1. Icon Badge (52x52, borderRadius: 16, #F8FAFC fill, 1px #E2E8F0 border)
-                        Center(
-                          child: Container(
-                            width: 52,
-                            height: 52,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFF8FAFC),
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(
-                                color: const Color(0xFFE2E8F0),
-                                width: 1,
-                              ),
-                            ),
-                            alignment: Alignment.center,
-                            child: const Icon(
-                              Icons.inventory_2_outlined,
-                              size: 24,
-                              color: Color(0xFF0F172A),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-
-                        // 2. Title & Subtitle
-                        const Text(
-                          'Belum Ada Barang Sewa',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 20,
-                            color: Color(0xFF0F172A),
-                            letterSpacing: -0.3,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        const Text(
-                          'Buat jenis barang & tarif sewa terlebih dahulu, atau pindahkan daftar stok dari WhatsApp / Excel.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: Color(0xFF64748B),
-                            fontSize: 13,
-                            height: 1.45,
-                          ),
-                        ),
-                        const SizedBox(height: 18),
-
-                        // 3. Compact Inline 2-Step Strip
-                        KeyedSubtree(
-                          key: _emptyStepsStripSpotlightKey,
-                          child: Container(
-                            key: const Key('inventory_empty_steps_strip'),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 10,
-                            ),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFF8FAFC),
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: const Color(0xFFE2E8F0),
-                                width: 1,
-                              ),
-                            ),
-                            child: const Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Flexible(
-                                  child: Text(
-                                    '1. Model & Tarif',
-                                    key: Key('inventory_empty_step_1_title'),
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                      color: Color(0xFF475569),
-                                    ),
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                                Padding(
-                                  padding: EdgeInsets.symmetric(horizontal: 10),
-                                  child: Text(
-                                    '→',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                      color: Color(0xFF64748B),
-                                    ),
-                                  ),
-                                ),
-                                Flexible(
-                                  child: Text(
-                                    '2. Unit Fisik',
-                                    key: Key('inventory_empty_step_2_title'),
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                      color: Color(0xFF475569),
-                                    ),
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 22),
-
-                        // 4. Strict 1-Primary + 1-Secondary Action Pair
-                        if (canRegisterUnits) ...[
-                          SizedBox(
-                            key: _emptyAddModelSpotlightKey,
-                            width: double.infinity,
-                            height: 48,
-                            child: ElevatedButton(
-                              key: const Key('inventory_empty_primary_cta'),
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: AppColors.accent,
-                                foregroundColor: Colors.white,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                elevation: 0,
-                              ),
-                              onPressed: primaryAction,
-                              child: Text(
-                                primaryLabel,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 14,
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          SizedBox(
-                            key: _emptyImportSpotlightKey,
-                            width: double.infinity,
-                            height: 48,
-                            child: OutlinedButton.icon(
-                              key: const Key(
-                                'inventory_empty_whatsapp_import_cta',
-                              ),
-                              style: OutlinedButton.styleFrom(
-                                backgroundColor: const Color(0xFFFFFFFF),
-                                foregroundColor: const Color(0xFF0F172A),
-                                elevation: 0,
-                                side: const BorderSide(
-                                  color: Color(0xFFE2E8F0),
-                                  width: 1,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                              ),
-                              onPressed: () => _openBulkImportScreen(context),
-                              icon: const Icon(
-                                Icons.upload_file_outlined,
-                                size: 18,
-                                color: Color(0xFF0F172A),
-                              ),
-                              label: const Text(
-                                'Impor dari WhatsApp / Excel',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 14,
-                                  color: Color(0xFF0F172A),
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          const Text(
-                            'Salin daftar dari catatan WA atau file Excel untuk input massal dalam 30 detik.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: Color(0xFF64748B),
-                              height: 1.4,
-                            ),
-                          ),
-                        ] else
-                          Container(
-                            key: const Key('inventory_owner_only_notice'),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 12,
-                            ),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFF8FAFC),
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: const Color(0xFFE2E8F0),
-                                width: 1,
-                              ),
-                            ),
-                            child: const Row(
-                              children: [
-                                Icon(
-                                  Icons.lock_outline_rounded,
-                                  size: 16,
-                                  color: Color(0xFF64748B),
-                                ),
-                                SizedBox(width: 10),
-                                Expanded(
-                                  child: Text(
-                                    'Pendaftaran model dan unit baru hanya dapat dilakukan oleh Owner.',
-                                    style: TextStyle(
-                                      fontSize: 12.5,
-                                      color: Color(0xFF64748B),
-                                      height: 1.4,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          );
-        },
-      ),
     );
   }
 
@@ -2749,23 +1354,4 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
       ),
     );
   }
-}
-
-
-class _ModelAssetGroup {
-  final String groupKey;
-  final Map<String, dynamic> model;
-  final List<Map<String, dynamic>> allUnits;
-  final List<Map<String, dynamic>> visibleUnits;
-  final int readyCount;
-  final int totalCount;
-
-  const _ModelAssetGroup({
-    required this.groupKey,
-    required this.model,
-    required this.allUnits,
-    required this.visibleUnits,
-    required this.readyCount,
-    required this.totalCount,
-  });
 }

@@ -208,7 +208,6 @@ class OrganizationResignationActions {
         ref
             .read(notificationProvider.notifier)
             .fetchNotifications(refresh: true);
-        ref.read(notificationProvider.notifier).fetchUnreadCountOnly();
       }
       messenger.showSnackBar(
         SnackBar(
@@ -237,7 +236,7 @@ class OrganizationResignationActions {
     int requestId,
     String staffName,
   ) {
-    final reasonController = TextEditingController();
+    var reasonText = '';
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -249,7 +248,7 @@ class OrganizationResignationActions {
           style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
         ),
         content: TextField(
-          controller: reasonController,
+          onChanged: (v) => reasonText = v,
           maxLines: 2,
           decoration: InputDecoration(
             labelText: 'Catatan Penolakan (Opsional)',
@@ -276,7 +275,7 @@ class OrganizationResignationActions {
           ElevatedButton(
             key: const Key('confirm_reject_resignation_button'),
             onPressed: () async {
-              final notes = reasonController.text.trim();
+              final notes = reasonText.trim();
               Navigator.pop(ctx);
               await executeReview(
                 context,
@@ -318,7 +317,7 @@ class OrganizationResignationActions {
     final name = user['name'] ?? 'Staf';
     final email = user['email'] ?? '';
     final reason = resignation['reason'] ?? 'Tidak ada alasan dicantumkan.';
-    final decisionNotesController = TextEditingController();
+    var decisionNotesText = '';
 
     showDialog(
       context: context,
@@ -399,7 +398,7 @@ class OrganizationResignationActions {
               ),
               const SizedBox(height: 14),
               TextField(
-                controller: decisionNotesController,
+                onChanged: (v) => decisionNotesText = v,
                 maxLines: 2,
                 decoration: InputDecoration(
                   labelText: 'Catatan Keputusan (Opsional)',
@@ -436,7 +435,7 @@ class OrganizationResignationActions {
           ),
           OutlinedButton(
             onPressed: () async {
-              final notes = decisionNotesController.text.trim();
+              final notes = decisionNotesText.trim();
               Navigator.pop(ctx);
               await executeReview(
                 context,
@@ -464,7 +463,7 @@ class OrganizationResignationActions {
                 ref,
                 resignation['id'] as int,
                 name,
-                decisionNotesController.text.trim(),
+                decisionNotesText.trim(),
               );
             },
             style: ElevatedButton.styleFrom(

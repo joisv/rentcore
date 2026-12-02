@@ -7,11 +7,15 @@ import 'package:sewakasir/features/auth/providers/business_provider.dart';
 import 'package:sewakasir/features/bookings/data/booking_repository.dart';
 import 'package:sewakasir/features/bookings/presentation/bookings_screen.dart';
 import 'package:sewakasir/features/bookings/providers/booking_provider.dart';
+import 'package:sewakasir/features/cashier/providers/cashier_provider.dart';
+import 'package:sewakasir/features/payments/data/payment_repository.dart';
+import 'package:sewakasir/features/payments/models/payment_context.dart';
 import 'package:sewakasir/features/vouchers/data/voucher_repository.dart';
 import 'package:sewakasir/features/vouchers/providers/voucher_provider.dart';
 
 class _FakeAdjustDurationBookingRepository extends BookingRepository {
   List<Map<String, dynamic>> bookings = [];
+  int fetchBookingsCount = 0;
   int? lastBookingId;
   int? lastBookingItemId;
   String? lastDirection;
@@ -30,6 +34,7 @@ class _FakeAdjustDurationBookingRepository extends BookingRepository {
     bool allBranches = false,
     CancelToken? cancelToken,
   }) async {
+    fetchBookingsCount++;
     return bookings;
   }
 
@@ -51,6 +56,7 @@ class _FakeAdjustDurationBookingRepository extends BookingRepository {
     String? reason,
     String? notes,
     String? idempotencyKey,
+    int? branchId,
   }) async {
     lastBookingId = bookingId;
     lastBookingItemId = bookingItemId;
@@ -128,6 +134,33 @@ class _TestBusinessNotifier extends BusinessNotifier {
 
   @override
   BusinessState build() => initialState;
+}
+
+class _FakeExtensionPaymentRepository extends PaymentRepository {
+  @override
+  Future<PaymentResult> executePayment({
+    required PaymentContext context,
+    int? paymentMethodId,
+    required String paymentMethodCode,
+    String? paymentMethodName,
+    required double amountToPay,
+    double? cashReceived,
+    String? notes,
+    String? idempotencyKey,
+    String? externalReference,
+  }) async {
+    return PaymentResult(
+      status: PaymentStatus.completed,
+      transactionCode: 'TX-EXT-701',
+      receiptNumber: 'RCP-EXT-701',
+      amountPaid: amountToPay,
+      cashReceived: cashReceived ?? amountToPay,
+      cashChange: 0.0,
+      paymentMethodCode: paymentMethodCode,
+      paymentMethodName: paymentMethodName ?? 'Tunai',
+      responseData: {'booking_id': context.bookingId},
+    );
+  }
 }
 
 void main() {
@@ -624,6 +657,83 @@ void main() {
         expect(fakeRepo.lastExtensionSubtotal, 240000.0);
         expect(fakeRepo.lastVoucherCode, 'GRATIS100');
         expect(fakeRepo.lastVoucherId, 99);
+      },
+    );
+
+    testWidgets(
+      '8. Paid extension through PaymentPage refreshes queue cleanly without disposed-ref StateError',
+      (tester) async {
+        tester.view.physicalSize = const Size(412, 915);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        final now = DateTime.now();
+        fakeRepo.bookings = [
+          buildOneDayRental(
+            startAt: now.subtract(const Duration(hours: 4)),
+            endAt: now.add(const Duration(hours: 20)),
+            totalBill: 240000.0,
+            paidAmount: 240000.0,
+          ),
+        ];
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              bookingRepositoryProvider.overrideWithValue(fakeRepo),
+              voucherRepositoryProvider.overrideWithValue(fakeVoucherRepo),
+              paymentRepositoryProvider.overrideWithValue(
+                _FakeExtensionPaymentRepository(),
+              ),
+              paymentMethodsForBranchProvider(1).overrideWith(
+                (ref) async => [
+                  {'id': 1, 'code': 'CASH', 'name': 'Tunai', 'is_active': true},
+                ],
+              ),
+              paymentSettingsProvider(1).overrideWith(
+                (ref) async => {
+                  'config': {
+                    'cash_enabled': true,
+                    'qris_statis_enabled': false,
+                    'ewallet_enabled': false,
+                    'bank_transfer_enabled': false,
+                  },
+                },
+              ),
+              currentShiftByBranchProvider(1).overrideWith(
+                (ref) async => {'has_active_shift': true},
+              ),
+              businessProvider.overrideWith(
+                () => _TestBusinessNotifier(businessState),
+              ),
+            ],
+            child: const MaterialApp(home: BookingsScreen()),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final initialLoads = fakeRepo.fetchBookingsCount;
+
+        await tester.tap(find.widgetWithText(OutlinedButton, 'Tambah Jam'));
+        await tester.pumpAndSettle();
+
+        final payBtn = find.byKey(const Key('duration_process_payment_button'));
+        await tester.ensureVisible(payBtn);
+        await tester.tap(payBtn);
+        await tester.pumpAndSettle();
+
+        // Sheet is popped & disposed; complete payment on PaymentPage
+        await tester.tap(find.byKey(const Key('payment_method_card_cash')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('cash_sheet_process_button')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('payment_success_done_button')));
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(fakeRepo.fetchBookingsCount, greaterThan(initialLoads));
       },
     );
   });

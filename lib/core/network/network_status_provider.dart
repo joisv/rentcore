@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../constants/api_constants.dart';
 import 'api_client.dart';
@@ -41,9 +42,18 @@ class NetworkStatusNotifier extends Notifier<NetworkStatus> {
   Future<bool> checkConnectivity() async {
     state = NetworkStatus.checking;
     try {
-      final response = await ApiClient().dio.get(
-        ApiConstants.dashboardKpi,
-      );
+      const probeTimeout = Duration(seconds: 4);
+      final response = await ApiClient().dio
+          .get(
+            ApiConstants.appConfig,
+            options: Options(
+              sendTimeout: probeTimeout,
+              receiveTimeout: probeTimeout,
+              extra: const {'_no_retry': true},
+              validateStatus: (s) => s != null && s < 500,
+            ),
+          )
+          .timeout(probeTimeout);
       if (!ref.mounted) return false;
       if (response.statusCode != null && response.statusCode! < 500) {
         state = NetworkStatus.online;

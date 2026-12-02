@@ -40,6 +40,7 @@ class _CapturingBookingRepo extends BookingRepository {
     int bookingId,
     Map<String, dynamic> returnData, {
     String? idempotencyKey,
+    int? branchId,
   }) async {
     lastReturnPayload = Map<String, dynamic>.from(returnData);
     return {

@@ -442,8 +442,12 @@ class _AddAssetSheetState extends ConsumerState<AddAssetSheet> {
                           final messenger = ScaffoldMessenger.of(context);
                           final nav = Navigator.of(context);
 
+                          final container = ProviderScope.containerOf(
+                            context,
+                            listen: false,
+                          );
                           try {
-                            final repo = ref.read(assetRepositoryProvider);
+                            final repo = container.read(assetRepositoryProvider);
                             final sn = _serialNumberController.text.trim();
                             final imei = _imei1Controller.text.trim();
                             final bh = _batteryHealthController.text.trim();
@@ -468,9 +472,11 @@ class _AddAssetSheetState extends ConsumerState<AddAssetSheet> {
                                     ?.toString()
                                     .toLowerCase() ==
                                 'pending_approval';
-                            ref.invalidate(dashboardKpiProvider);
-                            nav.pop();
-                            widget.onSuccess();
+                            container.invalidate(dashboardKpiProvider);
+                            if (mounted) {
+                              nav.pop();
+                              widget.onSuccess();
+                            }
                             messenger.showSnackBar(
                               SnackBar(
                                 content: Text(

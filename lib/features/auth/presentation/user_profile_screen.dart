@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/date_formatter.dart';
 import '../../../core/utils/legal_links.dart';
+import '../../../core/utils/string_formatter.dart';
 import '../../../shared/widgets/airy_settings_widgets.dart';
 import '../../../shared/widgets/rentcore_app_bar.dart';
 import '../../organization/presentation/widgets/staff_resignation_sheet.dart';
@@ -104,9 +105,9 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
 
     final messenger = ScaffoldMessenger.of(context);
     final success = await ref.read(authProvider.notifier).updatePassword(
-          currentPassword: hasExistingPassword ? _currentPasswordController.text.trim() : null,
-          newPassword: _newPasswordController.text.trim(),
-          newPasswordConfirmation: _confirmPasswordController.text.trim(),
+          currentPassword: hasExistingPassword ? _currentPasswordController.text : null,
+          newPassword: _newPasswordController.text,
+          newPasswordConfirmation: _confirmPasswordController.text,
         );
 
     if (mounted) {
@@ -135,13 +136,6 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
         );
       }
     }
-  }
-
-  String _getInitials(String name) {
-    final parts = name.trim().split(RegExp(r'\s+'));
-    if (parts.isEmpty || parts.first.isEmpty) return 'U';
-    if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
-    return (parts[0].substring(0, 1) + parts[1].substring(0, 1)).toUpperCase();
   }
 
   @override
@@ -188,7 +182,7 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
                                 fit: BoxFit.cover,
                                 errorBuilder: (context, error, stackTrace) =>
                                     Text(
-                                  _getInitials(userName),
+                                  StringFormatters.initials(userName),
                                   style: const TextStyle(
                                     color: Colors.white,
                                     fontSize: 26,
@@ -198,7 +192,7 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
                               ),
                             )
                           : Text(
-                              _getInitials(userName),
+                              StringFormatters.initials(userName),
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 26,

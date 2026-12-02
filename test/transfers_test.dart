@@ -67,9 +67,11 @@ class _FakeTransferRepository extends TransferRepository {
   @override
   Future<Map<String, dynamic>> createTransfer({
     required int assetId,
+    int? fromBranchId,
     required int toAffiliateId,
     required String recipientId,
     String? notes,
+    String? idempotencyKey,
   }) async {
     lastCreatedTransfer = {
       'asset_id': assetId,

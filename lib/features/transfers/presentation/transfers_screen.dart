@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/utils/idempotency_helper.dart';
 import '../../../core/widgets/skeleton_loading.dart';
 import '../../../shared/widgets/rentcore_app_bar.dart';
 import '../../auth/providers/auth_provider.dart';
@@ -811,156 +812,244 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
 
   void _confirmApproveTransfer(int id, String code) {
     final messenger = ScaffoldMessenger.of(context);
+    final container = ProviderScope.containerOf(context, listen: false);
+    var isSubmitting = false;
+    String? attemptKey;
+
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Setujui Mutasi Unit?'),
-        content: Text('Konfirmasi persetujuan mutasi $code. Unit akan segera masuk ke status Dalam Pengiriman.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.success, foregroundColor: Colors.white),
-            onPressed: () async {
-              Navigator.pop(ctx);
-              try {
-                final repo = ref.read(transferRepositoryProvider);
-                await repo.approveTransfer(id);
-                messenger.showSnackBar(
-                  SnackBar(content: Text('Mutasi $code berhasil disetujui!'), backgroundColor: AppColors.success),
-                );
-                _invalidateAllInventoryAndTransfers();
-              } catch (e) {
-                messenger.showSnackBar(
-                  SnackBar(content: Text('Gagal menyetujui mutasi: $e'), backgroundColor: AppColors.danger),
-                );
-              }
-            },
-            child: const Text('Setujui Mutasi'),
-          ),
-        ],
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Setujui Mutasi Unit?'),
+          content: Text('Konfirmasi persetujuan mutasi $code. Unit akan segera masuk ke status Dalam Pengiriman.'),
+          actions: [
+            TextButton(
+              onPressed: isSubmitting ? null : () => Navigator.pop(ctx),
+              child: const Text('Batal'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: AppColors.success, foregroundColor: Colors.white),
+              onPressed: isSubmitting
+                  ? null
+                  : () async {
+                      setDialogState(() => isSubmitting = true);
+                      attemptKey ??= IdempotencyHelper.generateUuidV4();
+                      try {
+                        final repo = container.read(transferRepositoryProvider);
+                        await repo.approveTransfer(id, idempotencyKey: attemptKey);
+                        attemptKey = null;
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        if (mounted) _invalidateAllInventoryAndTransfers();
+                        messenger.showSnackBar(
+                          SnackBar(content: Text('Mutasi $code berhasil disetujui!'), backgroundColor: AppColors.success),
+                        );
+                      } catch (e) {
+                        if (ctx.mounted) setDialogState(() => isSubmitting = false);
+                        messenger.showSnackBar(
+                          SnackBar(content: Text('Gagal menyetujui mutasi: $e'), backgroundColor: AppColors.danger),
+                        );
+                      }
+                    },
+              child: isSubmitting
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                    )
+                  : const Text('Setujui Mutasi'),
+            ),
+          ],
+        ),
       ),
     );
   }
 
   void _showRejectTransferDialog(int id, String code) {
-    final reasonController = TextEditingController();
+    var reasonText = '';
     final messenger = ScaffoldMessenger.of(context);
+    final container = ProviderScope.containerOf(context, listen: false);
+    var isSubmitting = false;
+    String? attemptKey;
 
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Tolak Mutasi Unit'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Masukkan alasan penolakan mutasi $code. Unit akan dikembalikan ke status Siap Sewa di cabang asal:'),
-            const SizedBox(height: 10),
-            TextField(
-              controller: reasonController,
-              maxLines: 2,
-              decoration: const InputDecoration(
-                hintText: 'Misal: Perangkat sedang disiapkan untuk booking offline...',
-                border: OutlineInputBorder(),
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Tolak Mutasi Unit'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Masukkan alasan penolakan mutasi $code. Unit akan dikembalikan ke status Siap Sewa di cabang asal:'),
+              const SizedBox(height: 10),
+              TextField(
+                enabled: !isSubmitting,
+                onChanged: (v) => reasonText = v,
+                maxLines: 2,
+                decoration: const InputDecoration(
+                  hintText: 'Misal: Perangkat sedang disiapkan untuk booking offline...',
+                  border: OutlineInputBorder(),
+                ),
               ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: isSubmitting ? null : () => Navigator.pop(ctx),
+              child: const Text('Batal'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: AppColors.danger, foregroundColor: Colors.white),
+              onPressed: isSubmitting
+                  ? null
+                  : () async {
+                      final reason = reasonText.trim();
+                      if (reason.isEmpty) {
+                        ScaffoldMessenger.of(ctx).showSnackBar(
+                          const SnackBar(content: Text('Alasan penolakan wajib diisi!'), backgroundColor: AppColors.danger),
+                        );
+                        return;
+                      }
+                      setDialogState(() => isSubmitting = true);
+                      attemptKey ??= IdempotencyHelper.generateUuidV4();
+                      try {
+                        final repo = container.read(transferRepositoryProvider);
+                        await repo.rejectTransfer(id, reason, idempotencyKey: attemptKey);
+                        attemptKey = null;
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        if (mounted) _invalidateAllInventoryAndTransfers();
+                        messenger.showSnackBar(
+                          SnackBar(content: Text('Mutasi $code telah ditolak.'), backgroundColor: AppColors.obsidian),
+                        );
+                      } catch (e) {
+                        if (ctx.mounted) setDialogState(() => isSubmitting = false);
+                        messenger.showSnackBar(
+                          SnackBar(content: Text('Gagal menolak mutasi: $e'), backgroundColor: AppColors.danger),
+                        );
+                      }
+                    },
+              child: isSubmitting
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                    )
+                  : const Text('Tolak Mutasi'),
             ),
           ],
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.danger, foregroundColor: Colors.white),
-            onPressed: () async {
-              final reason = reasonController.text.trim();
-              if (reason.isEmpty) {
-                ScaffoldMessenger.of(ctx).showSnackBar(
-                  const SnackBar(content: Text('Alasan penolakan wajib diisi!'), backgroundColor: AppColors.danger),
-                );
-                return;
-              }
-              Navigator.pop(ctx);
-              try {
-                final repo = ref.read(transferRepositoryProvider);
-                await repo.rejectTransfer(id, reason);
-                messenger.showSnackBar(
-                  SnackBar(content: Text('Mutasi $code telah ditolak.'), backgroundColor: AppColors.obsidian),
-                );
-                _invalidateAllInventoryAndTransfers();
-              } catch (e) {
-                messenger.showSnackBar(
-                  SnackBar(content: Text('Gagal menolak mutasi: $e'), backgroundColor: AppColors.danger),
-                );
-              }
-            },
-            child: const Text('Tolak Mutasi'),
-          ),
-        ],
       ),
     );
   }
 
   void _confirmReceiveTransfer(int id, String code) {
     final messenger = ScaffoldMessenger.of(context);
+    final container = ProviderScope.containerOf(context, listen: false);
+    var isSubmitting = false;
+    String? attemptKey;
+
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Terima Mutasi Unit?'),
-        content: Text('Konfirmasi penerimaan unit untuk kode transfer $code. Status perangkat akan diubah menjadi Siap Sewa di cabang Anda.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.success, foregroundColor: Colors.white),
-            onPressed: () async {
-              Navigator.pop(ctx);
-              try {
-                final repo = ref.read(transferRepositoryProvider);
-                await repo.receiveTransfer(id);
-                messenger.showSnackBar(
-                  SnackBar(content: Text('Unit transfer $code berhasil diterima!'), backgroundColor: AppColors.success),
-                );
-                _invalidateAllInventoryAndTransfers();
-              } catch (e) {
-                messenger.showSnackBar(
-                  SnackBar(content: Text('Gagal menerima unit: $e'), backgroundColor: AppColors.danger),
-                );
-              }
-            },
-            child: const Text('Terima Unit'),
-          ),
-        ],
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Terima Mutasi Unit?'),
+          content: Text('Konfirmasi penerimaan unit untuk kode transfer $code. Status perangkat akan diubah menjadi Siap Sewa di cabang Anda.'),
+          actions: [
+            TextButton(
+              onPressed: isSubmitting ? null : () => Navigator.pop(ctx),
+              child: const Text('Batal'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: AppColors.success, foregroundColor: Colors.white),
+              onPressed: isSubmitting
+                  ? null
+                  : () async {
+                      setDialogState(() => isSubmitting = true);
+                      attemptKey ??= IdempotencyHelper.generateUuidV4();
+                      try {
+                        final repo = container.read(transferRepositoryProvider);
+                        await repo.receiveTransfer(id, idempotencyKey: attemptKey);
+                        attemptKey = null;
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        if (mounted) _invalidateAllInventoryAndTransfers();
+                        messenger.showSnackBar(
+                          SnackBar(content: Text('Unit transfer $code berhasil diterima!'), backgroundColor: AppColors.success),
+                        );
+                      } catch (e) {
+                        if (ctx.mounted) setDialogState(() => isSubmitting = false);
+                        messenger.showSnackBar(
+                          SnackBar(content: Text('Gagal menerima unit: $e'), backgroundColor: AppColors.danger),
+                        );
+                      }
+                    },
+              child: isSubmitting
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                    )
+                  : const Text('Terima Unit'),
+            ),
+          ],
+        ),
       ),
     );
   }
 
   void _confirmCancelTransfer(int id, String code) {
     final messenger = ScaffoldMessenger.of(context);
+    final container = ProviderScope.containerOf(context, listen: false);
+    var isSubmitting = false;
+    String? attemptKey;
+
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Batalkan Mutasi Unit?'),
-        content: Text('Apakah Anda yakin ingin membatalkan mutasi $code? Perangkat akan dikembalikan ke status Siap Sewa di cabang asal.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Kembali')),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.danger, foregroundColor: Colors.white),
-            onPressed: () async {
-              Navigator.pop(ctx);
-              try {
-                final repo = ref.read(transferRepositoryProvider);
-                await repo.cancelTransfer(id);
-                messenger.showSnackBar(
-                  SnackBar(content: Text('Mutasi $code berhasil dibatalkan.'), backgroundColor: AppColors.obsidian),
-                );
-                _invalidateAllInventoryAndTransfers();
-              } catch (e) {
-                messenger.showSnackBar(
-                  SnackBar(content: Text('Gagal membatalkan mutasi: $e'), backgroundColor: AppColors.danger),
-                );
-              }
-            },
-            child: const Text('Batalkan Mutasi'),
-          ),
-        ],
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Batalkan Mutasi Unit?'),
+          content: Text('Apakah Anda yakin ingin membatalkan mutasi $code? Perangkat akan dikembalikan ke status Siap Sewa di cabang asal.'),
+          actions: [
+            TextButton(
+              onPressed: isSubmitting ? null : () => Navigator.pop(ctx),
+              child: const Text('Kembali'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: AppColors.danger, foregroundColor: Colors.white),
+              onPressed: isSubmitting
+                  ? null
+                  : () async {
+                      setDialogState(() => isSubmitting = true);
+                      attemptKey ??= IdempotencyHelper.generateUuidV4();
+                      try {
+                        final repo = container.read(transferRepositoryProvider);
+                        await repo.cancelTransfer(id, idempotencyKey: attemptKey);
+                        attemptKey = null;
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        if (mounted) _invalidateAllInventoryAndTransfers();
+                        messenger.showSnackBar(
+                          SnackBar(content: Text('Mutasi $code berhasil dibatalkan.'), backgroundColor: AppColors.obsidian),
+                        );
+                      } catch (e) {
+                        if (ctx.mounted) setDialogState(() => isSubmitting = false);
+                        messenger.showSnackBar(
+                          SnackBar(content: Text('Gagal membatalkan mutasi: $e'), backgroundColor: AppColors.danger),
+                        );
+                      }
+                    },
+              child: isSubmitting
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                    )
+                  : const Text('Batalkan Mutasi'),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1000,11 +1089,13 @@ class _InitiateTransferForm extends ConsumerStatefulWidget {
 }
 
 class _InitiateTransferFormState extends ConsumerState<_InitiateTransferForm> {
+  int? _selectedSourceBranchId;
   int? _selectedAssetId;
   int? _selectedDestinationAffiliateId;
   String? _selectedRecipientId;
   final _notesController = TextEditingController();
   bool _isLoading = false;
+  String? _createTransferIdempotencyKey;
 
   List<Map<String, dynamic>> _readyAssets = [];
   bool _isLoadingAssets = true;
@@ -1012,17 +1103,52 @@ class _InitiateTransferFormState extends ConsumerState<_InitiateTransferForm> {
   List<Map<String, dynamic>> _recipients = [];
   bool _isLoadingRecipients = false;
 
+  List<Map<String, dynamic>> _extractBusinessBranches(BusinessState bizState) {
+    final rawBranches = bizState.currentBusiness?['branches'] as List<dynamic>?;
+    return rawBranches
+            ?.whereType<Map>()
+            .map((b) => Map<String, dynamic>.from(b))
+            .where((b) => b['is_active'] != false)
+            .toList() ??
+        const <Map<String, dynamic>>[];
+  }
+
   @override
   void initState() {
     super.initState();
-    _loadReadyAssets();
+    final bizState = ref.read(businessProvider);
+    final branches = _extractBusinessBranches(bizState);
+    if (bizState.isConsolidated && branches.isNotEmpty) {
+      _isLoadingAssets = false;
+    } else {
+      _selectedSourceBranchId = bizState.activeBranchId;
+      _loadReadyAssets(_selectedSourceBranchId, allowNullBranch: true);
+    }
   }
 
-  Future<void> _loadReadyAssets() async {
+  Future<void> _loadReadyAssets(
+    int? branchId, {
+    bool allowNullBranch = false,
+  }) async {
+    if (branchId == null && !allowNullBranch) {
+      if (mounted) {
+        setState(() {
+          _readyAssets = [];
+          _isLoadingAssets = false;
+        });
+      }
+      return;
+    }
+    if (mounted) {
+      setState(() {
+        _isLoadingAssets = true;
+        _readyAssets = [];
+        _selectedAssetId = null;
+      });
+    }
     try {
-      final activeBranchId = ref.read(businessProvider).activeBranchId;
       final bookingRepo = ref.read(bookingRepositoryProvider);
-      final assets = await bookingRepo.fetchReadyAssets(branchId: activeBranchId);
+      final assets = await bookingRepo.fetchReadyAssets(branchId: branchId);
       if (mounted) {
         setState(() {
           _readyAssets = assets;
@@ -1128,8 +1254,17 @@ class _InitiateTransferFormState extends ConsumerState<_InitiateTransferForm> {
 
   @override
   Widget build(BuildContext context) {
+    final bizState = ref.watch(businessProvider);
+    final businessBranches = _extractBusinessBranches(bizState);
+    final needsSourceBranchPicker =
+        bizState.isConsolidated && businessBranches.isNotEmpty;
+
     final destinationsAsync = ref.watch(destinationAffiliatesProvider);
+    final effectiveSourceBranchId = needsSourceBranchPicker
+        ? _selectedSourceBranchId
+        : bizState.activeBranchId;
     final bool isFormValid = !_isLoading &&
+        (!needsSourceBranchPicker || _selectedSourceBranchId != null) &&
         _selectedAssetId != null &&
         _selectedDestinationAffiliateId != null &&
         _selectedRecipientId != null;
@@ -1209,10 +1344,72 @@ class _InitiateTransferFormState extends ConsumerState<_InitiateTransferForm> {
           ),
           const SizedBox(height: 20),
 
+          // Source Branch Selector (Required in Consolidated / "Semua Cabang" mode)
+          if (needsSourceBranchPicker) ...[
+            _buildFieldLabel('Dari Cabang (Cabang Asal) *'),
+            const SizedBox(height: 6),
+            DropdownButtonFormField<int>(
+              key: const Key('transfer_source_branch_dropdown'),
+              initialValue: _selectedSourceBranchId,
+              isExpanded: true,
+              dropdownColor: Colors.white,
+              icon: const Icon(
+                Icons.keyboard_arrow_down_rounded,
+                color: Color(0xFF64748B),
+                size: 20,
+              ),
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+                color: Color(0xFF0F172A),
+              ),
+              decoration: _buildInputDecoration(
+                hintText: 'Pilih Cabang Asal...',
+              ),
+              items: businessBranches.map((branch) {
+                final bId = branch['id'] is int
+                    ? branch['id'] as int
+                    : int.tryParse(branch['id']?.toString() ?? '') ?? 0;
+                final code = branch['code']?.toString().trim() ?? '';
+                final displayName = _formatBranchDisplayName(
+                  branch['name']?.toString(),
+                  fallback: 'Cabang #$bId',
+                );
+                return DropdownMenuItem<int>(
+                  value: bId,
+                  child: Text(
+                    code.isNotEmpty ? '$displayName ($code)' : displayName,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                      color: Color(0xFF0F172A),
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                );
+              }).toList(),
+              onChanged: (val) {
+                setState(() {
+                  _selectedSourceBranchId = val;
+                  _selectedAssetId = null;
+                  if (_selectedDestinationAffiliateId == val) {
+                    _selectedDestinationAffiliateId = null;
+                    _recipients = [];
+                    _selectedRecipientId = null;
+                  }
+                });
+                _loadReadyAssets(val);
+              },
+            ),
+            const SizedBox(height: 16),
+          ],
+
           // Asset Selector
           _buildFieldLabel('Pilih Unit Siap Sewa'),
           const SizedBox(height: 6),
-          if (_isLoadingAssets)
+          if (needsSourceBranchPicker && _selectedSourceBranchId == null)
+            _buildEmptyFieldBox('Pilih cabang asal terlebih dahulu untuk melihat unit siap sewa.')
+          else if (_isLoadingAssets)
             const Center(
               child: Padding(
                 padding: EdgeInsets.all(12),
@@ -1224,7 +1421,7 @@ class _InitiateTransferFormState extends ConsumerState<_InitiateTransferForm> {
               ),
             )
           else if (_readyAssets.isEmpty)
-            _buildEmptyFieldBox('Tidak ada unit siap sewa di cabang Anda saat ini.')
+            _buildEmptyFieldBox('Tidak ada unit siap sewa di cabang ini saat ini.')
           else
             DropdownButtonFormField<int>(
               key: const Key('transfer_asset_dropdown'),
@@ -1280,12 +1477,28 @@ class _InitiateTransferFormState extends ConsumerState<_InitiateTransferForm> {
               style: const TextStyle(color: AppColors.danger, fontSize: 12),
             ),
             data: (destinations) {
-              if (destinations.isEmpty) {
+              final filteredDestinations = destinations.where((branch) {
+                final bId = branch['id'] is int
+                    ? branch['id'] as int
+                    : int.tryParse(branch['id']?.toString() ?? '');
+                return effectiveSourceBranchId == null ||
+                    bId != effectiveSourceBranchId;
+              }).toList();
+              if (filteredDestinations.isEmpty) {
                 return _buildEmptyFieldBox('Tidak ada cabang tujuan lain yang aktif.');
               }
+              final effectiveDestId = filteredDestinations.any(
+                (b) =>
+                    (b['id'] is int
+                        ? b['id'] as int
+                        : int.tryParse(b['id']?.toString() ?? '')) ==
+                    _selectedDestinationAffiliateId,
+              )
+                  ? _selectedDestinationAffiliateId
+                  : null;
               return DropdownButtonFormField<int>(
                 key: const Key('transfer_destination_dropdown'),
-                initialValue: _selectedDestinationAffiliateId,
+                initialValue: effectiveDestId,
                 isExpanded: true,
                 dropdownColor: Colors.white,
                 icon: const Icon(
@@ -1299,7 +1512,7 @@ class _InitiateTransferFormState extends ConsumerState<_InitiateTransferForm> {
                   color: Color(0xFF0F172A),
                 ),
                 decoration: _buildInputDecoration(hintText: 'Pilih Cabang Tujuan...'),
-                items: destinations.map((branch) {
+                items: filteredDestinations.map((branch) {
                   return DropdownMenuItem<int>(
                     value: branch['id'] as int,
                     child: Text(
@@ -1423,14 +1636,19 @@ class _InitiateTransferFormState extends ConsumerState<_InitiateTransferForm> {
                   : () async {
                       setState(() => _isLoading = true);
                       final messenger = ScaffoldMessenger.of(context);
+                      _createTransferIdempotencyKey ??=
+                          IdempotencyHelper.generateUuidV4();
                       try {
                         final repo = ref.read(transferRepositoryProvider);
                         await repo.createTransfer(
                           assetId: _selectedAssetId!,
+                          fromBranchId: effectiveSourceBranchId,
                           toAffiliateId: _selectedDestinationAffiliateId!,
                           recipientId: _selectedRecipientId!,
                           notes: _notesController.text.trim(),
+                          idempotencyKey: _createTransferIdempotencyKey,
                         );
+                        _createTransferIdempotencyKey = null;
                         widget.onSuccess();
                       } catch (e) {
                         if (mounted) {

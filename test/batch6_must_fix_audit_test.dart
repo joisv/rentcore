@@ -190,6 +190,7 @@ class _SettlementCashierRepo extends CashierRepository {
     double? collateralDepositAmount,
     bool? startNow,
     bool? keepOriginalEndAt,
+    int? branchId,
   }) async => response;
 }
 
@@ -206,6 +207,7 @@ class _RecordingVoidCashierRepo extends CashierRepository {
     required String reason,
     String? managerPin,
     String? idempotencyKey,
+    int? branchId,
   }) {
     _calls++;
     capturedKeys.add(idempotencyKey);

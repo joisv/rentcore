@@ -18,6 +18,7 @@ class _FakeAuthRepository extends AuthRepository {
   Future<void> setActiveContext({
     required int businessId,
     required String businessName,
+    String? businessRole,
     int? branchId,
     String? branchName,
   }) async {

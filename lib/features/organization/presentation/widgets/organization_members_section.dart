@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/widgets/skeleton_loading.dart';
 import '../../../../shared/widgets/airy_settings_widgets.dart';
+import '../../../auth/providers/business_provider.dart';
 import '../../providers/organization_provider.dart';
 import 'organization_branches_section.dart';
 import 'organization_resignation_review.dart';
@@ -455,7 +457,7 @@ class OrganizationMembersTab extends ConsumerWidget {
         : null;
 
     int? selectedToBranchId;
-    final reasonController = TextEditingController();
+    var reasonText = '';
 
     final availableBranches = branches.where((b) {
       final bId = b['id'] as int?;
@@ -532,7 +534,7 @@ class OrganizationMembersTab extends ConsumerWidget {
                 ),
               const SizedBox(height: 14),
               TextField(
-                controller: reasonController,
+                onChanged: (val) => reasonText = val,
                 decoration: InputDecoration(
                   labelText: 'Alasan Pemindahan (Opsional)',
                   border: OutlineInputBorder(
@@ -566,7 +568,7 @@ class OrganizationMembersTab extends ConsumerWidget {
                             memberId: memberId,
                             fromBranchId: currentBranchId,
                             toBranchId: selectedToBranchId!,
-                            reason: reasonController.text.trim(),
+                            reason: reasonText.trim(),
                           );
 
                       if (context.mounted) {
@@ -606,118 +608,163 @@ class OrganizationMembersTab extends ConsumerWidget {
     final memberId = member['id'] as int;
     final user = (member['user'] as Map<String, dynamic>?) ?? {};
     final name = user['name'] ?? 'Staf';
-    final pinController = TextEditingController();
+    final branchMembers = (member['branch_members'] as List<dynamic>?) ?? [];
+    final assignedBranchId = branchMembers.isNotEmpty && branchMembers.first is Map
+        ? int.tryParse(
+            ((branchMembers.first as Map)['affiliate_id'] ??
+                    (branchMembers.first as Map)['branch_id'] ??
+                    '')
+                .toString(),
+          )
+        : null;
+    final effectiveBranchId =
+        ref.read(businessProvider).activeBranchId ?? assignedBranchId;
+    var pinText = '';
+    String? pinError;
 
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        title: Row(
-          children: [
-            const Icon(Icons.pin_rounded, color: AppColors.obsidian),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                'Atur PIN Manager: $name',
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'PIN Manager digunakan untuk otorisasi pengeluaran kas di atas ambang batas dan pembatalan transaksi.',
-              style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-            ),
-            const SizedBox(height: 14),
-            TextField(
-              controller: pinController,
-              keyboardType: TextInputType.number,
-              maxLength: 6,
-              obscureText: true,
-              decoration: InputDecoration(
-                labelText: 'PIN 6-Digit Angka',
-                hintText: 'Contoh: 123456',
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 12,
-                ),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Batal'),
-          ),
-          OutlinedButton(
-            style: OutlinedButton.styleFrom(foregroundColor: AppColors.danger),
-            onPressed: () async {
-              Navigator.pop(ctx);
-              final success = await ref
-                  .read(organizationProvider.notifier)
-                  .revokeManagerPin(memberId);
-              if (context.mounted && success) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('PIN Manager $name berhasil dicabut.')),
-                );
-              }
-            },
-            child: const Text('Cabut PIN'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.obsidian,
-              foregroundColor: Colors.white,
-            ),
-            onPressed: () async {
-              final pin = pinController.text.trim();
-              if (pin.length != 6 || int.tryParse(pin) == null) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('PIN harus berupa 6 digit angka.'),
-                    backgroundColor: AppColors.danger,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          actionsOverflowButtonSpacing: 8,
+          title: Row(
+            children: [
+              const Icon(Icons.pin_rounded, color: AppColors.obsidian),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Atur PIN Manager: $name',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
                   ),
-                );
-                return;
-              }
-              Navigator.pop(ctx);
-              final success = await ref
-                  .read(organizationProvider.notifier)
-                  .setManagerPin(memberId: memberId, pin: pin);
-
-              if (context.mounted) {
-                if (success) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('PIN Manager $name berhasil disimpan.'),
-                      backgroundColor: AppColors.success,
-                    ),
-                  );
-                } else {
-                  final err = ref.read(organizationProvider).error;
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(err ?? 'Gagal menyimpan PIN.'),
-                      backgroundColor: AppColors.danger,
-                    ),
-                  );
-                }
-              }
-            },
-            child: const Text('Simpan PIN'),
+                ),
+              ),
+            ],
           ),
-        ],
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'PIN Manager digunakan untuk otorisasi pengeluaran kas di atas ambang batas dan pembatalan transaksi.',
+                  style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  key: const Key('member_manager_pin_field'),
+                  onChanged: (val) {
+                    pinText = val;
+                    if (pinError != null) {
+                      setDialogState(() => pinError = null);
+                    }
+                  },
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(6),
+                  ],
+                  maxLength: 6,
+                  obscureText: true,
+                  decoration: InputDecoration(
+                    labelText: 'PIN 6-Digit Angka',
+                    hintText: 'Contoh: 012345',
+                    errorText: pinError,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('Batal'),
+                ),
+                OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.danger,
+                  ),
+                  onPressed: () async {
+                    Navigator.pop(ctx);
+                    final success = await ref
+                        .read(organizationProvider.notifier)
+                        .revokeManagerPin(memberId);
+                    if (context.mounted && success) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text('PIN Manager $name berhasil dicabut.'),
+                        ),
+                      );
+                    }
+                  },
+                  child: const Text('Cabut PIN'),
+                ),
+                ElevatedButton(
+                  key: const Key('save_member_manager_pin_button'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.obsidian,
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: () async {
+                    final pin = pinText.trim();
+                    if (!RegExp(r'^\d{6}$').hasMatch(pin)) {
+                      setDialogState(
+                        () => pinError = 'PIN harus tepat 6 digit angka.',
+                      );
+                      return;
+                    }
+                    Navigator.pop(ctx);
+                    final success = await ref
+                        .read(organizationProvider.notifier)
+                        .setManagerPin(
+                          memberId: memberId,
+                          pin: pin,
+                          branchId: effectiveBranchId,
+                        );
+
+                    if (context.mounted) {
+                      if (success) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              'PIN Manager $name berhasil disimpan.',
+                            ),
+                            backgroundColor: AppColors.success,
+                          ),
+                        );
+                      } else {
+                        final err = ref.read(organizationProvider).error;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(err ?? 'Gagal menyimpan PIN.'),
+                            backgroundColor: AppColors.danger,
+                          ),
+                        );
+                      }
+                    }
+                  },
+                  child: const Text('Simpan PIN'),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

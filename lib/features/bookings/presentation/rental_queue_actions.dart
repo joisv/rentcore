@@ -1,11 +1,12 @@
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/app_colors.dart';
+import '../../../core/network/api_client.dart';
 import '../../../core/services/thermal_printer_service.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/date_formatter.dart';
+import '../../../core/utils/idempotency_helper.dart';
 import '../../../shared/widgets/thermal_receipt_preview_dialog.dart';
 import '../../auth/providers/business_provider.dart';
 import '../../cashier/presentation/pos_transaction_detail_sheet.dart';
@@ -143,28 +144,23 @@ class RentalQueueActions {
     ref.invalidate(inventoryListProvider);
     ref.invalidate(readyAssetsProvider);
     ref.invalidate(closingSummaryProvider);
+    ref.invalidate(cashierBookingsProvider);
     ref.invalidate(currentShiftProvider);
+    ref.invalidate(currentShiftByBranchProvider);
   }
 
-  static String extractReadableError(Object error) {
-    if (error is DioException) {
-      final data = error.response?.data;
-      if (data is Map) {
-        final errors = data['errors'];
-        if (errors is Map && errors.isNotEmpty) {
-          final firstVal = errors.values.first;
-          if (firstVal is List && firstVal.isNotEmpty) {
-            return firstVal.first.toString();
-          }
-          return firstVal.toString();
-        }
-        final msg = data['message']?.toString();
-        if (msg != null && msg.trim().isNotEmpty) {
-          return msg;
-        }
-      }
-    }
-    return error.toString().replaceFirst(RegExp(r'^Exception:\s*'), '');
+  static void invalidatePostTransactionProvidersWithContainer(
+    ProviderContainer container,
+  ) {
+    container.invalidate(bookingsListProvider);
+    container.invalidate(dashboardQueueBookingsProvider);
+    container.invalidate(dashboardKpiProvider);
+    container.invalidate(inventoryListProvider);
+    container.invalidate(readyAssetsProvider);
+    container.invalidate(closingSummaryProvider);
+    container.invalidate(cashierBookingsProvider);
+    container.invalidate(currentShiftProvider);
+    container.invalidate(currentShiftByBranchProvider);
   }
 
   /// Opens the full transaction detail bottom sheet with payment callback.
@@ -213,7 +209,8 @@ class RentalQueueActions {
     final payments = (booking['payments'] as List?) ?? [];
     double penaltyPaid = 0.0;
     for (final p in payments) {
-      if (p['status']?.toString().toLowerCase() == 'void') continue;
+      final pStatus = p['status']?.toString().toLowerCase();
+      if (pStatus == 'void' || pStatus == 'voided') continue;
       if (p['type']?.toString().toLowerCase() == 'penalty') {
         penaltyPaid += CurrencyFormatter.parse(p['amount']);
       }
@@ -224,22 +221,21 @@ class RentalQueueActions {
     );
 
     final totalBill = CurrencyFormatter.parse(booking['total_bill']);
-    double rentalPaid = 0.0;
-    for (final p in payments) {
-      if (p['status']?.toString().toLowerCase() == 'void') continue;
-      final pt = p['type']?.toString().toLowerCase();
-      if (pt == 'settlement' ||
-          pt == 'dp' ||
-          pt == 'extension' ||
-          pt == 'rental' ||
-          pt == 'exchange') {
-        rentalPaid += CurrencyFormatter.parse(p['amount']);
-      }
-    }
+    final rentalPaid = calculateNetRentalPaid(booking);
     final remainingRental = (totalBill - rentalPaid).clamp(
       0.0,
       double.infinity,
     );
+
+    if (remainingRental <= 0 && remainingPenalty <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Transaksi ini sudah lunas.'),
+          backgroundColor: AppColors.success,
+        ),
+      );
+      return;
+    }
 
     final isPenaltyTarget = remainingRental <= 0 && remainingPenalty > 0;
     final paymentContext = isPenaltyTarget
@@ -248,7 +244,7 @@ class RentalQueueActions {
             booking: booking,
             remainingDue: remainingRental > 0
                 ? remainingRental
-                : (remainingPenalty > 0 ? remainingPenalty : totalBill),
+                : remainingPenalty,
           );
 
     showModalBottomSheet(
@@ -259,7 +255,11 @@ class RentalQueueActions {
         paymentContext: paymentContext,
         isModal: true,
         onPaymentSuccess: () {
-          invalidateQueueProviders(ref);
+          invalidatePostTransactionProviders(ref);
+          final bookingId = booking['id'] ?? booking['booking_id'];
+          if (bookingId != null) {
+            ref.invalidate(bookingDetailProvider(bookingId));
+          }
           onRefresh?.call();
         },
       ),
@@ -393,8 +393,11 @@ class RentalQueueActions {
     WidgetRef ref,
     Map<String, dynamic> booking, {
     VoidCallback? onRefresh,
+    ProviderContainer? container,
   }) {
     final navigator = Navigator.of(context);
+    final effectiveContainer =
+        container ?? ProviderScope.containerOf(context, listen: false);
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -405,8 +408,7 @@ class RentalQueueActions {
       builder: (_) => CheckInHandoverSheet(
         booking: booking,
         onCompleted: () {
-          invalidateQueueProviders(ref);
-          ref.invalidate(readyAssetsProvider);
+          invalidatePostTransactionProvidersWithContainer(effectiveContainer);
           onRefresh?.call();
         },
         onProceedToHandoverPayment: ({
@@ -443,8 +445,9 @@ class RentalQueueActions {
               builder: (_) => PaymentPage(
                 paymentContext: paymentContext,
                 onPaymentSuccess: () {
-                  invalidateQueueProviders(ref);
-                  ref.invalidate(readyAssetsProvider);
+                  invalidatePostTransactionProvidersWithContainer(
+                    effectiveContainer,
+                  );
                   onRefresh?.call();
                 },
               ),
@@ -949,7 +952,7 @@ class RentalQueueActions {
                         if (!dCtx.mounted) return;
                         setDialogState(() {
                           isSaving = false;
-                          errorMessage = extractReadableError(e);
+                          errorMessage = ApiClient.extractErrorMessage(e);
                         });
                       }
                     },
@@ -1013,11 +1016,22 @@ class RentalQueueActions {
     if (bookingId == null) return;
     final bookingCode = booking['booking_code']?.toString() ?? '#$bookingId';
     final paidAmount = CurrencyFormatter.parse(booking['paid_amount']);
-    final reasonController = TextEditingController();
+    final branchId =
+        (booking['affiliate_id'] as num?)?.toInt() ??
+        (booking['branch_id'] as num?)?.toInt() ??
+        ((booking['affiliate'] is Map)
+            ? (booking['affiliate']['id'] as num?)?.toInt()
+            : null);
+    var reasonText = '';
+    final messenger = ScaffoldMessenger.of(context);
+    final container = ProviderScope.containerOf(context, listen: false);
     var dpDisposition = 'forfeited';
+    var isSubmitting = false;
+    String? attemptKey;
 
     showDialog(
       context: context,
+      barrierDismissible: false,
       builder: (dCtx) => StatefulBuilder(
         builder: (dCtx, setDialogState) => Dialog(
           backgroundColor: const Color(0xFFFFFFFF),
@@ -1140,7 +1154,8 @@ class RentalQueueActions {
                 ],
                 const SizedBox(height: 14),
                 TextField(
-                  controller: reasonController,
+                  enabled: !isSubmitting,
+                  onChanged: (v) => reasonText = v,
                   style: const TextStyle(
                     fontSize: 13.5,
                     color: Color(0xFF0F172A),
@@ -1191,7 +1206,9 @@ class RentalQueueActions {
                             ),
                             padding: EdgeInsets.zero,
                           ),
-                          onPressed: () => Navigator.pop(dCtx),
+                          onPressed: isSubmitting
+                              ? null
+                              : () => Navigator.pop(dCtx),
                           child: const Text(
                             'Batal',
                             style: TextStyle(
@@ -1216,54 +1233,86 @@ class RentalQueueActions {
                             ),
                             padding: const EdgeInsets.symmetric(horizontal: 8),
                           ),
-                          onPressed: () async {
-                            final reason = reasonController.text.trim();
-                            Navigator.pop(dCtx);
-                            final messenger = ScaffoldMessenger.of(context);
-                            try {
-                              final repo = ref.read(bookingRepositoryProvider);
-                              if (dpDisposition == 'refunded') {
-                                await repo.markNoShowWithDisposition(
-                                  bookingId,
-                                  reason: reason,
-                                  dpDisposition: dpDisposition,
-                                );
-                              } else {
-                                await repo.markNoShow(
-                                  bookingId,
-                                  reason: reason,
-                                );
-                              }
-                              invalidateQueueProviders(ref);
-                              ref.invalidate(bookingDetailProvider(bookingId));
-                              ref.invalidate(readyAssetsProvider);
-                              onRefresh?.call();
-                              messenger.showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    'Booking $bookingCode ditandai No-Show.',
+                          onPressed: isSubmitting
+                              ? null
+                              : () async {
+                                  final reason = reasonText.trim();
+                                  setDialogState(() => isSubmitting = true);
+                                  attemptKey ??=
+                                      IdempotencyHelper.generateUuidV4();
+                                  try {
+                                    final repo = container.read(
+                                      bookingRepositoryProvider,
+                                    );
+                                    if (dpDisposition == 'refunded') {
+                                      await repo.markNoShowWithDisposition(
+                                        bookingId,
+                                        reason: reason,
+                                        dpDisposition: dpDisposition,
+                                        idempotencyKey: attemptKey,
+                                        branchId: branchId,
+                                      );
+                                    } else {
+                                      await repo.markNoShow(
+                                        bookingId,
+                                        reason: reason,
+                                        idempotencyKey: attemptKey,
+                                        branchId: branchId,
+                                      );
+                                    }
+                                    attemptKey = null;
+                                    if (dCtx.mounted) Navigator.pop(dCtx);
+                                    invalidatePostTransactionProvidersWithContainer(
+                                      container,
+                                    );
+                                    container.invalidate(
+                                      bookingDetailProvider(bookingId),
+                                    );
+                                    onRefresh?.call();
+                                    messenger.showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          'Booking $bookingCode ditandai No-Show.',
+                                        ),
+                                        backgroundColor: const Color(
+                                          0xFF0F172A,
+                                        ),
+                                      ),
+                                    );
+                                  } catch (e) {
+                                    if (dCtx.mounted) {
+                                      setDialogState(() => isSubmitting = false);
+                                    }
+                                    messenger.showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          'Gagal menandai No-Show: $e',
+                                        ),
+                                        backgroundColor: const Color(
+                                          0xFFDC2626,
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                },
+                          child: isSubmitting
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
                                   ),
-                                  backgroundColor: const Color(0xFF0F172A),
+                                )
+                              : const Text(
+                                  'Konfirmasi No-Show',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
-                              );
-                            } catch (e) {
-                              messenger.showSnackBar(
-                                SnackBar(
-                                  content: Text('Gagal menandai No-Show: $e'),
-                                  backgroundColor: const Color(0xFFDC2626),
-                                ),
-                              );
-                            }
-                          },
-                          child: const Text(
-                            'Konfirmasi No-Show',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
                         ),
                       ),
                     ),
@@ -1286,35 +1335,276 @@ class RentalQueueActions {
     final bookingId = (booking['id'] as num?)?.toInt();
     if (bookingId == null) return;
     final bookingCode = booking['booking_code']?.toString() ?? '#$bookingId';
-    final reasonController = TextEditingController();
+    final branchId =
+        (booking['affiliate_id'] as num?)?.toInt() ??
+        (booking['branch_id'] as num?)?.toInt() ??
+        ((booking['affiliate'] is Map)
+            ? (booking['affiliate']['id'] as num?)?.toInt()
+            : null);
+    final alreadyPaid = calculateNetRentalPaid(
+      booking,
+      fallbackToPaidAmount: true,
+    );
+    final messenger = ScaffoldMessenger.of(context);
+    final container = ProviderScope.containerOf(context, listen: false);
 
     showDialog(
       context: context,
-      builder: (dCtx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        title: const Row(
-          children: [
-            Icon(Icons.cancel_outlined, color: AppColors.danger, size: 22),
-            SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                'Batalkan Booking',
-                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
-              ),
-            ),
-          ],
+      barrierDismissible: false,
+      builder: (_) => _CancelBookingDialog(
+        bookingId: bookingId,
+        bookingCode: bookingCode,
+        branchId: branchId,
+        alreadyPaid: alreadyPaid,
+        container: container,
+        messenger: messenger,
+        onRefresh: onRefresh,
+      ),
+    );
+  }
+  /// Opens the duration adjustment modal (`+ Tambah Jam` / `- Kurangi Jam`).
+  static void showDurationAdjustmentDialog(
+    BuildContext context,
+    WidgetRef ref,
+    Map<String, dynamic> item, {
+    VoidCallback? onRefresh,
+  }) {
+    showDurationAdjustmentSheet(context, ref, item, onRefresh: onRefresh);
+  }
+}
+
+class _CancelBookingDialog extends StatefulWidget {
+  final int bookingId;
+  final String bookingCode;
+  final int? branchId;
+  final double alreadyPaid;
+  final ProviderContainer container;
+  final ScaffoldMessengerState messenger;
+  final VoidCallback? onRefresh;
+
+  const _CancelBookingDialog({
+    required this.bookingId,
+    required this.bookingCode,
+    required this.branchId,
+    required this.alreadyPaid,
+    required this.container,
+    required this.messenger,
+    this.onRefresh,
+  });
+
+  @override
+  State<_CancelBookingDialog> createState() => _CancelBookingDialogState();
+}
+
+class _CancelBookingDialogState extends State<_CancelBookingDialog> {
+  final _reasonController = TextEditingController();
+  late final TextEditingController _refundAmountController;
+  late bool _refundCash;
+  bool _isSubmitting = false;
+  String? _refundError;
+  String? _attemptKey;
+
+  @override
+  void initState() {
+    super.initState();
+    _refundCash = widget.alreadyPaid > 0;
+    _refundAmountController = TextEditingController(
+      text: widget.alreadyPaid > 0 ? widget.alreadyPaid.round().toString() : '',
+    );
+  }
+
+  @override
+  void dispose() {
+    _reasonController.dispose();
+    _refundAmountController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    double? refundAmount;
+    if (widget.alreadyPaid > 0 && _refundCash) {
+      final parsed = CurrencyFormatter.parse(_refundAmountController.text);
+      if (parsed <= 0 || parsed > widget.alreadyPaid) {
+        setState(() {
+          _refundError =
+              'Nominal refund harus antara Rp 1 hingga ${CurrencyFormatter.format(widget.alreadyPaid)}.';
+        });
+        return;
+      }
+      refundAmount = parsed;
+    }
+
+    setState(() {
+      _isSubmitting = true;
+      _refundError = null;
+    });
+    _attemptKey ??= IdempotencyHelper.generateUuidV4();
+    try {
+      await widget.container.read(bookingRepositoryProvider).cancelBooking(
+            widget.bookingId,
+            reason: _reasonController.text.trim(),
+            refundAmount: refundAmount,
+            refundMethod: refundAmount != null ? 'cash' : null,
+            idempotencyKey: _attemptKey,
+            branchId: widget.branchId,
+          );
+      _attemptKey = null;
+      if (mounted) Navigator.pop(context);
+      RentalQueueActions.invalidatePostTransactionProvidersWithContainer(
+        widget.container,
+      );
+      if (widget.branchId != null) {
+        widget.container.invalidate(
+          currentShiftByBranchProvider(widget.branchId),
+        );
+      }
+      widget.container.invalidate(closingSummaryProvider);
+      widget.container.invalidate(bookingDetailProvider(widget.bookingId));
+      widget.onRefresh?.call();
+      widget.messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            refundAmount != null
+                ? 'Booking ${widget.bookingCode} dibatalkan & refund tunai ${CurrencyFormatter.format(refundAmount)} dicatat.'
+                : 'Booking ${widget.bookingCode} berhasil dibatalkan.',
+          ),
+          backgroundColor: AppColors.obsidian,
         ),
-        content: Column(
+      );
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
+      widget.messenger.showSnackBar(
+        SnackBar(
+          content: Text('Gagal membatalkan booking: $e'),
+          backgroundColor: AppColors.danger,
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      title: const Row(
+        children: [
+          Icon(Icons.cancel_outlined, color: AppColors.danger, size: 22),
+          SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'Batalkan Booking',
+              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+            ),
+          ),
+        ],
+      ),
+      content: SingleChildScrollView(
+        child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Booking $bookingCode akan dibatalkan dan slot unit akan dilepas kembali ke inventaris.',
+              'Booking ${widget.bookingCode} akan dibatalkan dan slot unit akan dilepas kembali ke inventaris.',
               style: const TextStyle(fontSize: 13, height: 1.4),
             ),
+            if (widget.alreadyPaid > 0) ...[
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFFBEB),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: const Color(0xFFFDE68A)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Kembalikan Pembayaran Tunai (Refund)',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFF0F172A),
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                'Sudah dibayar: ${CurrencyFormatter.format(widget.alreadyPaid)}',
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  color: Color(0xFF92400E),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Switch.adaptive(
+                          key: const Key('cancel_booking_refund_toggle'),
+                          value: _refundCash,
+                          activeThumbColor: AppColors.obsidian,
+                          onChanged: _isSubmitting
+                              ? null
+                              : (val) => setState(() {
+                                    _refundCash = val;
+                                    _refundError = null;
+                                  }),
+                        ),
+                      ],
+                    ),
+                    if (_refundCash) ...[
+                      const SizedBox(height: 8),
+                      TextField(
+                        key: const Key('cancel_booking_refund_amount_field'),
+                        controller: _refundAmountController,
+                        enabled: !_isSubmitting,
+                        keyboardType: TextInputType.number,
+                        onChanged: (_) {
+                          if (_refundError != null) {
+                            setState(() => _refundError = null);
+                          }
+                        },
+                        decoration: InputDecoration(
+                          labelText: 'Nominal Refund Tunai',
+                          prefixText: 'Rp ',
+                          isDense: true,
+                          filled: true,
+                          fillColor: Colors.white,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8),
+                            borderSide: const BorderSide(
+                              color: AppColors.border,
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (_refundError != null) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          _refundError!,
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            color: AppColors.danger,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ],
+                ),
+              ),
+            ],
             const SizedBox(height: 12),
             TextField(
-              controller: reasonController,
+              controller: _reasonController,
+              enabled: !_isSubmitting,
               decoration: InputDecoration(
                 hintText: 'Catatan alasan pembatalan (opsional)',
                 isDense: true,
@@ -1328,58 +1618,34 @@ class RentalQueueActions {
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dCtx),
-            child: const Text(
-              'Tutup',
-              style: TextStyle(color: AppColors.textSecondary),
-            ),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.danger,
-              foregroundColor: Colors.white,
-              elevation: 0,
-            ),
-            onPressed: () async {
-              final reason = reasonController.text.trim();
-              Navigator.pop(dCtx);
-              final messenger = ScaffoldMessenger.of(context);
-              try {
-                await ref
-                    .read(bookingRepositoryProvider)
-                    .cancelBooking(bookingId, reason: reason);
-                invalidateQueueProviders(ref);
-                onRefresh?.call();
-                messenger.showSnackBar(
-                  SnackBar(
-                    content: Text('Booking $bookingCode berhasil dibatalkan.'),
-                    backgroundColor: AppColors.obsidian,
-                  ),
-                );
-              } catch (e) {
-                messenger.showSnackBar(
-                  SnackBar(
-                    content: Text('Gagal membatalkan booking: $e'),
-                    backgroundColor: AppColors.danger,
-                  ),
-                );
-              }
-            },
-            child: const Text('Konfirmasi Batal'),
-          ),
-        ],
       ),
+      actions: [
+        TextButton(
+          onPressed: _isSubmitting ? null : () => Navigator.pop(context),
+          child: const Text(
+            'Tutup',
+            style: TextStyle(color: AppColors.textSecondary),
+          ),
+        ),
+        ElevatedButton(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: AppColors.danger,
+            foregroundColor: Colors.white,
+            elevation: 0,
+          ),
+          onPressed: _isSubmitting ? null : _submit,
+          child: _isSubmitting
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
+                )
+              : const Text('Konfirmasi Batal'),
+        ),
+      ],
     );
-  }
-  /// Opens the duration adjustment modal (`+ Tambah Jam` / `- Kurangi Jam`).
-  static void showDurationAdjustmentDialog(
-    BuildContext context,
-    WidgetRef ref,
-    Map<String, dynamic> item, {
-    VoidCallback? onRefresh,
-  }) {
-    showDurationAdjustmentSheet(context, ref, item, onRefresh: onRefresh);
   }
 }

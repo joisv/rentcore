@@ -98,10 +98,32 @@ class CashierRepository {
   }
 
   Future<Map<String, dynamic>> updatePaymentSettings(dynamic payload) async {
+    int? branchId;
+    if (payload is Map) {
+      final raw = payload['branch_id'];
+      branchId = raw is num ? raw.toInt() : int.tryParse(raw?.toString() ?? '');
+    } else if (payload is FormData) {
+      for (final entry in payload.fields) {
+        if (entry.key == 'branch_id') {
+          branchId = int.tryParse(entry.value);
+          break;
+        }
+      }
+    }
+    final headers = <String, dynamic>{
+      'X-Branch-Id': branchId?.toString() ?? '',
+    };
+    final queryParams = <String, dynamic>{
+      'branch_id': branchId ?? 'all',
+    };
     final response = await _dio.request(
       ApiConstants.paymentSettings,
       data: payload,
-      options: Options(method: payload is FormData ? 'POST' : 'PUT'),
+      queryParameters: queryParams,
+      options: Options(
+        method: payload is FormData ? 'POST' : 'PUT',
+        headers: headers,
+      ),
     );
     final data = response.data['data'];
     if (data is Map) {
@@ -131,6 +153,7 @@ class CashierRepository {
     double? collateralDepositAmount,
     bool? startNow,
     bool? keepOriginalEndAt,
+    int? branchId,
   }) async {
     final payload = <String, dynamic>{
       'booking_id': bookingId,
@@ -179,6 +202,7 @@ class CashierRepository {
     final headers = <String, dynamic>{
       'X-Idempotency-Key': effectiveKey,
     };
+    if (branchId != null) headers['X-Branch-Id'] = branchId.toString();
 
     final response = await _dio.post(
       ApiConstants.cashierPay,
@@ -203,6 +227,7 @@ class CashierRepository {
     required String reason,
     String? managerPin,
     String? idempotencyKey,
+    int? branchId,
   }) async {
     final effectiveKey = _resolveIdempotencyKey(idempotencyKey);
     final payload = <String, dynamic>{
@@ -213,10 +238,13 @@ class CashierRepository {
       payload['manager_pin'] = managerPin;
     }
 
+    final headers = <String, dynamic>{'X-Idempotency-Key': effectiveKey};
+    if (branchId != null) headers['X-Branch-Id'] = branchId.toString();
+
     final response = await _dio.post(
       ApiConstants.voidTransaction(transactionId),
       data: payload,
-      options: Options(headers: {'X-Idempotency-Key': effectiveKey}),
+      options: Options(headers: headers),
     );
     final data = response.data['data'];
     if (data is Map) {
@@ -230,6 +258,7 @@ class CashierRepository {
     required String reason,
     String? managerPin,
     String? idempotencyKey,
+    int? branchId,
   }) async {
     final effectiveKey = _resolveIdempotencyKey(idempotencyKey);
     final payload = <String, dynamic>{
@@ -240,10 +269,13 @@ class CashierRepository {
       payload['manager_pin'] = managerPin;
     }
 
+    final headers = <String, dynamic>{'X-Idempotency-Key': effectiveKey};
+    if (branchId != null) headers['X-Branch-Id'] = branchId.toString();
+
     final response = await _dio.post(
       ApiConstants.voidExpense(expenseId),
       data: payload,
-      options: Options(headers: {'X-Idempotency-Key': effectiveKey}),
+      options: Options(headers: headers),
     );
     final data = response.data['data'];
     if (data is Map) {
@@ -513,7 +545,7 @@ class CashierRepository {
     String? startDate,
     String? endDate,
   }) async {
-    final queryParams = <String, dynamic>{};
+    final queryParams = <String, dynamic>{'per_page': 50};
     final headers = <String, dynamic>{};
 
     if (allBranches) {

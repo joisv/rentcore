@@ -52,8 +52,17 @@ class _ShiftSpyCashierRepo extends CashierRepository {
 
 class _BranchScopedBookingRepo extends BookingRepository {
   final List<int?> readyAssetBranchCalls = [];
+  int allBranchesReadyCalls = 0;
   final List<int?> availabilityBranchCalls = [];
   Map<String, dynamic>? submittedPayload;
+
+  @override
+  Future<List<Map<String, dynamic>>> fetchAllReadyAssets() async {
+    allBranchesReadyCalls++;
+    final b1 = await fetchReadyAssets(branchId: 1);
+    final b2 = await fetchReadyAssets(branchId: 2);
+    return [...b1, ...b2];
+  }
 
   @override
   Future<List<Map<String, dynamic>>> fetchReadyAssets({int? branchId}) async {
@@ -376,12 +385,12 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Falls back to user's assigned branch (id: 2 -> cabang 1)
+      // Consolidated mode loads units across all branches (with branch names) and allows narrowing via "Ganti"
       expect(find.text('Cabang: Cabang 1'), findsOneWidget);
       expect(find.byKey(const Key('consolidated_branch_fallback_banner')), findsOneWidget);
-      expect(repo.readyAssetBranchCalls, contains(2));
+      expect(repo.allBranchesReadyCalls, greaterThanOrEqualTo(1));
       expect(find.textContaining('CB1-IP15-01'), findsOneWidget);
-      expect(find.textContaining('PST-IP16-01'), findsNothing);
+      expect(find.textContaining('PST-IP16-01'), findsOneWidget);
 
       // Switch target branch inside form via header "Ganti" button to Gwenn Rental Pusat (1)
       await tester.tap(find.byKey(const Key('booking_switch_branch_button')));

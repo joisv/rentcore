@@ -32,7 +32,7 @@ class _FakeBookingRepoForLatePenalty extends BookingRepository {
   int processReturnCalls = 0;
 
   @override
-  Future<Map<String, dynamic>> processReturn(int bookingId, Map<String, dynamic> returnData, {String? idempotencyKey}) async {
+  Future<Map<String, dynamic>> processReturn(int bookingId, Map<String, dynamic> returnData, {String? idempotencyKey, int? branchId}) async {
     processReturnCalls++;
     lastProcessedBookingId = bookingId;
     lastProcessedPayload = returnData;

@@ -86,3 +86,12 @@ final readyAssetsByBranchProvider = FutureProvider.autoDispose.family<List<Map<S
   final repo = ref.watch(bookingRepositoryProvider);
   return repo.fetchReadyAssets(branchId: effectiveBranchId);
 });
+
+final readyAssetsAllBranchesProvider = FutureProvider.autoDispose<List<Map<String, dynamic>>>((ref) async {
+  final bizState = ref.watch(businessProvider);
+  if (bizState.activeBusinessId == null || bizState.businesses.isEmpty) {
+    return [];
+  }
+  final repo = ref.watch(bookingRepositoryProvider);
+  return repo.fetchAllReadyAssets();
+});

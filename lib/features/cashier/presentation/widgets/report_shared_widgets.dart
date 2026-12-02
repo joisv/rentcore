@@ -9,6 +9,34 @@ import '../../providers/cashier_provider.dart';
 import '../financial_activity_ledger_screen.dart';
 import '../pos_transaction_detail_sheet.dart';
 
+/// Sums cash ("tunai" / "cash") method totals from a `breakdown_by_method` map.
+double calculateCashBreakdownTotal(Map<String, dynamic> breakdown) {
+  double total = 0.0;
+  breakdown.forEach((k, v) {
+    final kStr = k.toString().toLowerCase();
+    if (kStr.contains('tunai') || kStr == 'cash') {
+      if (v is Map) {
+        total += CurrencyFormatter.parse(v['total'] ?? v['total_amount']);
+      }
+    }
+  });
+  return total;
+}
+
+/// Sums non-cash method totals from a `breakdown_by_method` map.
+double calculateNonCashBreakdownTotal(Map<String, dynamic> breakdown) {
+  double total = 0.0;
+  breakdown.forEach((k, v) {
+    final kStr = k.toString().toLowerCase();
+    if (!kStr.contains('tunai') && kStr != 'cash') {
+      if (v is Map) {
+        total += CurrencyFormatter.parse(v['total'] ?? v['total_amount']);
+      }
+    }
+  });
+  return total;
+}
+
 /// Formats branch display names cleanly with title case while preserving
 /// already-capitalized brand words (e.g. "siliragung" -> "Siliragung",
 /// "RentCore Pusat" -> "RentCore Pusat").

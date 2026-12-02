@@ -166,22 +166,28 @@ class _AddBranchExpenseModalState extends ConsumerState<AddBranchExpenseModal> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Row(
-                    children: [
-                      Icon(
-                        Icons.receipt_long_rounded,
-                        color: AppColors.obsidian,
-                        size: 22,
-                      ),
-                      SizedBox(width: 8),
-                      Text(
-                        'Catat Pengeluaran Cabang',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 16,
+                  const Expanded(
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.receipt_long_rounded,
+                          color: AppColors.obsidian,
+                          size: 22,
                         ),
-                      ),
-                    ],
+                        SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            'Catat Pengeluaran Cabang',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 16,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                   IconButton(
                     icon: const Icon(Icons.close_rounded, size: 20),
@@ -221,6 +227,7 @@ class _AddBranchExpenseModalState extends ConsumerState<AddBranchExpenseModal> {
               const SizedBox(height: 6),
               DropdownButtonFormField<String>(
                 initialValue: _selectedCategory,
+                isExpanded: true,
                 decoration: InputDecoration(
                   filled: true,
                   fillColor: AppColors.surface,
@@ -237,6 +244,8 @@ class _AddBranchExpenseModalState extends ConsumerState<AddBranchExpenseModal> {
                     value: c['key'],
                     child: Text(
                       c['label']!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 13),
                     ),
                   );
@@ -359,47 +368,110 @@ class _AddBranchExpenseModalState extends ConsumerState<AddBranchExpenseModal> {
               Row(
                 children: [
                   Expanded(
-                    child: ChoiceChip(
-                      label: const Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(Icons.point_of_sale_rounded, size: 16),
-                          SizedBox(width: 6),
-                          Text(
-                            'Kas Laci (Drawer)',
-                            style: TextStyle(fontSize: 12),
-                          ),
-                        ],
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(10),
+                      onTap: () => setState(
+                        () => _selectedPaymentSource = 'cash_drawer',
                       ),
-                      selected: _selectedPaymentSource == 'cash_drawer',
-                      onSelected: (sel) {
-                        if (sel) {
-                          setState(
-                            () => _selectedPaymentSource = 'cash_drawer',
-                          );
-                        }
-                      },
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 150),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: _selectedPaymentSource == 'cash_drawer'
+                              ? AppColors.obsidian
+                              : AppColors.surface,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: _selectedPaymentSource == 'cash_drawer'
+                                ? AppColors.obsidian
+                                : AppColors.border,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.point_of_sale_rounded,
+                              size: 15,
+                              color: _selectedPaymentSource == 'cash_drawer'
+                                  ? Colors.white
+                                  : AppColors.textPrimary,
+                            ),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                'Kas Laci (Drawer)',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: _selectedPaymentSource == 'cash_drawer'
+                                      ? Colors.white
+                                      : AppColors.textPrimary,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: ChoiceChip(
-                      label: const Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(Icons.account_balance_rounded, size: 16),
-                          SizedBox(width: 6),
-                          Text('Transfer Bank', style: TextStyle(fontSize: 12)),
-                        ],
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(10),
+                      onTap: () => setState(
+                        () => _selectedPaymentSource = 'bank_transfer',
                       ),
-                      selected: _selectedPaymentSource == 'bank_transfer',
-                      onSelected: (sel) {
-                        if (sel) {
-                          setState(
-                            () => _selectedPaymentSource = 'bank_transfer',
-                          );
-                        }
-                      },
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 150),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: _selectedPaymentSource == 'bank_transfer'
+                              ? AppColors.obsidian
+                              : AppColors.surface,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: _selectedPaymentSource == 'bank_transfer'
+                                ? AppColors.obsidian
+                                : AppColors.border,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.account_balance_rounded,
+                              size: 15,
+                              color: _selectedPaymentSource == 'bank_transfer'
+                                  ? Colors.white
+                                  : AppColors.textPrimary,
+                            ),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                'Transfer Bank',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: _selectedPaymentSource == 'bank_transfer'
+                                      ? Colors.white
+                                      : AppColors.textPrimary,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 ],
@@ -426,12 +498,16 @@ class _AddBranchExpenseModalState extends ConsumerState<AddBranchExpenseModal> {
                             color: Colors.amber.shade900,
                           ),
                           const SizedBox(width: 6),
-                          Text(
-                            'Otorisasi Manager Diperlukan',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 12,
-                              color: Colors.amber.shade900,
+                          Expanded(
+                            child: Text(
+                              'Otorisasi Manager Diperlukan',
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 12,
+                                color: Colors.amber.shade900,
+                              ),
                             ),
                           ),
                         ],
@@ -446,9 +522,14 @@ class _AddBranchExpenseModalState extends ConsumerState<AddBranchExpenseModal> {
                       ),
                       const SizedBox(height: 10),
                       TextFormField(
+                        key: const Key('expense_manager_pin_field'),
                         controller: _pinController,
                         obscureText: true,
                         keyboardType: TextInputType.number,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                          LengthLimitingTextInputFormatter(6),
+                        ],
                         maxLength: 6,
                         decoration: InputDecoration(
                           hintText: 'Masukkan 6 digit PIN Manager',
@@ -464,9 +545,13 @@ class _AddBranchExpenseModalState extends ConsumerState<AddBranchExpenseModal> {
                           ),
                         ),
                         validator: (val) {
-                          if (_requiresManagerPin &&
-                              (val == null || val.trim().isEmpty)) {
+                          if (!_requiresManagerPin) return null;
+                          final trimmed = val?.trim() ?? '';
+                          if (trimmed.isEmpty) {
                             return 'PIN Manager wajib diisi untuk nominal > ${CurrencyFormatter.format(_threshold)}.';
+                          }
+                          if (!RegExp(r'^\d{6}$').hasMatch(trimmed)) {
+                            return 'PIN Manager harus tepat 6 digit angka.';
                           }
                           return null;
                         },

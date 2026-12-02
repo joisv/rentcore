@@ -8,7 +8,6 @@ import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/debounced_search_controller.dart';
 import '../../../core/utils/idempotency_helper.dart';
 import '../../../shared/widgets/rentcore_app_bar.dart';
-import '../../../shared/widgets/unit_thumbnail.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../auth/providers/business_provider.dart';
 import '../../cashier/providers/cashier_provider.dart';
@@ -23,6 +22,7 @@ import 'rental_queue_actions.dart';
 import 'widgets/direct_rental_addons_section.dart';
 import 'widgets/direct_rental_chrome_widgets.dart';
 import 'widgets/direct_rental_helpers.dart';
+import 'widgets/direct_rental_step1_unit.dart';
 import 'widgets/direct_rental_step2_customer.dart';
 import 'widgets/direct_rental_step3_summary.dart';
 
@@ -90,6 +90,7 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
   String _unitSearchQuery = '';
   bool _showAllUnits = false;
   String? _scheduledSubmitIdempotencyKey;
+  String? _bookingPaymentIdempotencyKey;
 
   // Unit Selection initially null
   bool _isScheduledBooking = false;
@@ -381,11 +382,6 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
 
   String _formatReturnDeadline() => 'Kembali: ${_formatReturnTimeLabel()}';
 
-  String _formatLast4Sn(String? sn) => formatLast4Sn(sn);
-
-  IconData _getCategoryIcon(String? categoryName) =>
-      getDirectRentalCategoryIcon(categoryName);
-
   List<RentalTierOption> _getAvailableTiers(Map<String, dynamic>? asset) =>
       getAvailableTiers(asset);
 
@@ -433,11 +429,52 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
     return _selectedModel;
   }
 
+  static const Set<String> _inactiveBookingStatuses = {
+    'cancelled',
+    'canceled',
+    'completed',
+    'returned',
+  };
+
+  bool _isInactiveConflictInfo(Map<String, dynamic> info) {
+    String? readStatus(dynamic raw) => raw?.toString().trim().toLowerCase();
+
+    final directStatus = readStatus(info['conflict_status']);
+    if (directStatus != null && _inactiveBookingStatuses.contains(directStatus)) {
+      return true;
+    }
+
+    final conflicting = info['conflicting_booking'] ?? info['active_booking'];
+    if (conflicting is Map) {
+      final st = readStatus(conflicting['status']);
+      if (st != null && _inactiveBookingStatuses.contains(st)) {
+        return true;
+      }
+    }
+
+    final overlapping =
+        info['overlapping_bookings'] ?? info['conflicting_bookings'] ?? info['bookings'];
+    if (overlapping is List && overlapping.isNotEmpty) {
+      final statuses = overlapping
+          .whereType<Map>()
+          .map((b) => readStatus(b['status']))
+          .whereType<String>()
+          .where((s) => s.isNotEmpty)
+          .toList();
+      if (statuses.isNotEmpty &&
+          statuses.every(_inactiveBookingStatuses.contains)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   bool _isAssetAvailableForSchedule(int? assetId, int? modelId) {
     if (!_isScheduledBooking) {
       if (assetId == null) return true;
       final info = _immediateWindowAvailabilityByAssetId[assetId];
       if (info == null) return true;
+      if (_isInactiveConflictInfo(info)) return true;
       if (info.containsKey('is_available_for_window')) {
         return info['is_available_for_window'] != false;
       }
@@ -538,12 +575,26 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
       );
     }
 
-    // Consolidated ("Semua Cabang") mode: resolve a concrete branch fallback
+    // Consolidated ("Semua Cabang") mode: prefer manually picked override, then selected asset's branch,
+    // then user's assigned branch, then first active branch.
     final overrideBranch = findBranchById(_manualBranchOverrideId);
     if (overrideBranch != null) {
       return (
         branchId: _parseId(overrideBranch['id']),
         branchName: overrideBranch['name']?.toString(),
+        isConsolidatedFallback: true,
+        availableBranches: availableBranches,
+      );
+    }
+
+    final selectedAssetBranchId = _parseId(_selectedAsset?['affiliate_id']) ??
+        _parseId(_selectedAsset?['branch_id']) ??
+        _parseId((_selectedAsset?['affiliate'] as Map?)?['id']);
+    final selectedAssetBranch = findBranchById(selectedAssetBranchId);
+    if (selectedAssetBranch != null) {
+      return (
+        branchId: _parseId(selectedAssetBranch['id']),
+        branchName: selectedAssetBranch['name']?.toString(),
         isConsolidatedFallback: true,
         availableBranches: availableBranches,
       );
@@ -605,6 +656,7 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
   void _refreshBranchProviders(int? branchId) {
     ref.invalidate(readyAssetsProvider);
     ref.invalidate(readyAssetsByBranchProvider(branchId));
+    ref.invalidate(readyAssetsAllBranchesProvider);
     ref.invalidate(categoriesProvider);
     ref.invalidate(currentShiftByBranchProvider(branchId));
     ref.invalidate(currentShiftProvider);
@@ -802,7 +854,7 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
       return;
     }
 
-    final startAt = DateTime.now();
+    final startAt = DateTime.now().toLocal();
     final endAt = startAt.add(Duration(hours: durationHours));
 
     try {
@@ -839,7 +891,12 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
   }
 
   void _resetToImmediateRental() {
-    final readyAssets = ref.read(readyAssetsProvider).value;
+    final bizState = ref.read(businessProvider);
+    final targetBranch = _resolveTargetBranch(bizState, ref.read(authProvider));
+    final readyAssets =
+        (bizState.activeBranchId == null && targetBranch.branchId != null)
+            ? ref.read(readyAssetsByBranchProvider(targetBranch.branchId)).value
+            : ref.read(readyAssetsProvider).value;
     Map<String, dynamic>? restoredAsset;
     if (readyAssets != null) {
       final candidateId = _selectedAssetId ?? _lastImmediateAssetId;
@@ -992,30 +1049,34 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
       _durationValidationError = null;
 
       final availableTiers = _getAvailableTiersForModel(model);
-      RentalTierOption selectedTier = availableTiers.first;
-      for (final tier in availableTiers) {
-        if (tier.hours == 24) {
-          selectedTier = tier;
-          break;
+      if (availableTiers.isEmpty) {
+        _selectedTierId = null;
+        _selectedRateHours = null;
+        _selectedDurationUnit = 'hour';
+        _selectedDurationValue = 0;
+        _selectedRatePrice = 0;
+        _durationMultiplier = 1;
+        _durationValidationError = 'Model ini belum memiliki tarif sewa.';
+      } else {
+        RentalTierOption selectedTier = availableTiers.first;
+        for (final tier in availableTiers) {
+          if (tier.hours == 24) {
+            selectedTier = tier;
+            break;
+          }
         }
-      }
 
-      _selectedTierId = selectedTier.id;
-      _selectedRateHours = selectedTier.hours;
-      _selectedDurationUnit = selectedTier.unit;
-      _selectedDurationValue = selectedTier.value;
-      _selectedRatePrice = selectedTier.price;
-      _durationMultiplier = 1;
+        _selectedTierId = selectedTier.id;
+        _selectedRateHours = selectedTier.hours;
+        _selectedDurationUnit = selectedTier.unit;
+        _selectedDurationValue = selectedTier.value;
+        _selectedRatePrice = selectedTier.price;
+        _durationMultiplier = 1;
+      }
       _clearVoucherDiscount();
       _recalculateAddons();
     });
   }
-
-  bool _matchesUnitSearch(Map<String, dynamic> asset, String rawQuery) =>
-      matchesUnitSearch(asset, rawQuery);
-
-  String _formatPrimaryUnitRateLabel(List<RentalTierOption> tiers) =>
-      formatPrimaryUnitRateLabel(tiers);
 
   void _onAssetSelected(Map<String, dynamic> asset) {
     final rawModel = asset['model'];
@@ -1032,21 +1093,30 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
       _assetValidationError = null;
       _durationValidationError = null;
       final availableTiers = _getAvailableTiers(asset);
-
-      RentalTierOption selectedTier = availableTiers.first;
-      for (final tier in availableTiers) {
-        if (tier.hours == 24) {
-          selectedTier = tier;
-          break;
+      if (availableTiers.isEmpty) {
+        _selectedTierId = null;
+        _selectedRateHours = null;
+        _selectedDurationUnit = 'hour';
+        _selectedDurationValue = 0;
+        _selectedRatePrice = 0;
+        _durationMultiplier = 1;
+        _durationValidationError = 'Unit ini belum memiliki tarif sewa.';
+      } else {
+        RentalTierOption selectedTier = availableTiers.first;
+        for (final tier in availableTiers) {
+          if (tier.hours == 24) {
+            selectedTier = tier;
+            break;
+          }
         }
-      }
 
-      _selectedTierId = selectedTier.id;
-      _selectedRateHours = selectedTier.hours;
-      _selectedDurationUnit = selectedTier.unit;
-      _selectedDurationValue = selectedTier.value;
-      _selectedRatePrice = selectedTier.price;
-      _durationMultiplier = 1;
+        _selectedTierId = selectedTier.id;
+        _selectedRateHours = selectedTier.hours;
+        _selectedDurationUnit = selectedTier.unit;
+        _selectedDurationValue = selectedTier.value;
+        _selectedRatePrice = selectedTier.price;
+        _durationMultiplier = 1;
+      }
       _clearVoucherDiscount();
 
       _recalculateAddons();
@@ -1162,13 +1232,19 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
       if (!mounted) return;
       setState(() {
         _discountAmount = CurrencyFormatter.parse(result['calculated_discount']);
-        _voucherMessage = 'Voucher aktif: Hemat ${CurrencyFormatter.format(_discountAmount)} (${result['discount_percentage']}%)';
+        final rawPct = result['discount_percentage'];
+        final pctSuffix =
+            (rawPct != null && rawPct.toString().trim().isNotEmpty)
+                ? ' ($rawPct%)'
+                : '';
+        _voucherMessage =
+            'Voucher aktif: Hemat ${CurrencyFormatter.format(_discountAmount)}$pctSuffix';
       });
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _discountAmount = 0.0;
-        _voucherMessage = e.toString().replaceAll('Exception: ', '');
+        _voucherMessage = ApiClient.extractErrorMessage(e);
       });
     } finally {
       if (mounted) {
@@ -1575,6 +1651,8 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
       voucherCode: _discountAmount > 0 ? _voucherController.text.trim() : null,
       isDownPayment: isScheduledDp,
       contractTotalAmount: isScheduledDp ? totalPayable : null,
+      idempotencyKey:
+          _bookingPaymentIdempotencyKey ??= IdempotencyHelper.generateUuidV4(),
     );
   }
 
@@ -1619,11 +1697,95 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
     }
   }
 
+  bool _useConsolidatedAllBranchesUnits(BusinessState bizState) {
+    return bizState.isConsolidated && _manualBranchOverrideId == null;
+  }
+
+  Future<int?> _resolveDefaultPaymentMethodId(
+    ProviderContainer container,
+    int? branchId,
+  ) async {
+    try {
+      final methods = await container.read(
+        paymentMethodsForBranchProvider(branchId).future,
+      );
+      if (methods.isEmpty) return null;
+      bool isEnabled(Map<String, dynamic> m) =>
+          m['is_enabled'] != false && m['is_active'] != false;
+      final enabled = methods.where(isEnabled).toList();
+      final pool = enabled.isNotEmpty ? enabled : methods;
+      for (final m in pool) {
+        final code = (m['code'] ?? m['type'] ?? '').toString().toLowerCase();
+        final name = (m['name'] ?? '').toString().toLowerCase();
+        if (code == 'cash' || name.contains('tunai') || name.contains('cash')) {
+          return _parseId(m['id']);
+        }
+      }
+      return _parseId(pool.first['id']);
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> _navigateToUnifiedPaymentPage() async {
     if (!_validateScheduleBeforeSubmit()) return;
+    final totalPayable =
+        (_basePrice + _addonSubtotal - _discountAmount).clamp(0.0, double.infinity);
+
+    if (totalPayable <= 0) {
+      setState(() => _isNavigatingToPayment = true);
+      final messenger = ScaffoldMessenger.of(context);
+      final container = ProviderScope.containerOf(context, listen: false);
+      _bookingPaymentIdempotencyKey ??= IdempotencyHelper.generateUuidV4();
+      try {
+        final payload = _buildBookingPayload();
+        payload['paid_amount'] = 0;
+        final activeBranchId = _parseId(payload['branch_id']);
+        final defaultMethodId = await _resolveDefaultPaymentMethodId(
+          container,
+          activeBranchId,
+        );
+        if (defaultMethodId != null) {
+          payload['payment_method_id'] = defaultMethodId;
+        }
+        await container.read(bookingRepositoryProvider).createRental(
+          payload,
+          idempotencyKey: _bookingPaymentIdempotencyKey,
+        );
+        _bookingPaymentIdempotencyKey = null;
+        RentalQueueActions.invalidatePostTransactionProvidersWithContainer(
+          container,
+        );
+        if (!mounted) return;
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text('Transaksi sewa berhasil dibuat.'),
+            backgroundColor: AppColors.success,
+          ),
+        );
+        Navigator.pop(context, true);
+      } catch (e) {
+        if (!mounted) return;
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              ApiClient.extractErrorMessage(
+                e,
+                fallback: 'Gagal menyimpan transaksi sewa.',
+              ),
+            ),
+            backgroundColor: AppColors.danger,
+          ),
+        );
+      } finally {
+        if (mounted) {
+          setState(() => _isNavigatingToPayment = false);
+        }
+      }
+      return;
+    }
+
     if (_isScheduledBooking && _scheduledPaymentOption == ScheduledPaymentOption.dp) {
-      final totalPayable =
-          (_basePrice + _addonSubtotal - _discountAmount).clamp(0.0, double.infinity);
       final parsedDp = CurrencyFormatter.parse(_dpAmountController.text);
       if (parsedDp <= 0 || parsedDp >= totalPayable) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -1652,6 +1814,7 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
       );
 
       if (result != null && result.isSuccess) {
+        _bookingPaymentIdempotencyKey = null;
         if (mounted) {
           Navigator.pop(context, result);
         }
@@ -1704,9 +1867,13 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
       },
     );
 
-    final readyAssetsAsync = (bizState.activeBranchId == null && targetBranch.branchId != null)
-        ? ref.watch(readyAssetsByBranchProvider(targetBranch.branchId))
-        : ref.watch(readyAssetsProvider);
+    final useAllBranchesUnits = _useConsolidatedAllBranchesUnits(bizState) &&
+        targetBranch.availableBranches.isNotEmpty;
+    final readyAssetsAsync = useAllBranchesUnits
+        ? ref.watch(readyAssetsAllBranchesProvider)
+        : ((bizState.activeBranchId == null && targetBranch.branchId != null)
+            ? ref.watch(readyAssetsByBranchProvider(targetBranch.branchId))
+            : ref.watch(readyAssetsProvider));
     if (targetBranch.branchId != null) {
       ref.watch(currentShiftByBranchProvider(targetBranch.branchId));
     }
@@ -1815,36 +1982,6 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
     );
   }
 
-  Widget _buildUnitSelectionRow({
-    Key? key,
-    required bool isSelected,
-    required bool isEnabled,
-    required bool isAvailable,
-    required String? imageUrl,
-    required IconData fallbackIcon,
-    required String title,
-    required String subtitle,
-    Color subtitleColor = const Color(0xFF64748B),
-    FontWeight subtitleWeight = FontWeight.w400,
-    required String rateLabel,
-    required VoidCallback? onTap,
-  }) {
-    return DirectRentalUnitSelectionRow(
-      itemKey: key,
-      isSelected: isSelected,
-      isEnabled: isEnabled,
-      isAvailable: isAvailable,
-      imageUrl: imageUrl,
-      fallbackIcon: fallbackIcon,
-      title: title,
-      subtitle: subtitle,
-      subtitleColor: subtitleColor,
-      subtitleWeight: subtitleWeight,
-      rateLabel: rateLabel,
-      onTap: onTap,
-    );
-  }
-
   Widget _buildStep1UnitAndDuration(
     AsyncValue<List<dynamic>> readyAssetsAsync,
     AsyncValue<List<dynamic>> categoriesAsync,
@@ -1857,805 +1994,122 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
       bizState,
       resolvedBranchId: targetBranch.branchId,
     );
-    final showFloatingModels = _isScheduledBooking && floatingAllowed && !_pinSpecificUnit;
+    final showFloatingModels =
+        _isScheduledBooking && floatingAllowed && !_pinSpecificUnit;
 
-    return Padding(
-      padding: const EdgeInsets.only(top: 6),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (targetBranch.branchId == null) ...[
-            Container(
-              key: const Key('consolidated_branch_booking_warning'),
-              margin: const EdgeInsets.only(bottom: 12),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: AppColors.dangerLight,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: const Row(
-                children: [
-                  Icon(Icons.store_mall_directory_outlined, size: 18, color: AppColors.danger),
-                  SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Tidak ada cabang aktif yang tersedia untuk transaksi booking.',
-                      style: TextStyle(fontSize: 12, color: AppColors.danger, fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ] else if (targetBranch.isConsolidatedFallback) ...[
-            Container(
-              key: const Key('consolidated_branch_fallback_banner'),
-              margin: const EdgeInsets.only(bottom: 12),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF3F4F6),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: const Color(0xFFE5E7EB)),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.storefront_rounded, size: 16, color: Color(0xFF374151)),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Mode Semua Cabang aktif. Booking diarahkan ke ${targetBranch.branchName ?? 'cabang terpilih'}.',
-                      style: const TextStyle(fontSize: 12, color: Color(0xFF374151), fontWeight: FontWeight.w500),
-                    ),
-                  ),
-                  if (targetBranch.availableBranches.length > 1)
-                    InkWell(
-                      onTap: () => _showTargetBranchPickerSheet(
-                        targetBranch.availableBranches,
-                        targetBranch.branchId,
-                      ),
-                      child: const Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                        child: Text(
-                          'Ubah',
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF111111)),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ],
-
-          const Text(
-            'JENIS / MODEL BARANG',
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              letterSpacing: 0.6,
-              color: Color(0xFF6B7280),
-            ),
-          ),
-          const SizedBox(height: 10),
-
-          // Real-Time Unit Search Field
-          TextField(
-            key: const Key('booking_unit_search_field'),
-            controller: _unitSearchController,
-            onChanged: (value) {
-              setState(() {
-                _unitSearchQuery = value.trim();
-                _showAllUnits = false;
-              });
-              if (showFloatingModels) {
-                final isTestEnvironment =
-                    WidgetsBinding.instance.runtimeType.toString().contains('Test');
-                _unitSearchDebouncer.run(
-                  value,
-                  (trimmed, cancelToken) {
-                    if (!mounted) return;
-                    _loadModelAvailability(
-                      search: trimmed,
-                      cancelToken: cancelToken,
-                    );
-                  },
-                  immediate: isTestEnvironment,
-                );
-              }
-            },
-            style: const TextStyle(fontSize: 13.5, color: Color(0xFF0F172A)),
-            decoration: InputDecoration(
-              hintText: showFloatingModels
-                  ? 'Cari nama model atau merek...'
-                  : 'Cari nama unit, merek, atau kode...',
-              hintStyle: const TextStyle(fontSize: 13.5, color: Color(0xFF94A3B8)),
-              prefixIcon: const Icon(Icons.search_rounded, size: 19, color: Color(0xFF64748B)),
-              suffixIcon: _unitSearchQuery.isNotEmpty
-                  ? IconButton(
-                      key: const Key('booking_unit_search_clear'),
-                      icon: const Icon(Icons.close_rounded, size: 18, color: Color(0xFF64748B)),
-                      onPressed: () {
-                        _unitSearchController.clear();
-                        _unitSearchDebouncer.cancelPending();
-                        setState(() {
-                          _unitSearchQuery = '';
-                          _showAllUnits = false;
-                        });
-                        if (showFloatingModels) {
-                          _loadModelAvailability(search: '');
-                        }
-                      },
-                    )
-                  : null,
-              isDense: true,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              filled: true,
-              fillColor: const Color(0xFFF8FAFC),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: Color(0xFF0F172A), width: 1.5),
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-
-          // Category Filter Chips (Horizontally Scrollable)
-          categoriesAsync.when(
-            loading: () => const SizedBox.shrink(),
-            error: (e, s) => const SizedBox.shrink(),
-            data: (categories) {
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: SizedBox(
-                  height: 36,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    itemCount: categories.length + 1,
-                    separatorBuilder: (_, _) => const SizedBox(width: 8),
-                    itemBuilder: (context, index) {
-                      if (index == 0) {
-                        final isSelected = _selectedAssetCategoryId == null;
-                        return ChoiceChip(
-                          label: const Text('Semua'),
-                          selected: isSelected,
-                          checkmarkColor: const Color(0xFFFFFFFF),
-                          selectedColor: const Color(0xFF0F172A),
-                          backgroundColor: const Color(0xFFFFFFFF),
-                          side: BorderSide(
-                            color: isSelected
-                                ? const Color(0xFF0F172A)
-                                : const Color(0xFFE2E8F0),
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          visualDensity: VisualDensity.compact,
-                          onSelected: (_) {
-                            setState(() {
-                              _selectedAssetCategoryId = null;
-                              _showAllUnits = false;
-                            });
-                            if (showFloatingModels) {
-                              _loadModelAvailability();
-                            }
-                          },
-                          labelStyle: TextStyle(
-                            color: isSelected
-                                ? const Color(0xFFFFFFFF)
-                                : const Color(0xFF475569),
-                            fontWeight:
-                                isSelected ? FontWeight.w600 : FontWeight.w500,
-                            fontSize: 12.5,
-                          ),
-                        );
-                      }
-                      final cat = categories[index - 1];
-                      final isSelected = _selectedAssetCategoryId == cat['id'];
-                      return ChoiceChip(
-                        label: Text(cat['name'] ?? ''),
-                        selected: isSelected,
-                        checkmarkColor: const Color(0xFFFFFFFF),
-                        selectedColor: const Color(0xFF0F172A),
-                        backgroundColor: const Color(0xFFFFFFFF),
-                        side: BorderSide(
-                          color: isSelected
-                              ? const Color(0xFF0F172A)
-                              : const Color(0xFFE2E8F0),
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        visualDensity: VisualDensity.compact,
-                        onSelected: (_) {
-                          setState(() {
-                            _selectedAssetCategoryId = cat['id'];
-                            _showAllUnits = false;
-                          });
-                          if (showFloatingModels) {
-                            _loadModelAvailability();
-                          }
-                        },
-                        labelStyle: TextStyle(
-                          color: isSelected
-                              ? const Color(0xFFFFFFFF)
-                              : const Color(0xFF475569),
-                          fontWeight:
-                              isSelected ? FontWeight.w600 : FontWeight.w500,
-                          fontSize: 12.5,
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              );
-            },
-          ),
-
-          if (_isScheduledBooking && floatingAllowed) ...[
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Row(
-                children: [
-                  const Expanded(
-                    child: Text(
-                      'Pilih nomor seri unit tertentu',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
-                        color: Color(0xFF111111),
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  Switch.adaptive(
-                    key: const Key('toggle_pin_specific_unit'),
-                    value: _pinSpecificUnit,
-                    activeThumbColor: const Color(0xFF111111),
-                    onChanged: (v) {
-                      setState(() {
-                        _pinSpecificUnit = v;
-                        _selectedAsset = null;
-                        _selectedAssetId = null;
-                        if (!v) {
-                          _loadModelAvailability();
-                        }
-                      });
-                    },
-                  ),
-                ],
-              ),
-            ),
-          ],
-
-          if (_assetValidationError != null) ...[
-            Container(
-              margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: AppColors.dangerLight,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.error_outline_rounded, size: 16, color: AppColors.danger),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      _assetValidationError!,
-                      style: const TextStyle(fontSize: 12, color: AppColors.danger, fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-
-          if (showFloatingModels)
-            _buildFloatingModelList()
-          else
-            readyAssetsAsync.when(
-              loading: () => const LinearProgressIndicator(),
-              error: (e, _) => Text('Gagal memuat unit: $e'),
-              data: (assets) {
-                final filteredAssets = assets
-                    .where((a) {
-                      if (parseUnitIsAddon(a)) return false;
-                      final itemBranchId =
-                          _parseId(a['affiliate_id']) ?? _parseId(a['branch_id']);
-                      if (targetBranch.branchId != null &&
-                          itemBranchId != null &&
-                          itemBranchId != targetBranch.branchId) {
-                        return false;
-                      }
-                      final aId = _parseId(a['id']);
-                      final isCurrentlySelected = _selectedAssetId != null && aId == _selectedAssetId;
-                      if (isCurrentlySelected) return true;
-                      final aModelId = _parseId(a['model_id']) ?? _parseId(a['model']?['id']);
-                      final aCatId = _parseId(a['model']?['category_id']);
-                      final matchesCategory = _selectedAssetCategoryId == null ||
-                          aCatId == _selectedAssetCategoryId;
-                      if (!matchesCategory) return false;
-                      if (_isScheduledBooking &&
-                          _pinSpecificUnit &&
-                          _selectedModelId != null &&
-                          aModelId != _selectedModelId) {
-                        return false;
-                      }
-                      return a is Map<String, dynamic> && _matchesUnitSearch(a, _unitSearchQuery);
-                    })
-                    .toList();
-
-                if (filteredAssets.isEmpty) {
-                  return Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF9FAFB),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.warning_amber_rounded, size: 18, color: AppColors.warning),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            _unitSearchQuery.isNotEmpty
-                                ? 'Tidak ada unit yang cocok dengan pencarian "$_unitSearchQuery".'
-                                : 'Tidak ada unit rental ready sewa saat ini di kategori ini.',
-                            style: const TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                }
-
-                final displayedAssets = _showAllUnits
-                    ? filteredAssets
-                    : filteredAssets.take(_initialUnitCap).toList();
-                if (!_showAllUnits && _selectedAssetId != null) {
-                  final selectedInDisplayed = displayedAssets.any(
-                    (a) => _parseId(a['id']) == _selectedAssetId,
-                  );
-                  if (!selectedInDisplayed) {
-                    for (final a in filteredAssets) {
-                      if (_parseId(a['id']) == _selectedAssetId) {
-                        displayedAssets.insert(0, a);
-                        break;
-                      }
-                    }
-                  }
-                }
-                final hasMoreUnits = filteredAssets.length > _initialUnitCap && !_showAllUnits;
-
-                return Column(
-                  children: [
-                    for (int i = 0; i < displayedAssets.length; i++) ...[
-                      Builder(
-                        builder: (context) {
-                          final asset = displayedAssets[i];
-                          final assetId = _parseId(asset['id']);
-                          final modelId = _parseId(asset['model_id']) ?? _parseId(asset['model']?['id']);
-                          final isSelected = _selectedAssetId != null && assetId == _selectedAssetId;
-                          final isAvailableOnSchedule = _isAssetAvailableForSchedule(assetId, modelId);
-                          final model = asset['model'] ?? {};
-                          final category = model['category'] ?? {};
-                          final tiers = _getAvailableTiers(asset);
-                          final primaryRateLabel = _formatPrimaryUnitRateLabel(tiers);
-                          final snFormatted = _formatLast4Sn(asset['serial_number']?.toString());
-                          final grade = asset['condition_grade']?.toString();
-                          final bh = asset['battery_health'];
-                          final code = asset['asset_code']?.toString() ?? '';
-                          final conflictReason = _getAssetConflictReason(assetId);
-                          final metaText = !isAvailableOnSchedule
-                              ? (conflictReason ?? 'Tidak tersedia pada jadwal ini')
-                              : [
-                                  if (code.isNotEmpty) code,
-                                  if (grade != null && grade.isNotEmpty) 'Grade $grade',
-                                  if (bh != null) 'BH $bh%',
-                                  if (snFormatted.isNotEmpty) 'SN: $snFormatted',
-                                ].join(' • ');
-
-                          return _buildUnitSelectionRow(
-                            isSelected: isSelected,
-                            isEnabled: true,
-                            isAvailable: isAvailableOnSchedule,
-                            imageUrl: extractUnitImageUrl(
-                              model: model is Map ? model : null,
-                              asset: asset is Map ? asset : null,
-                            ),
-                            fallbackIcon: _getCategoryIcon(category['name']),
-                            title: model['name']?.toString() ?? '',
-                            subtitle: metaText,
-                            subtitleColor: isAvailableOnSchedule
-                                ? const Color(0xFF6B7280)
-                                : const Color(0xFFEF4444),
-                            subtitleWeight: isAvailableOnSchedule
-                                ? FontWeight.w400
-                                : FontWeight.w500,
-                            rateLabel: primaryRateLabel,
-                            onTap: () => _onAssetSelected(asset),
-                          );
-                        },
-                      ),
-                    ],
-                    if (hasMoreUnits)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        child: InkWell(
-                          key: const Key('booking_show_all_units'),
-                          borderRadius: BorderRadius.circular(8),
-                          onTap: () => setState(() => _showAllUnits = true),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                            child: Text(
-                              'Lihat semua (${filteredAssets.length} unit)',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: Color(0xFF6B7280),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                );
-              },
-            ),
-
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 16),
-            child: Divider(height: 1, thickness: 1, color: Color(0xFFF1F5F9)),
-          ),
-
-          // DURATION & SCHEDULE SECTION
-          const Text(
-            'DURASI & JADWAL',
-            style: TextStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.5,
-              color: Color(0xFF94A3B8),
-            ),
-          ),
-          const SizedBox(height: 10),
-          _buildCompactScheduleAndReturnBlock(isUnitSelected),
-          const SizedBox(height: 12),
-          AnimatedOpacity(
-            duration: const Duration(milliseconds: 200),
-            opacity: isUnitSelected ? 1.0 : 0.55,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (_durationValidationError != null) ...[
-                  Container(
-                    margin: const EdgeInsets.only(bottom: 10),
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: AppColors.dangerLight,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.error_outline_rounded, size: 16, color: AppColors.danger),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            _durationValidationError!,
-                            style: const TextStyle(fontSize: 12, color: AppColors.danger, fontWeight: FontWeight.w600),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-
-                readyAssetsAsync.when(
-                  loading: () => const SizedBox.shrink(),
-                  error: (e, s) => const SizedBox.shrink(),
-                  data: (assets) {
-                    Map<String, dynamic>? selectedAsset;
-                    for (final a in assets) {
-                      if (_parseId(a['id']) == _selectedAssetId) {
-                        selectedAsset = a;
-                        break;
-                      }
-                    }
-                    selectedAsset ??= _selectedAsset;
-                    final activeModel = _findSelectedModelInAvailability();
-                    final availableTiers = (showFloatingModels && activeModel != null)
-                        ? _getAvailableTiersForModel(activeModel)
-                        : (selectedAsset != null
-                            ? _getAvailableTiers(selectedAsset)
-                            : _getAvailableTiersForModel(activeModel));
-
-                    return Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Expanded(
-                          child: Wrap(
-                            spacing: 6,
-                            runSpacing: 6,
-                            children: availableTiers.map((tier) {
-                              final isSelected = _selectedRateHours == tier.hours &&
-                                  _selectedDurationUnit == tier.unit &&
-                                  _selectedDurationValue == tier.value;
-                              return ChoiceChip(
-                                label: Text(tier.label),
-                                selected: isSelected,
-                                checkmarkColor: const Color(0xFFFFFFFF),
-                                selectedColor: const Color(0xFF0F172A),
-                                backgroundColor: const Color(0xFFFFFFFF),
-                                disabledColor: const Color(0xFFF8FAFC),
-                                side: BorderSide(
-                                  color: isSelected
-                                      ? const Color(0xFF0F172A)
-                                      : const Color(0xFFE2E8F0),
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                visualDensity: VisualDensity.compact,
-                                onSelected: isUnitSelected ? (_) => _onTierSelected(tier) : null,
-                                labelStyle: TextStyle(
-                                  fontSize: 12.5,
-                                  color: isSelected
-                                      ? const Color(0xFFFFFFFF)
-                                      : const Color(0xFF475569),
-                                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                                ),
-                              );
-                            }).toList(),
-                          ),
-                        ),
-                        if (isUnitSelected && _selectedDuration != null) ...[
-                          const SizedBox(width: 8),
-                          _buildDurationMultiplierRow(
-                            totalHours: _selectedDuration!,
-                            canDecrement: _durationMultiplier > 1,
-                            canIncrement: _durationMultiplier < _maxDurationMultiplier,
-                          ),
-                        ],
-                      ],
-                    );
-                  },
-                ),
-
-                const SizedBox(height: 12),
-
-                // Voucher Input Field
-                Row(
-                  children: [
-                    Expanded(
-                      child: SizedBox(
-                        height: 44,
-                        child: TextField(
-                          controller: _voucherController,
-                          enabled: isUnitSelected,
-                          textCapitalization: TextCapitalization.characters,
-                          onChanged: (_) {
-                            if (_discountAmount > 0 || _voucherMessage != null) {
-                              setState(_clearVoucherDiscount);
-                            }
-                          },
-                          style: const TextStyle(fontSize: 13.5, color: Color(0xFF0F172A)),
-                          decoration: InputDecoration(
-                            hintText: 'Kode voucher...',
-                            hintStyle: const TextStyle(fontSize: 13.5, color: Color(0xFF94A3B8)),
-                            prefixIcon: const Icon(Icons.confirmation_number_outlined, size: 18, color: Color(0xFF64748B)),
-                            isDense: true,
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-                            filled: true,
-                            fillColor: const Color(0xFFF8FAFC),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-                            ),
-                            enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-                            ),
-                            disabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-                            ),
-                            focusedBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              borderSide: const BorderSide(color: Color(0xFF0F172A), width: 1.5),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    SizedBox(
-                      height: 44,
-                      child: TextButton(
-                        style: TextButton.styleFrom(
-                          backgroundColor: AppColors.accentSoft,
-                          foregroundColor: AppColors.accent,
-                          minimumSize: const Size(88, 44),
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            side: const BorderSide(color: AppColors.accentBorder),
-                          ),
-                        ),
-                        onPressed: (isUnitSelected && !_isValidatingVoucher) ? _validateVoucher : null,
-                        child: _isValidatingVoucher
-                            ? const SizedBox(
-                                height: 16,
-                                width: 16,
-                                child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.accent),
-                              )
-                            : const Text('Terapkan', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: AppColors.accent)),
-                      ),
-                    ),
-                  ],
-                ),
-                if (_voucherMessage != null) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    _voucherMessage!,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: _discountAmount > 0 ? AppColors.success : AppColors.danger,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-
-          _buildAddonsSelectionSection(
-            readyAssetsAsync,
-            categoriesAsync,
-            activeBranchId: targetBranch.branchId,
-          ),
-        ],
+    return DirectRentalStep1UnitSection(
+      targetBranchId: targetBranch.branchId,
+      targetBranchName: targetBranch.branchName,
+      isConsolidatedFallback: targetBranch.isConsolidatedFallback,
+      showAllBranchesUnits: _useConsolidatedAllBranchesUnits(bizState) &&
+          targetBranch.availableBranches.isNotEmpty,
+      availableBranches: targetBranch.availableBranches,
+      onSwitchBranch: () => _showTargetBranchPickerSheet(
+        targetBranch.availableBranches,
+        targetBranch.branchId,
       ),
-    );
-  }
-
-  Widget _buildFloatingModelList() {
-    if (_isLoadingModelAvailability) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 16),
-        child: LinearProgressIndicator(),
-      );
-    }
-
-    if (_modelAvailabilityError != null) {
-      return Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: AppColors.dangerLight,
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Row(
-          children: [
-            const Icon(Icons.error_outline_rounded, size: 18, color: AppColors.danger),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                'Gagal memuat ketersediaan model: $_modelAvailabilityError',
-                style: const TextStyle(fontSize: 12, color: AppColors.danger),
-              ),
-            ),
-            TextButton(
-              onPressed: _loadModelAvailability,
-              child: const Text('Coba Lagi'),
-            ),
-          ],
-        ),
-      );
-    }
-
-    final query = _unitSearchQuery.trim().toLowerCase();
-    final filteredModels = _modelAvailabilityList.where((model) {
-      if (parseModelIsAddon(model)) {
-        return false;
-      }
-      final totalUnits = _parseId(model['total_units']) ?? 0;
-      if (totalUnits <= 0) {
-        return false;
-      }
-      final modelId = _parseId(model['id']);
-      if (_selectedModelId != null && modelId == _selectedModelId) {
-        return true;
-      }
-      final catId = _parseId(model['category_id']) ?? _parseId(model['category']?['id']);
-      if (_selectedAssetCategoryId != null && catId != _selectedAssetCategoryId) {
-        return false;
-      }
-      if (query.isEmpty) return true;
-      final name = model['name']?.toString().toLowerCase() ?? '';
-      final brand = model['brand']?.toString().toLowerCase() ?? '';
-      return name.contains(query) || brand.contains(query);
-    }).toList();
-
-    if (filteredModels.isEmpty) {
-      return Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: AppColors.surfaceMuted,
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: const Row(
-          children: [
-            Icon(Icons.inventory_2_outlined, color: AppColors.textMuted),
-            SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                'Tidak ada model perangkat tersedia pada kategori atau pencarian ini.',
-                style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    return Column(
-      children: [
-        for (int i = 0; i < filteredModels.length; i++) ...[
-          Builder(
-            builder: (context) {
-              final model = filteredModels[i];
-              final modelId = _parseId(model['id']);
-              final isSelected = _selectedModelId != null && _selectedModelId == modelId;
-              final availableSlots = _parseId(model['available_slots']) ?? 0;
-              final totalUnits = _parseId(model['total_units']) ?? 0;
-              final isAvailable = availableSlots > 0;
-              final category = model['category'] as Map?;
-              final tiers = _getAvailableTiersForModel(model);
-              final primaryRateLabel = _formatPrimaryUnitRateLabel(tiers);
-              final subtitle = isAvailable
-                  ? 'Tersedia $availableSlots dari $totalUnits unit'
-                  : (isSelected ? 'Tidak tersedia pada jadwal ini' : 'Penuh');
-
-              return _buildUnitSelectionRow(
-                key: Key('floating_model_card_$modelId'),
-                isSelected: isSelected,
-                isEnabled: isAvailable,
-                isAvailable: isAvailable,
-                imageUrl: extractUnitImageUrl(model: model),
-                fallbackIcon: _getCategoryIcon(category?['name']?.toString()),
-                title: model['name']?.toString() ?? '',
-                subtitle: subtitle,
-                subtitleColor: isAvailable
-                    ? const Color(0xFF6B7280)
-                    : const Color(0xFFEF4444),
-                subtitleWeight: isAvailable ? FontWeight.w400 : FontWeight.w500,
-                rateLabel: primaryRateLabel,
-                onTap: isAvailable ? () => _onModelSelected(model) : null,
+      isScheduledBooking: _isScheduledBooking,
+      floatingAllowed: floatingAllowed,
+      showFloatingModels: showFloatingModels,
+      pinSpecificUnit: _pinSpecificUnit,
+      onPinSpecificUnitChanged: (v) {
+        setState(() {
+          _pinSpecificUnit = v;
+          _selectedAsset = null;
+          _selectedAssetId = null;
+          if (!v) {
+            _loadModelAvailability();
+          }
+        });
+      },
+      unitSearchController: _unitSearchController,
+      unitSearchQuery: _unitSearchQuery,
+      onUnitSearchChanged: (value) {
+        setState(() {
+          _unitSearchQuery = value.trim();
+          _showAllUnits = false;
+        });
+        if (showFloatingModels) {
+          final isTestEnvironment =
+              WidgetsBinding.instance.runtimeType.toString().contains('Test');
+          _unitSearchDebouncer.run(
+            value,
+            (trimmed, cancelToken) {
+              if (!mounted) return;
+              _loadModelAvailability(
+                search: trimmed,
+                cancelToken: cancelToken,
               );
             },
-          ),
-        ],
-      ],
-    );
-  }
-
-  Widget _buildDurationMultiplierRow({
-    required int totalHours,
-    required bool canDecrement,
-    required bool canIncrement,
-  }) {
-    return DirectRentalDurationMultiplierRow(
-      multiplier: _durationMultiplier,
-      totalHours: totalHours,
-      canDecrement: canDecrement,
-      canIncrement: canIncrement,
+            immediate: isTestEnvironment,
+          );
+        }
+      },
+      onUnitSearchCleared: () {
+        _unitSearchController.clear();
+        _unitSearchDebouncer.cancelPending();
+        setState(() {
+          _unitSearchQuery = '';
+          _showAllUnits = false;
+        });
+        if (showFloatingModels) {
+          _loadModelAvailability(search: '');
+        }
+      },
+      readyAssetsAsync: readyAssetsAsync,
+      categoriesAsync: categoriesAsync,
+      selectedAssetCategoryId: _selectedAssetCategoryId,
+      onAssetCategorySelected: (catId) {
+        setState(() {
+          _selectedAssetCategoryId = catId;
+          _showAllUnits = false;
+        });
+        if (showFloatingModels) {
+          _loadModelAvailability();
+        }
+      },
+      assetValidationError: _assetValidationError,
+      isLoadingModelAvailability: _isLoadingModelAvailability,
+      modelAvailabilityError: _modelAvailabilityError,
+      onRetryModelAvailability: _loadModelAvailability,
+      modelAvailabilityList: _modelAvailabilityList,
+      selectedModelId: _selectedModelId,
+      activeModel: _findSelectedModelInAvailability(),
+      onModelSelected: _onModelSelected,
+      selectedAssetId: _selectedAssetId,
+      selectedAsset: _selectedAsset,
+      showAllUnits: _showAllUnits,
+      initialUnitCap: _initialUnitCap,
+      onShowAllUnits: () => setState(() => _showAllUnits = true),
+      isAssetAvailableForSchedule: _isAssetAvailableForSchedule,
+      getAssetConflictReason: _getAssetConflictReason,
+      onAssetSelected: _onAssetSelected,
+      isUnitSelected: isUnitSelected,
+      scheduleBlockWidget: _buildCompactScheduleAndReturnBlock(isUnitSelected),
+      durationValidationError: _durationValidationError,
+      selectedRateHours: _selectedRateHours,
+      selectedDurationUnit: _selectedDurationUnit,
+      selectedDurationValue: _selectedDurationValue,
+      selectedDuration: _selectedDuration,
+      durationMultiplier: _durationMultiplier,
+      maxDurationMultiplier: _maxDurationMultiplier,
+      onTierSelected: _onTierSelected,
       onMultiplierChanged: _onMultiplierChanged,
+      voucherController: _voucherController,
+      onVoucherInputChanged: () {
+        if (_discountAmount > 0 || _voucherMessage != null) {
+          setState(_clearVoucherDiscount);
+        }
+      },
+      isValidatingVoucher: _isValidatingVoucher,
+      onValidateVoucher: _validateVoucher,
+      voucherMessage: _voucherMessage,
+      discountAmount: _discountAmount,
+      addonsSectionWidget: _buildAddonsSelectionSection(
+        readyAssetsAsync,
+        categoriesAsync,
+        activeBranchId: targetBranch.branchId,
+      ),
     );
   }
 

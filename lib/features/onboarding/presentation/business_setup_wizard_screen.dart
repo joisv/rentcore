@@ -4,7 +4,6 @@ import '../../../core/constants/app_colors.dart';
 import '../../../shared/widgets/airy_settings_widgets.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../auth/providers/business_provider.dart';
-import 'feature_walkthrough_screen.dart';
 
 class BusinessSetupWizardScreen extends ConsumerStatefulWidget {
   const BusinessSetupWizardScreen({super.key});
@@ -326,16 +325,13 @@ class _BusinessSetupWizardScreenState
       final currentUserId = user?['id']?.toString();
       final repo = ref.read(authRepositoryProvider);
       await repo.clearWizardDraft(userId: currentUserId);
-      _resetFormState();
-
       if (!mounted) return;
+      _resetFormState();
       setState(() => _isSubmitting = false);
 
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(
-          builder: (_) => const FeatureWalkthroughScreen(),
-        ),
-      );
+      if (Navigator.of(context).canPop()) {
+        Navigator.of(context).pop(true);
+      }
     } else {
       final err =
           ref.read(businessProvider).error ?? 'Gagal mendaftarkan bisnis usaha.';

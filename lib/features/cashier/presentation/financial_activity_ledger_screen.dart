@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/currency_formatter.dart';
+import '../../../core/utils/idempotency_helper.dart';
 import '../../../core/widgets/skeleton_loading.dart';
 import '../../../shared/widgets/rentcore_app_bar.dart';
 import '../providers/cashier_provider.dart';
@@ -142,13 +143,14 @@ class _FinancialActivityLedgerScreenState
                   final txType = item['type']?.toString().toLowerCase();
                   final direction = item['direction']?.toString().toLowerCase();
                   final status = item['status']?.toString().toLowerCase();
+                  final isVoidStatus = status == 'void' || status == 'voided';
 
                   // Type Filter
                   if (_selectedType == 'inflow') {
                     if (!isTx ||
                         direction == 'outflow' ||
                         txType == 'refund' ||
-                        status == 'void') {
+                        isVoidStatus) {
                       return false;
                     }
                   } else if (_selectedType == 'expense') {
@@ -158,7 +160,7 @@ class _FinancialActivityLedgerScreenState
                       return false;
                     }
                   } else if (_selectedType == 'void') {
-                    if (status != 'void') return false;
+                    if (!isVoidStatus) return false;
                   }
 
                   // Search Filter
@@ -376,141 +378,169 @@ class _FinancialActivityLedgerScreenState
     final expNum = item['expense_number'] ?? 'EXP';
     final title = item['title'] ?? 'Beban';
     final amount = CurrencyFormatter.format(item['amount']);
+    final branchId =
+        (item['affiliate_id'] as num?)?.toInt() ??
+        (item['branch_id'] as num?)?.toInt();
 
-    final reasonCtrl = TextEditingController();
-    final pinCtrl = TextEditingController();
+    var reasonText = '';
+    var pinText = '';
+    final messenger = ScaffoldMessenger.of(context);
+    final container = ProviderScope.containerOf(context, listen: false);
+    var isSubmitting = false;
+    String? attemptKey;
 
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        title: Row(
-          children: [
-            const Icon(Icons.receipt_long_rounded, color: AppColors.obsidian),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                '$expNum • $amount',
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Item: $title',
-              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-            ),
-            const SizedBox(height: 14),
-            const Text(
-              'Batalkan Pengeluaran (Void)',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 13,
-                color: AppColors.danger,
-              ),
-            ),
-            const SizedBox(height: 6),
-            TextField(
-              controller: reasonCtrl,
-              decoration: InputDecoration(
-                labelText: 'Alasan Pembatalan (Wajib)',
-                hintText: 'Contoh: Salah input nominal',
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 10,
-                ),
-              ),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: pinCtrl,
-              obscureText: true,
-              keyboardType: TextInputType.number,
-              maxLength: 6,
-              decoration: InputDecoration(
-                labelText: 'PIN Manager (Jika Staf)',
-                hintText: '6 digit angka',
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 10,
-                ),
-                counterText: '',
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Tutup'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.danger,
-              foregroundColor: Colors.white,
-            ),
-            onPressed: () async {
-              final reason = reasonCtrl.text.trim();
-              if (reason.length < 5) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Alasan pembatalan minimal 5 karakter.'),
-                    backgroundColor: AppColors.danger,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          title: Row(
+            children: [
+              const Icon(Icons.receipt_long_rounded, color: AppColors.obsidian),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  '$expNum • $amount',
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
                   ),
-                );
-                return;
-              }
-              Navigator.pop(ctx);
-              try {
-                final repo = ref.read(cashierRepositoryProvider);
-                await repo.voidExpense(
-                  expenseId: expenseId,
-                  reason: reason,
-                  managerPin: pinCtrl.text.trim().isNotEmpty
-                      ? pinCtrl.text.trim()
-                      : null,
-                );
-
-                ref.invalidate(closingSummaryProvider);
-                ref.invalidate(cashierExpensesProvider);
-
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        'Pengeluaran $expNum berhasil dibatalkan (void).',
-                      ),
-                      backgroundColor: AppColors.success,
-                    ),
-                  );
-                }
-              } catch (e) {
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('Gagal membatalkan pengeluaran: $e'),
-                      backgroundColor: AppColors.danger,
-                    ),
-                  );
-                }
-              }
-            },
-            child: const Text('Void Pengeluaran'),
+                ),
+              ),
+            ],
           ),
-        ],
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Item: $title',
+                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+              ),
+              const SizedBox(height: 14),
+              const Text(
+                'Batalkan Pengeluaran (Void)',
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 13,
+                  color: AppColors.danger,
+                ),
+              ),
+              const SizedBox(height: 6),
+              TextField(
+                enabled: !isSubmitting,
+                onChanged: (v) => reasonText = v,
+                decoration: InputDecoration(
+                  labelText: 'Alasan Pembatalan (Wajib)',
+                  hintText: 'Contoh: Salah input nominal',
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                enabled: !isSubmitting,
+                onChanged: (v) => pinText = v,
+                obscureText: true,
+                keyboardType: TextInputType.number,
+                maxLength: 6,
+                decoration: InputDecoration(
+                  labelText: 'PIN Manager (Jika Staf)',
+                  hintText: '6 digit angka',
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  counterText: '',
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: isSubmitting ? null : () => Navigator.pop(ctx),
+              child: const Text('Tutup'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.danger,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: isSubmitting
+                  ? null
+                  : () async {
+                      final reason = reasonText.trim();
+                      final pin = pinText.trim();
+                      if (reason.length < 5) {
+                        messenger.showSnackBar(
+                          const SnackBar(
+                            content: Text('Alasan pembatalan minimal 5 karakter.'),
+                            backgroundColor: AppColors.danger,
+                          ),
+                        );
+                        return;
+                      }
+                      setDialogState(() => isSubmitting = true);
+                      attemptKey ??= IdempotencyHelper.generateUuidV4();
+                      try {
+                        final repo = container.read(cashierRepositoryProvider);
+                        await repo.voidExpense(
+                          expenseId: expenseId,
+                          reason: reason,
+                          managerPin: pin.isNotEmpty ? pin : null,
+                          idempotencyKey: attemptKey,
+                          branchId: branchId,
+                        );
+                        attemptKey = null;
+
+                        container.invalidate(closingSummaryProvider);
+                        container.invalidate(cashierExpensesProvider);
+                        container.invalidate(currentShiftProvider);
+                        container.invalidate(currentShiftByBranchProvider);
+
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        messenger.showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              'Pengeluaran $expNum berhasil dibatalkan (void).',
+                            ),
+                            backgroundColor: AppColors.success,
+                          ),
+                        );
+                      } catch (e) {
+                        if (ctx.mounted) {
+                          setDialogState(() => isSubmitting = false);
+                        }
+                        messenger.showSnackBar(
+                          SnackBar(
+                            content: Text('Gagal membatalkan pengeluaran: $e'),
+                            backgroundColor: AppColors.danger,
+                          ),
+                        );
+                      }
+                    },
+              child: isSubmitting
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Text('Void Pengeluaran'),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -519,7 +549,7 @@ class _FinancialActivityLedgerScreenState
     final isExpense = item['item_kind'] == 'expense';
     final amount = CurrencyFormatter.parse(item['amount']);
     final status = (item['status'] ?? 'completed').toString().toLowerCase();
-    final isVoid = status == 'void';
+    final isVoid = status == 'void' || status == 'voided';
     final isRefund =
         !isExpense &&
         (item['type'] == 'refund' || item['direction'] == 'outflow');

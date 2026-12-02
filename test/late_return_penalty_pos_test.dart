@@ -191,6 +191,7 @@ class _FakeCashierRepository extends CashierRepository {
     double? collateralDepositAmount,
     bool? startNow,
     bool? keepOriginalEndAt,
+    int? branchId,
   }) async {
     paidBookingId = bookingId;
     lastPaymentType = paymentType;

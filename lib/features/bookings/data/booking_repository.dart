@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/models/paginated_result.dart';
 import '../../../core/network/api_client.dart';
+import '../../../core/utils/date_formatter.dart';
 import '../../../core/utils/idempotency_helper.dart';
 
 class BookingRepository {
@@ -44,9 +45,22 @@ class BookingRepository {
     return <String, dynamic>{...payload, 'idempotency_key': key};
   }
 
-  Options? _idempotencyOptions(String? key) {
-    if (key == null || key.isEmpty) return null;
-    return Options(headers: {'X-Idempotency-Key': key});
+  Options? _mutationOptions({String? idempotencyKey, int? branchId}) {
+    final headers = <String, dynamic>{};
+    if (idempotencyKey != null && idempotencyKey.isNotEmpty) {
+      headers['X-Idempotency-Key'] = idempotencyKey;
+    }
+    if (branchId != null) {
+      headers['X-Branch-Id'] = branchId.toString();
+    }
+    return headers.isEmpty ? null : Options(headers: headers);
+  }
+
+  int? _extractBranchId(int? explicitBranchId, [Map<String, dynamic>? payload]) {
+    if (explicitBranchId != null) return explicitBranchId;
+    final raw = payload?['branch_id'] ?? payload?['affiliate_id'];
+    if (raw is num) return raw.toInt();
+    return int.tryParse(raw?.toString().trim() ?? '');
   }
 
   Future<List<Map<String, dynamic>>> fetchBookings({
@@ -179,6 +193,28 @@ class BookingRepository {
     return [];
   }
 
+  Future<List<Map<String, dynamic>>> fetchAllReadyAssets() async {
+    final response = await _dio.get(
+      ApiConstants.assets,
+      queryParameters: const {'status': 'ready', 'all_branches': '1'},
+      options: Options(headers: const {'X-Branch-Id': ''}),
+    );
+    final rawData = response.data['data'];
+    if (rawData is List) {
+      return rawData
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+    }
+    if (rawData is Map && rawData['data'] is List) {
+      return (rawData['data'] as List)
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+    }
+    return [];
+  }
+
   /// Fetch ready physical units enriched with interval-overlap availability
   /// (`is_available_for_window`, `conflict_reason`) for a specific [startAt, endAt) window.
   Future<List<Map<String, dynamic>>> fetchAssetsForWindow({
@@ -191,8 +227,8 @@ class BookingRepository {
       queryParameters: {
         'status': 'ready',
         'branch_id': branchId.toString(),
-        'start_at': startAt.toUtc().toIso8601String(),
-        'end_at': endAt.toUtc().toIso8601String(),
+        'start_at': DateFormatter.formatIsoWithOffset(startAt),
+        'end_at': DateFormatter.formatIsoWithOffset(endAt),
       },
       options: Options(headers: {'X-Branch-Id': branchId.toString()}),
     );
@@ -220,16 +256,10 @@ class BookingRepository {
         _resolveIdempotencyKey(idempotencyKey, payload) ??
         IdempotencyHelper.generateUuidV4();
     final body = _attachIdempotencyKey(payload, effectiveKey);
-    Options? opts = _idempotencyOptions(effectiveKey);
-    final rawBranch = body['branch_id'] ?? body['affiliate_id'];
-    if (rawBranch != null && rawBranch.toString().trim().isNotEmpty) {
-      opts = (opts ?? Options()).copyWith(
-        headers: {
-          ...?opts?.headers,
-          'X-Branch-Id': rawBranch.toString().trim(),
-        },
-      );
-    }
+    final opts = _mutationOptions(
+      idempotencyKey: effectiveKey,
+      branchId: _extractBranchId(null, body),
+    );
     final response = await _dio.post(
       ApiConstants.bookings,
       data: body,
@@ -251,6 +281,7 @@ class BookingRepository {
     String? externalReference,
     String? notes,
     String? idempotencyKey,
+    int? branchId,
   }) async {
     final data = <String, dynamic>{
       'additional_hours': additionalHours,
@@ -275,13 +306,18 @@ class BookingRepository {
       data['payment_reference'] = ref;
     }
     if (notes != null) data['notes'] = notes;
-    final body = _attachIdempotencyKey(data, idempotencyKey);
-    final effectiveKey = _resolveIdempotencyKey(idempotencyKey, body);
+    final effectiveKey =
+        _resolveIdempotencyKey(idempotencyKey, data) ??
+        IdempotencyHelper.generateUuidV4();
+    final body = _attachIdempotencyKey(data, effectiveKey);
 
     final response = await _dio.post(
       ApiConstants.extendBooking(bookingId),
       data: body,
-      options: _idempotencyOptions(effectiveKey),
+      options: _mutationOptions(
+        idempotencyKey: effectiveKey,
+        branchId: branchId,
+      ),
     );
     return response.data['data'];
   }
@@ -303,6 +339,7 @@ class BookingRepository {
     String? reason,
     String? notes,
     String? idempotencyKey,
+    int? branchId,
   }) async {
     final data = <String, dynamic>{
       'direction': direction,
@@ -331,13 +368,18 @@ class BookingRepository {
     if (managerPin != null && managerPin.isNotEmpty) data['manager_pin'] = managerPin;
     if (reason != null && reason.isNotEmpty) data['reason'] = reason;
     if (notes != null && notes.isNotEmpty) data['notes'] = notes;
-    final body = _attachIdempotencyKey(data, idempotencyKey);
-    final effectiveKey = _resolveIdempotencyKey(idempotencyKey, body);
+    final effectiveKey =
+        _resolveIdempotencyKey(idempotencyKey, data) ??
+        IdempotencyHelper.generateUuidV4();
+    final body = _attachIdempotencyKey(data, effectiveKey);
 
     final response = await _dio.post(
       ApiConstants.adjustBookingDuration(bookingId),
       data: body,
-      options: _idempotencyOptions(effectiveKey),
+      options: _mutationOptions(
+        idempotencyKey: effectiveKey,
+        branchId: branchId,
+      ),
     );
     final res = response.data;
     if (res is Map<String, dynamic>) {
@@ -350,6 +392,7 @@ class BookingRepository {
     int bookingId,
     Map<String, dynamic> returnData, {
     String? idempotencyKey,
+    int? branchId,
   }) async {
     final effectiveKey =
         _resolveIdempotencyKey(idempotencyKey, returnData) ??
@@ -358,7 +401,10 @@ class BookingRepository {
     final response = await _dio.post(
       ApiConstants.returnBooking(bookingId),
       data: body,
-      options: _idempotencyOptions(effectiveKey),
+      options: _mutationOptions(
+        idempotencyKey: effectiveKey,
+        branchId: _extractBranchId(branchId, body),
+      ),
     );
     return response.data['data'];
   }
@@ -393,6 +439,7 @@ class BookingRepository {
     dynamic bookingId,
     Map<String, dynamic> payload, {
     String? idempotencyKey,
+    int? branchId,
   }) async {
     final effectiveKey =
         _resolveIdempotencyKey(idempotencyKey, payload) ??
@@ -401,7 +448,10 @@ class BookingRepository {
     final response = await _dio.post(
       ApiConstants.exchangeBooking(bookingId),
       data: body,
-      options: _idempotencyOptions(effectiveKey),
+      options: _mutationOptions(
+        idempotencyKey: effectiveKey,
+        branchId: _extractBranchId(branchId, body),
+      ),
     );
     return response.data as Map<String, dynamic>;
   }
@@ -418,8 +468,8 @@ class BookingRepository {
       throw Exception('Cabang aktif wajib dipilih sebelum mengecek ketersediaan booking.');
     }
     final queryParams = <String, dynamic>{
-      'start_at': startAt.toUtc().toIso8601String(),
-      'end_at': endAt.toUtc().toIso8601String(),
+      'start_at': DateFormatter.formatIsoWithOffset(startAt),
+      'end_at': DateFormatter.formatIsoWithOffset(endAt),
       'branch_id': branchId.toString(),
     };
     if (categoryId != null) queryParams['category_id'] = categoryId.toString();
@@ -475,6 +525,8 @@ class BookingRepository {
     double? collateralDepositAmount,
     bool startNow = false,
     bool keepOriginalEndAt = false,
+    String? idempotencyKey,
+    int? branchId,
   }) async {
     final payload = <String, dynamic>{};
     if (assetUnitId != null) payload['asset_unit_id'] = assetUnitId;
@@ -498,9 +550,18 @@ class BookingRepository {
       payload['keep_original_end_at'] = keepOriginalEndAt;
     }
 
+    final effectiveKey =
+        _resolveIdempotencyKey(idempotencyKey, payload) ??
+        IdempotencyHelper.generateUuidV4();
+    final body = _attachIdempotencyKey(payload, effectiveKey);
+
     final response = await _dio.post(
       ApiConstants.checkInBooking(bookingId),
-      data: payload,
+      data: body,
+      options: _mutationOptions(
+        idempotencyKey: effectiveKey,
+        branchId: branchId,
+      ),
     );
     final raw = response.data;
     final data = raw is Map ? raw['data'] : null;
@@ -530,12 +591,23 @@ class BookingRepository {
   Future<Map<String, dynamic>> markNoShow(
     dynamic bookingId, {
     String? reason,
+    String? idempotencyKey,
+    int? branchId,
   }) async {
+    final payload = <String, dynamic>{
+      if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
+    };
+    final effectiveKey =
+        _resolveIdempotencyKey(idempotencyKey, payload) ??
+        IdempotencyHelper.generateUuidV4();
+    final body = _attachIdempotencyKey(payload, effectiveKey);
     final response = await _dio.post(
       ApiConstants.markBookingNoShow(bookingId),
-      data: {
-        if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
-      },
+      data: body,
+      options: _mutationOptions(
+        idempotencyKey: effectiveKey,
+        branchId: branchId,
+      ),
     );
     final data = response.data['data'];
     return data is Map ? Map<String, dynamic>.from(data) : {};
@@ -545,13 +617,24 @@ class BookingRepository {
     dynamic bookingId, {
     String? reason,
     required String dpDisposition,
+    String? idempotencyKey,
+    int? branchId,
   }) async {
+    final payload = <String, dynamic>{
+      if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
+      'dp_disposition': dpDisposition,
+    };
+    final effectiveKey =
+        _resolveIdempotencyKey(idempotencyKey, payload) ??
+        IdempotencyHelper.generateUuidV4();
+    final body = _attachIdempotencyKey(payload, effectiveKey);
     final response = await _dio.post(
       ApiConstants.markBookingNoShow(bookingId),
-      data: {
-        if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
-        'dp_disposition': dpDisposition,
-      },
+      data: body,
+      options: _mutationOptions(
+        idempotencyKey: effectiveKey,
+        branchId: branchId,
+      ),
     );
     final data = response.data['data'];
     return data is Map ? Map<String, dynamic>.from(data) : {};
@@ -560,12 +643,29 @@ class BookingRepository {
   Future<Map<String, dynamic>> cancelBooking(
     dynamic bookingId, {
     String? reason,
+    double? refundAmount,
+    String? refundMethod,
+    String? idempotencyKey,
+    int? branchId,
   }) async {
+    final payload = <String, dynamic>{
+      if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
+      if (refundAmount != null && refundAmount > 0) ...{
+        'refund_amount': refundAmount,
+        'refund_method': refundMethod ?? 'cash',
+      },
+    };
+    final effectiveKey =
+        _resolveIdempotencyKey(idempotencyKey, payload) ??
+        IdempotencyHelper.generateUuidV4();
+    final body = _attachIdempotencyKey(payload, effectiveKey);
     final response = await _dio.post(
       ApiConstants.cancelBooking(bookingId),
-      data: {
-        if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
-      },
+      data: body,
+      options: _mutationOptions(
+        idempotencyKey: effectiveKey,
+        branchId: branchId,
+      ),
     );
     final data = response.data['data'];
     return data is Map ? Map<String, dynamic>.from(data) : {};

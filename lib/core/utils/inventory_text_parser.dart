@@ -1,3 +1,5 @@
+import 'currency_formatter.dart';
+
 class BulkImportTier {
   final String label;
   final int durationHours;
@@ -297,15 +299,11 @@ class InventoryTextParser {
       return val != null ? (val * 1000).roundToDouble() : null;
     }
 
-    // Handle formatted thousands like 150.000 or 150,000 or 1.250.000
-    if (RegExp(r'^\d{1,3}([.,]\d{3})+$').hasMatch(s)) {
-      final digitsOnly = s.replaceAll(RegExp(r'[.,]'), '');
-      return double.tryParse(digitsOnly);
-    }
-
-    // Plain digits (e.g., 150000 or 0)
-    if (RegExp(r'^\d+(\.\d+)?$').hasMatch(s)) {
-      return double.tryParse(s);
+    // Handle formatted thousands / decimals (Indonesian & English) via CurrencyFormatter.parse
+    if (RegExp(r'^\d{1,3}(\.\d{3})+(,\d{1,2})?$').hasMatch(s) ||
+        RegExp(r'^\d{1,3}(,\d{3})+(\.\d{1,2})?$').hasMatch(s) ||
+        RegExp(r'^\d+([.,]\d+)?$').hasMatch(s)) {
+      return CurrencyFormatter.parse(s);
     }
 
     return null;
@@ -1071,7 +1069,7 @@ class _PendingItemBlock {
             lateFeePerHour: lateFeePerHour,
             isAddon: isAddon,
             unitCode: code.toUpperCase(),
-            serialNumber: serialNumber,
+            serialNumber: explicitCodes.length == 1 ? serialNumber : null,
             tiers: resolvedTiers,
             notes: resolvedNotes,
           ),

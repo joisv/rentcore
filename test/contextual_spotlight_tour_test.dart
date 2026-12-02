@@ -641,8 +641,14 @@ void main() {
                     body: IndexedStack(
                       index: currentTab,
                       children: [
-                        HomeScreen(onNavigateTab: (_) {}),
-                        const InventoryScreen(),
+                        TickerMode(
+                          enabled: currentTab == 0,
+                          child: HomeScreen(onNavigateTab: (_) {}),
+                        ),
+                        TickerMode(
+                          enabled: currentTab == 1,
+                          child: const InventoryScreen(),
+                        ),
                       ],
                     ),
                   );
@@ -731,8 +737,14 @@ void main() {
                     body: IndexedStack(
                       index: currentTab,
                       children: [
-                        HomeScreen(onNavigateTab: (_) {}),
-                        const InventoryScreen(),
+                        TickerMode(
+                          enabled: currentTab == 0,
+                          child: HomeScreen(onNavigateTab: (_) {}),
+                        ),
+                        TickerMode(
+                          enabled: currentTab == 1,
+                          child: const InventoryScreen(),
+                        ),
                       ],
                     ),
                   );

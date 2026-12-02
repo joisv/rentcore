@@ -100,6 +100,8 @@ class _FakeBookingRepository extends BookingRepository {
   Future<Map<String, dynamic>> markNoShow(
     dynamic bookingId, {
     String? reason,
+    String? idempotencyKey,
+    int? branchId,
   }) async {
     lastNoShowBookingId = (bookingId as num).toInt();
     lastNoShowDisposition = 'forfeited';
@@ -111,6 +113,8 @@ class _FakeBookingRepository extends BookingRepository {
     dynamic bookingId, {
     String? reason,
     required String dpDisposition,
+    String? idempotencyKey,
+    int? branchId,
   }) async {
     lastNoShowBookingId = (bookingId as num).toInt();
     lastNoShowDisposition = dpDisposition;

@@ -13,6 +13,7 @@ import '../../../core/constants/api_constants.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/utils/currency_formatter.dart';
+import '../../../core/utils/idempotency_helper.dart';
 import '../../../core/utils/inventory_file_parser.dart';
 import '../../../core/utils/inventory_text_parser.dart';
 import '../../auth/providers/business_provider.dart';
@@ -24,6 +25,10 @@ typedef PickImportFileCallback =
     Future<({String fileName, Uint8List bytes})?> Function();
 
 typedef PickModelImageCallback = Future<Uint8List?> Function();
+
+List<BulkImportDraftItem> _parseSpreadsheetInIsolate(
+  ({Uint8List bytes, String fileName}) args,
+) => InventoryFileParser.parseBytes(bytes: args.bytes, fileName: args.fileName);
 
 class BulkInventoryImportScreen extends ConsumerStatefulWidget {
   final VoidCallback? onSuccess;
@@ -67,6 +72,8 @@ class _BulkInventoryImportScreenState
   bool _isDownloadingTemplate = false;
   bool _isSubmitting = false;
   int _groupSeed = 0;
+  String? _bulkImportIdempotencyKey;
+  String? _bulkImportSignature;
 
   @override
   void initState() {
@@ -219,23 +226,41 @@ class _BulkInventoryImportScreenState
       } else {
         final pickedFile = await FilePicker.pickFile(
           type: FileType.custom,
-          allowedExtensions: const <String>['csv', 'xlsx', 'xls'],
+          allowedExtensions: const <String>['csv', 'xlsx'],
         );
         if (pickedFile != null) {
+          final fileLength = await pickedFile.length();
+          if (fileLength != null &&
+              fileLength > InventoryFileParser.maxImportFileBytes) {
+            throw const FormatException(
+              'Ukuran file impor melebihi batas maksimum 10 MB.',
+            );
+          }
           final bytes = await pickedFile.readAsBytes();
           picked = (fileName: pickedFile.name, bytes: bytes);
         }
       }
 
-      if (picked == null || !mounted) {
+      if (!mounted) return;
+      if (picked == null) {
         setState(() => _isParsingFile = false);
         return;
       }
+      if (picked.bytes.length > InventoryFileParser.maxImportFileBytes) {
+        throw const FormatException(
+          'Ukuran file impor melebihi batas maksimum 10 MB.',
+        );
+      }
 
-      final parsed = InventoryFileParser.parseBytes(
-        bytes: picked.bytes,
-        fileName: picked.fileName,
-      );
+      final parsed = picked.bytes.length >= 16 * 1024
+          ? await compute(_parseSpreadsheetInIsolate, (
+              bytes: picked.bytes,
+              fileName: picked.fileName,
+            ))
+          : InventoryFileParser.parseBytes(
+              bytes: picked.bytes,
+              fileName: picked.fileName,
+            );
 
       if (!mounted) return;
       setState(() {
@@ -571,10 +596,20 @@ class _BulkInventoryImportScreenState
         return json;
       }).toList();
 
+      final payloadSignature = jsonEncode(payloadItems);
+      if (_bulkImportIdempotencyKey == null ||
+          _bulkImportSignature != payloadSignature) {
+        _bulkImportSignature = payloadSignature;
+        _bulkImportIdempotencyKey = IdempotencyHelper.generateUuidV4();
+      }
+      final container = ProviderScope.containerOf(context, listen: false);
       final res = await repo.bulkImportInventory(
         items: payloadItems,
         branchId: bizState.activeBranchId,
+        idempotencyKey: _bulkImportIdempotencyKey,
       );
+      _bulkImportIdempotencyKey = null;
+      _bulkImportSignature = null;
 
       final dataMap = res['data'] is Map
           ? Map<String, dynamic>.from(res['data'] as Map)
@@ -588,12 +623,12 @@ class _BulkInventoryImportScreenState
       final createdModels =
           (res['created_models_count'] ?? dataMap['created_models_count']) ?? 0;
 
-      ref.invalidate(inventoryListProvider);
-      ref.invalidate(productsProvider);
-      ref.invalidate(categoriesProvider);
-      ref.invalidate(catalogModelsProvider);
-      ref.invalidate(allCatalogModelsProvider);
-      ref.invalidate(dashboardKpiProvider);
+      container.invalidate(inventoryListProvider);
+      container.invalidate(productsProvider);
+      container.invalidate(categoriesProvider);
+      container.invalidate(catalogModelsProvider);
+      container.invalidate(allCatalogModelsProvider);
+      container.invalidate(dashboardKpiProvider);
       widget.onSuccess?.call();
 
       if (!mounted) return;
@@ -663,22 +698,9 @@ class _BulkInventoryImportScreenState
       body: Column(
         children: [
           Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
-              children: [
-                _buildSegmentedTabSwitcher(),
-                const SizedBox(height: 16),
-                if (_activeTabIndex == 0)
-                  _buildWhatsAppPasteSection()
-                else
-                  _buildSpreadsheetFileSection(),
-                if (_draftRows.isNotEmpty) ...[
-                  const SizedBox(height: 24),
-                  _buildPreviewSectionHeader(modelCount, unitCount),
-                  const SizedBox(height: 12),
-                  ..._buildGroupedPreviewCards(),
-                ],
-              ],
+            child: _buildImportScrollBody(
+              modelCount: modelCount,
+              unitCount: unitCount,
             ),
           ),
           _buildStickyBottomBar(modelCount: modelCount, unitCount: unitCount),
@@ -1179,39 +1201,84 @@ class _BulkInventoryImportScreenState
     );
   }
 
-  List<Widget> _buildGroupedPreviewCards() {
+  Widget _buildImportScrollBody({
+    required int modelCount,
+    required int unitCount,
+  }) {
     final orderedGroupKeys = <String>[];
-    final rowsByGroup = <String, List<_EditableDraftRow>>{};
+    final rowsByGroup = <String, List<({_EditableDraftRow row, int globalIndex})>>{};
 
-    for (final row in _draftRows) {
+    for (var i = 0; i < _draftRows.length; i++) {
+      final row = _draftRows[i];
       if (!rowsByGroup.containsKey(row.groupKey)) {
         orderedGroupKeys.add(row.groupKey);
         rowsByGroup[row.groupKey] = [];
       }
-      rowsByGroup[row.groupKey]!.add(row);
+      rowsByGroup[row.groupKey]!.add((row: row, globalIndex: i));
     }
 
-    final cards = <Widget>[];
-    for (var gIndex = 0; gIndex < orderedGroupKeys.length; gIndex++) {
-      final groupKey = orderedGroupKeys[gIndex];
-      final groupRows = rowsByGroup[groupKey]!;
-      final firstItem = groupRows.first.item;
-      final modelController = _groupModelControllers[groupKey]!;
-      final rateController = _groupRateControllers[groupKey]!;
-      final photoBytes = _groupPhotoBytes[groupKey];
-      final tiers = firstItem.effectiveTiers;
-      final resolvedImageUrl = ApiConstants.resolveMediaUrl(firstItem.imageUrl);
+    final hasPreview = orderedGroupKeys.isNotEmpty;
+    final itemCount = 1 + (hasPreview ? 1 + orderedGroupKeys.length : 0);
 
-      cards.add(
-        Container(
-          key: Key('bulk_import_group_card_$gIndex'),
-          margin: const EdgeInsets.only(bottom: 12),
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: const Color(0xFFFFFFFF),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: const Color(0xFFE2E8F0), width: 1),
-          ),
+    return ListView.builder(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+      itemCount: itemCount,
+      itemBuilder: (context, index) {
+        if (index == 0) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _buildSegmentedTabSwitcher(),
+              const SizedBox(height: 16),
+              if (_activeTabIndex == 0)
+                _buildWhatsAppPasteSection()
+              else
+                _buildSpreadsheetFileSection(),
+            ],
+          );
+        }
+        if (index == 1) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SizedBox(height: 24),
+              _buildPreviewSectionHeader(modelCount, unitCount),
+              const SizedBox(height: 12),
+            ],
+          );
+        }
+        final gIndex = index - 2;
+        final groupKey = orderedGroupKeys[gIndex];
+        return _buildGroupPreviewCard(
+          gIndex: gIndex,
+          groupKey: groupKey,
+          groupEntries: rowsByGroup[groupKey]!,
+        );
+      },
+    );
+  }
+
+  Widget _buildGroupPreviewCard({
+    required int gIndex,
+    required String groupKey,
+    required List<({_EditableDraftRow row, int globalIndex})> groupEntries,
+  }) {
+    final firstItem = groupEntries.first.row.item;
+    final modelController = _groupModelControllers[groupKey]!;
+    final rateController = _groupRateControllers[groupKey]!;
+    final photoBytes = _groupPhotoBytes[groupKey];
+    final tiers = firstItem.effectiveTiers;
+    final resolvedImageUrl = ApiConstants.resolveMediaUrl(firstItem.imageUrl);
+
+    return Container(
+      key: Key('bulk_import_group_card_$gIndex'),
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFFFFF),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE2E8F0), width: 1),
+      ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -1386,7 +1453,7 @@ class _BulkInventoryImportScreenState
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 4),
                           child: Text(
-                            '${groupRows.length} Unit',
+                            '${groupEntries.length} Unit',
                             key: Key('bulk_import_qty_value_$gIndex'),
                             style: const TextStyle(
                               fontSize: 12.5,
@@ -1480,18 +1547,14 @@ class _BulkInventoryImportScreenState
               const SizedBox(height: 6),
 
               // Spacious Physical Unit Rows
-              for (var uIndex = 0; uIndex < groupRows.length; uIndex++)
+              for (final entry in groupEntries)
                 _buildUnitPreviewRow(
-                  row: groupRows[uIndex],
-                  globalIndex: _draftRows.indexOf(groupRows[uIndex]),
+                  row: entry.row,
+                  globalIndex: entry.globalIndex,
                 ),
             ],
           ),
-        ),
-      );
-    }
-
-    return cards;
+        );
   }
 
   Widget _buildUnitPreviewRow({

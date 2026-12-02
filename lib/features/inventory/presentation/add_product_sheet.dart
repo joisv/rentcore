@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/network/api_client.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../auth/providers/business_provider.dart';
 import '../providers/asset_provider.dart';
@@ -58,6 +59,7 @@ class _AddProductSheetState extends ConsumerState<AddProductSheet> {
   bool _requiresFrpCheck = false;
   bool _isAddon = false;
   bool _isLoading = false;
+  String? _submitError;
 
   XFile? _pickedImageFile;
   Uint8List? _pickedImageBytes;
@@ -215,7 +217,7 @@ class _AddProductSheetState extends ConsumerState<AddProductSheet> {
   }
 
   void _showQuickAddCategoryDialog() {
-    final catNameController = TextEditingController();
+    var catNameText = '';
     bool isSubmitting = false;
     String? localError;
 
@@ -232,9 +234,9 @@ class _AddProductSheetState extends ConsumerState<AddProductSheet> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 TextField(
-                  controller: catNameController,
                   autofocus: true,
                   enabled: !isSubmitting,
+                  onChanged: (v) => catNameText = v,
                   decoration: InputDecoration(
                     hintText: 'Misal: Drone & Gimbal / Audio',
                     filled: true,
@@ -281,7 +283,7 @@ class _AddProductSheetState extends ConsumerState<AddProductSheet> {
                 onPressed: isSubmitting
                     ? null
                     : () async {
-                        final name = catNameController.text.trim();
+                        final name = catNameText.trim();
                         if (name.isEmpty) {
                           setDialogState(() => localError = 'Nama kategori wajib diisi.');
                           return;
@@ -293,12 +295,18 @@ class _AddProductSheetState extends ConsumerState<AddProductSheet> {
                         });
 
                         final messenger = ScaffoldMessenger.of(context);
+                        final container = ProviderScope.containerOf(
+                          context,
+                          listen: false,
+                        );
                         try {
-                          final repo = ref.read(assetRepositoryProvider);
+                          final repo = container.read(assetRepositoryProvider);
                           final res = await repo.createCategory({'name': name});
                           final newId = int.tryParse(res['id']?.toString() ?? '');
 
-                          final _ = await ref.refresh(categoriesProvider.future);
+                          final _ = await container.refresh(
+                            categoriesProvider.future,
+                          );
 
                           if (ctx.mounted) {
                             Navigator.pop(ctx);
@@ -420,9 +428,7 @@ class _AddProductSheetState extends ConsumerState<AddProductSheet> {
   Future<void> _submitProduct() async {
     if (!_formKey.currentState!.validate()) return;
     if (_selectedCategoryId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Pilih kategori produk terlebih dahulu!'), backgroundColor: AppColors.danger),
-      );
+      setState(() => _submitError = 'Pilih kategori produk terlebih dahulu!');
       return;
     }
 
@@ -434,15 +440,11 @@ class _AddProductSheetState extends ConsumerState<AddProductSheet> {
       final price = CurrencyFormatter.parse(r.priceController.text.trim());
 
       if (val == null || val <= 0) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Durasi pada paket #${i + 1} tidak valid!'), backgroundColor: AppColors.danger),
-        );
+        setState(() => _submitError = 'Durasi pada paket #${i + 1} tidak valid!');
         return;
       }
       if (price <= 0) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Harga sewa pada paket #${i + 1} wajib diisi!'), backgroundColor: AppColors.danger),
-        );
+        setState(() => _submitError = 'Harga sewa pada paket #${i + 1} wajib diisi!');
         return;
       }
 
@@ -454,9 +456,7 @@ class _AddProductSheetState extends ConsumerState<AddProductSheet> {
     }
 
     if (formattedRates.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Tambahkan minimal 1 paket tarif sewa!'), backgroundColor: AppColors.danger),
-      );
+      setState(() => _submitError = 'Tambahkan minimal 1 paket tarif sewa!');
       return;
     }
 
@@ -467,11 +467,15 @@ class _AddProductSheetState extends ConsumerState<AddProductSheet> {
         .where((s) => s.isNotEmpty)
         .toList();
 
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _submitError = null;
+    });
     final messenger = ScaffoldMessenger.of(context);
+    final container = ProviderScope.containerOf(context, listen: false);
 
     try {
-      final repo = ref.read(assetRepositoryProvider);
+      final repo = container.read(assetRepositoryProvider);
       Map<String, dynamic> resultModel;
 
       if (_pickedImageBytes != null || _removeImage) {
@@ -492,8 +496,13 @@ class _AddProductSheetState extends ConsumerState<AddProductSheet> {
           'has_serial_number': _hasSerialNumber ? 1 : 0,
           'requires_frp_check': _requiresFrpCheck ? 1 : 0,
           'is_addon': _isAddon ? 1 : 0,
-          'hourly_late_fee': ?parsedModelLateFee,
-          'late_fee_per_hour': ?parsedModelLateFee,
+          if (parsedModelLateFee != null) ...{
+            'hourly_late_fee': parsedModelLateFee,
+            'late_fee_per_hour': parsedModelLateFee,
+          } else if (_isEditing) ...{
+            'hourly_late_fee': '',
+            'late_fee_per_hour': '',
+          },
           if (_isEditing) '_method': 'PUT',
           if (_removeImage) 'remove_image': 1,
         };
@@ -534,7 +543,7 @@ class _AddProductSheetState extends ConsumerState<AddProductSheet> {
             'color': _colorController.text.trim(),
           if (_storageController.text.trim().isNotEmpty)
             'storage_capacity': _storageController.text.trim(),
-          if (accessories.isNotEmpty)
+          if (accessories.isNotEmpty || _isEditing)
             'standard_accessories': accessories,
           'has_serial_number': _hasSerialNumber,
           'requires_frp_check': _requiresFrpCheck,
@@ -554,14 +563,14 @@ class _AddProductSheetState extends ConsumerState<AddProductSheet> {
       }
 
       // Refresh catalog providers
-      ref.invalidate(categoriesProvider);
-      ref.invalidate(allCatalogModelsProvider);
-      ref.invalidate(catalogModelsProvider);
-      ref.invalidate(productsProvider);
-      ref.invalidate(inventoryListProvider);
+      container.invalidate(categoriesProvider);
+      container.invalidate(allCatalogModelsProvider);
+      container.invalidate(catalogModelsProvider);
+      container.invalidate(productsProvider);
+      container.invalidate(inventoryListProvider);
 
-      widget.onSuccess();
       if (mounted) {
+        widget.onSuccess();
         Navigator.pop(context, resultModel);
         messenger.showSnackBar(
           SnackBar(content: Text(_isEditing ? 'Katalog berhasil diperbarui!' : 'Produk baru berhasil didaftarkan!')),
@@ -569,10 +578,15 @@ class _AddProductSheetState extends ConsumerState<AddProductSheet> {
       }
     } catch (e) {
       if (mounted) {
-        setState(() => _isLoading = false);
-        messenger.showSnackBar(
-          SnackBar(content: Text('Gagal ${_isEditing ? "memperbarui" : "mendaftarkan"} produk: $e'), backgroundColor: AppColors.danger),
+        final message = ApiClient.extractErrorMessage(
+          e,
+          fallback:
+              'Gagal ${_isEditing ? "memperbarui" : "mendaftarkan"} produk.',
         );
+        setState(() {
+          _isLoading = false;
+          _submitError = message;
+        });
       }
     }
   }
@@ -1811,23 +1825,79 @@ class _AddProductSheetState extends ConsumerState<AddProductSheet> {
                 color: Colors.white,
                 border: Border(top: BorderSide(color: Color(0xFFF1F5F9), width: 1)),
               ),
-              child: SizedBox(
-                height: 48,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF0F172A),
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    elevation: 0,
-                  ),
-                  onPressed: _isLoading ? null : _submitProduct,
-                  child: _isLoading
-                      ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                      : Text(
-                          _isEditing ? 'Simpan Perubahan Katalog' : 'Simpan Produk & Tarif ke Katalog',
-                          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (_submitError != null) ...[
+                    Container(
+                      key: const Key('add_product_inline_error_banner'),
+                      margin: const EdgeInsets.only(bottom: 10),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.dangerLight,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: AppColors.danger.withValues(alpha: 0.35),
                         ),
-                ),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(
+                            Icons.error_outline_rounded,
+                            size: 16,
+                            color: AppColors.danger,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              _submitError!,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.danger,
+                                height: 1.35,
+                              ),
+                            ),
+                          ),
+                          InkWell(
+                            onTap: () => setState(() => _submitError = null),
+                            child: const Padding(
+                              padding: EdgeInsets.only(left: 6),
+                              child: Icon(
+                                Icons.close_rounded,
+                                size: 16,
+                                color: AppColors.danger,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  SizedBox(
+                    height: 48,
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF0F172A),
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        elevation: 0,
+                      ),
+                      onPressed: _isLoading ? null : _submitProduct,
+                      child: _isLoading
+                          ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                          : Text(
+                              _isEditing ? 'Simpan Perubahan Katalog' : 'Simpan Produk & Tarif ke Katalog',
+                              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+                            ),
+                    ),
+                  ),
+                ],
               ),
             ),
               ],

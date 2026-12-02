@@ -115,6 +115,7 @@ class _FakeReturnBookingRepository extends BookingRepository {
     int bookingId,
     Map<String, dynamic> payload, {
     String? idempotencyKey,
+    int? branchId,
   }) async {
     lastReturnBookingId = bookingId;
     lastReturnPayload = Map<String, dynamic>.from(payload);

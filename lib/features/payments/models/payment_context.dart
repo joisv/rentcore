@@ -376,7 +376,8 @@ class PaymentContext {
     final payments = (b['payments'] as List?) ?? [];
     double penaltyPaid = 0.0;
     for (final p in payments) {
-      if (p['status']?.toString().toLowerCase() == 'void') continue;
+      final pStatus = p['status']?.toString().toLowerCase();
+      if (pStatus == 'void' || pStatus == 'voided') continue;
       if (p['type']?.toString().toLowerCase() == 'penalty') {
         penaltyPaid += CurrencyFormatter.parse(p['amount']);
       }
@@ -404,18 +405,21 @@ class PaymentContext {
 
     // During active return inspection, the client calculated penalty is authoritative.
     // For deferred/pos settlement of already returned bookings, server penalty takes precedence.
-    final double effectiveRemaining;
+    final double finalPayableAmount;
     if (isReturnWorkflow) {
-      effectiveRemaining = resolvedPenaltyDue > 0
+      final effectiveRemaining = resolvedPenaltyDue > 0
           ? resolvedPenaltyDue
-          : (totalPenalty > 0 ? (totalPenalty - penaltyPaid).clamp(0.0, double.infinity).toDouble() : 0.0);
+          : (totalPenalty > 0
+              ? (totalPenalty - penaltyPaid).clamp(0.0, double.infinity).toDouble()
+              : 0.0);
+      finalPayableAmount =
+          effectiveRemaining > 0 ? effectiveRemaining : resolvedPenaltyDue;
+    } else if (totalPenalty > 0) {
+      finalPayableAmount =
+          (totalPenalty - penaltyPaid).clamp(0.0, double.infinity).toDouble();
     } else {
-      effectiveRemaining = totalPenalty > 0
-          ? (totalPenalty - penaltyPaid).clamp(0.0, double.infinity).toDouble()
-          : resolvedPenaltyDue;
+      finalPayableAmount = resolvedPenaltyDue;
     }
-
-    final finalPayableAmount = effectiveRemaining > 0 ? effectiveRemaining : resolvedPenaltyDue;
 
     final penaltyItems = <PaymentItem>[
       PaymentItem(

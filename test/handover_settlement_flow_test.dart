@@ -62,6 +62,7 @@ class _FakeHandoverCashierRepository extends CashierRepository {
     double? collateralDepositAmount,
     bool? startNow,
     bool? keepOriginalEndAt,
+    int? branchId,
   }) async {
     processPaymentCalls++;
     lastProcessedPaymentArgs = {
@@ -169,6 +170,8 @@ class _FakeHandoverBookingRepository extends BookingRepository {
     double? collateralDepositAmount,
     bool startNow = false,
     bool keepOriginalEndAt = false,
+    String? idempotencyKey,
+    int? branchId,
   }) async {
     final parsedId = bookingId is int
         ? bookingId

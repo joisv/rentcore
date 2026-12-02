@@ -6,18 +6,25 @@ import 'package:xml/xml.dart';
 
 import 'inventory_text_parser.dart';
 
-export 'inventory_text_parser.dart' show BulkImportDraftItem;
+export 'inventory_text_parser.dart' show BulkImportDraftItem, BulkImportTier;
 
 /// Parses `.csv` and `.xlsx` spreadsheet files into [BulkImportDraftItem] rows,
 /// mapping Indonesian and English column headers cleanly.
 class InventoryFileParser {
-  static const int maxXlsxFileBytes = 10 * 1024 * 1024; // 10 MB
+  static const int maxImportFileBytes = 10 * 1024 * 1024; // 10 MB
+  static const int maxXlsxFileBytes = maxImportFileBytes;
+  static const int maxUncompressedEntryBytes = 25 * 1024 * 1024; // 25 MB
 
   /// Parses a `.csv` or `.xlsx` file from raw bytes (or UTF-8 string for CSV).
   static List<BulkImportDraftItem> parseBytes({
     required Uint8List bytes,
     required String fileName,
   }) {
+    if (bytes.length > maxImportFileBytes) {
+      throw const FormatException(
+        'Ukuran file impor melebihi batas maksimum 10 MB.',
+      );
+    }
     final lowerName = fileName.trim().toLowerCase();
     // Detect ZIP magic header (PK\x03\x04) or .xlsx extension
     final isZipHeader = bytes.length >= 4 &&
@@ -32,6 +39,21 @@ class InventoryFileParser {
 
     final content = utf8.decode(bytes, allowMalformed: true);
     return parseCsv(content);
+  }
+
+  static String _readBoundedArchiveXml(ArchiveFile file) {
+    if (file.size > maxUncompressedEntryBytes) {
+      throw const FormatException(
+        'Ukuran konten Excel melebihi batas maksimum yang diizinkan.',
+      );
+    }
+    final content = file.content;
+    if (content.length > maxUncompressedEntryBytes) {
+      throw const FormatException(
+        'Ukuran konten Excel melebihi batas maksimum yang diizinkan.',
+      );
+    }
+    return utf8.decode(content, allowMalformed: true);
   }
 
   /// Parses CSV text content (supporting both comma `,` and semicolon `;` delimiters)
@@ -60,7 +82,7 @@ class InventoryFileParser {
     // 1. Read xl/sharedStrings.xml if present
     final sharedFile = archive.findFile('xl/sharedStrings.xml');
     if (sharedFile != null) {
-      final xmlStr = utf8.decode(sharedFile.content, allowMalformed: true);
+      final xmlStr = _readBoundedArchiveXml(sharedFile);
       final doc = XmlDocument.parse(xmlStr);
       for (final si in doc.findAllElements('si')) {
         final buffer = StringBuffer();
@@ -85,7 +107,7 @@ class InventoryFileParser {
     }
     if (sheetFile == null) return [];
 
-    final sheetXml = utf8.decode(sheetFile.content, allowMalformed: true);
+    final sheetXml = _readBoundedArchiveXml(sheetFile);
     final sheetDoc = XmlDocument.parse(sheetXml);
     final rows = <List<String>>[];
 
@@ -160,11 +182,23 @@ class InventoryFileParser {
         '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
         '</Types>';
 
+    const rootRelsXml =
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
+        '</Relationships>';
+
     const workbookXml =
         '<?xml version="1.0" encoding="UTF-8"?>'
         '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
         '<sheets><sheet name="Template" sheetId="1" r:id="rId1" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"/></sheets>'
         '</workbook>';
+
+    const workbookRelsXml =
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
+        '</Relationships>';
 
     final sheetBuf = StringBuffer()
       ..write('<?xml version="1.0" encoding="UTF-8"?>')
@@ -192,7 +226,9 @@ class InventoryFileParser {
     }
 
     addXmlFile('[Content_Types].xml', contentTypesXml);
+    addXmlFile('_rels/.rels', rootRelsXml);
     addXmlFile('xl/workbook.xml', workbookXml);
+    addXmlFile('xl/_rels/workbook.xml.rels', workbookRelsXml);
     addXmlFile('xl/worksheets/sheet1.xml', sheetBuf.toString());
 
     final encoded = ZipEncoder().encode(archive);
@@ -232,13 +268,51 @@ class InventoryFileParser {
       final rawCondition = cellAt(colMap.conditionCol);
       final rawQty = cellAt(colMap.quantityCol);
 
-      final dailyRate = InventoryTextParser.parseCurrencyValue(rawRate) ?? 0.0;
+      final tiersByHours = <int, BulkImportTier>{};
+      if (rawRate.isNotEmpty) {
+        final inlineExtracted = InventoryTextParser.extractExplicitMultiTiers(
+          rawRate,
+        );
+        if (inlineExtracted.tiers.isNotEmpty) {
+          for (final t in inlineExtracted.tiers) {
+            tiersByHours[t.durationHours] = t;
+          }
+        } else {
+          final parsedDaily = InventoryTextParser.parseCurrencyValue(rawRate);
+          if (parsedDaily != null && parsedDaily > 0) {
+            tiersByHours[24] = BulkImportTier(
+              label: '24 Jam',
+              durationHours: 24,
+              price: parsedDaily,
+            );
+          }
+        }
+      }
+
+      for (final entry in colMap.durationRateCols.entries) {
+        final rawTierCell = cellAt(entry.key);
+        if (rawTierCell.isEmpty) continue;
+        final parsedPrice = InventoryTextParser.parseCurrencyValue(rawTierCell);
+        if (parsedPrice != null && parsedPrice > 0) {
+          tiersByHours[entry.value.hours] = BulkImportTier(
+            label: entry.value.label,
+            durationHours: entry.value.hours,
+            price: parsedPrice,
+          );
+        }
+      }
+
+      final parsedTiers = tiersByHours.values.toList()
+        ..sort((a, b) => a.durationHours.compareTo(b.durationHours));
+      final dailyRate = parsedTiers.isNotEmpty
+          ? InventoryTextParser.resolvePrimaryDailyRate(parsedTiers)
+          : (InventoryTextParser.parseCurrencyValue(rawRate) ?? 0.0);
       final lateFee = rawLateFee.isNotEmpty
           ? InventoryTextParser.parseCurrencyValue(rawLateFee)
           : null;
       final isAddon = _parseAddonFlag(rawAddon);
       final condition = rawCondition.isNotEmpty ? rawCondition : 'good';
-      final qty = int.tryParse(rawQty.replaceAll(RegExp(r'[^0-9]'), '')) ?? 1;
+      final qty = _parseQuantity(rawQty);
 
       if (rawUnitCode.contains(',')) {
         final codes = rawUnitCode
@@ -256,8 +330,11 @@ class InventoryFileParser {
               lateFeePerHour: lateFee,
               isAddon: isAddon,
               unitCode: code,
-              serialNumber: rawSn.isNotEmpty ? rawSn.toUpperCase() : null,
+              serialNumber: (rawSn.isNotEmpty && codes.length == 1)
+                  ? rawSn.toUpperCase()
+                  : null,
               condition: condition,
+              tiers: List<BulkImportTier>.from(parsedTiers),
               notes: rawNotes.isNotEmpty ? rawNotes : null,
             ),
           );
@@ -279,6 +356,7 @@ class InventoryFileParser {
               serialNumber:
                   (rawSn.isNotEmpty && count == 1) ? rawSn.toUpperCase() : null,
               condition: condition,
+              tiers: List<BulkImportTier>.from(parsedTiers),
               notes: rawNotes.isNotEmpty ? rawNotes : null,
             ),
           );
@@ -289,10 +367,45 @@ class InventoryFileParser {
     return results;
   }
 
+  static ({int hours, String label})? _parseDurationHeaderSpec(String norm) {
+    if (norm.contains('denda') || norm.contains('late fee')) {
+      return null;
+    }
+    final numUnitMatch = RegExp(
+      r'\b(\d+)\s*(jam|hr|hours?|hari|days?|minggu|weeks?|bulan|months?)\b',
+    ).firstMatch(norm);
+    if (numUnitMatch != null) {
+      final val = int.tryParse(numUnitMatch.group(1)!) ?? 0;
+      final unit = numUnitMatch.group(2)!;
+      if (val > 0) {
+        if (unit.startsWith('hari') || unit.startsWith('day')) {
+          final hours = val * 24;
+          final label = val == 1 ? '24 Jam' : '$val Hari';
+          return (hours: hours, label: label);
+        }
+        if (unit.startsWith('minggu') || unit.startsWith('week')) {
+          return (hours: val * 168, label: '$val Minggu');
+        }
+        if (unit.startsWith('bulan') || unit.startsWith('month')) {
+          return (hours: val * 720, label: '$val Bulan');
+        }
+        return (hours: val, label: '$val Jam');
+      }
+    }
+    if (norm.contains('mingguan') || norm.contains('weekly')) {
+      return (hours: 168, label: '1 Minggu');
+    }
+    if (norm.contains('bulanan') || norm.contains('monthly')) {
+      return (hours: 720, label: '1 Bulan');
+    }
+    return null;
+  }
+
   static _HeaderColumnMap _resolveHeaderColumns(List<String> headerRow) {
     int? modelCol;
     int? categoryCol;
     int? dailyRateCol;
+    final durationRateCols = <int, ({int hours, String label})>{};
     int? lateFeeCol;
     int? unitCodeCol;
     int? serialNumberCol;
@@ -309,6 +422,17 @@ class InventoryFileParser {
           .replaceAll(RegExp(r'\s+'), ' ')
           .trim();
 
+      final durationSpec = _parseDurationHeaderSpec(norm);
+      final isRateLike = norm.contains('tarif') ||
+          norm.contains('harga') ||
+          norm.contains('sewa') ||
+          norm.contains('rate') ||
+          norm.contains('price') ||
+          norm == 'paket' ||
+          RegExp(
+            r'^\d+\s*(jam|hr|hours?|hari|days?|minggu|weeks?|bulan|months?)$',
+          ).hasMatch(norm);
+
       if (modelCol == null &&
           (norm.contains('nama model') ||
               norm == 'model' ||
@@ -321,6 +445,11 @@ class InventoryFileParser {
       } else if (categoryCol == null &&
           (norm.contains('kategori') || norm.contains('category'))) {
         categoryCol = i;
+      } else if (lateFeeCol == null &&
+          (norm.contains('denda') || norm.contains('late fee'))) {
+        lateFeeCol = i;
+      } else if (durationSpec != null && isRateLike) {
+        durationRateCols[i] = durationSpec;
       } else if (dailyRateCol == null &&
           (norm.contains('tarif') ||
               norm.contains('harga sewa') ||
@@ -329,9 +458,6 @@ class InventoryFileParser {
               norm == 'rate' ||
               norm == 'price')) {
         dailyRateCol = i;
-      } else if (lateFeeCol == null &&
-          (norm.contains('denda') || norm.contains('late fee'))) {
-        lateFeeCol = i;
       } else if (unitCodeCol == null &&
           (norm.contains('kode unit') ||
               norm == 'kode' ||
@@ -373,6 +499,7 @@ class InventoryFileParser {
 
     final hasRecognized = modelCol != null ||
         dailyRateCol != null ||
+        durationRateCols.isNotEmpty ||
         unitCodeCol != null ||
         categoryCol != null;
 
@@ -381,6 +508,7 @@ class InventoryFileParser {
       modelCol: modelCol ?? 0,
       categoryCol: categoryCol ?? (hasRecognized ? null : 1),
       dailyRateCol: dailyRateCol ?? (hasRecognized ? null : 2),
+      durationRateCols: durationRateCols,
       lateFeeCol: lateFeeCol ?? (hasRecognized ? null : 3),
       unitCodeCol: unitCodeCol ?? (hasRecognized ? null : 4),
       serialNumberCol: serialNumberCol ?? (hasRecognized ? null : 5),
@@ -389,6 +517,25 @@ class InventoryFileParser {
       conditionCol: conditionCol,
       quantityCol: quantityCol,
     );
+  }
+
+  static int _parseQuantity(String rawQty) {
+    final trimmed = rawQty.trim();
+    if (trimmed.isEmpty) return 1;
+    final directNum = double.tryParse(trimmed.replaceAll(',', '.'));
+    if (directNum != null && directNum.isFinite) {
+      return directNum.round();
+    }
+    final firstNumMatch = RegExp(r'\d+(?:[.,]\d+)?').firstMatch(trimmed);
+    if (firstNumMatch != null) {
+      final parsed = double.tryParse(
+        firstNumMatch.group(0)!.replaceAll(',', '.'),
+      );
+      if (parsed != null && parsed.isFinite) {
+        return parsed.round();
+      }
+    }
+    return 1;
   }
 
   static bool _parseAddonFlag(String raw) {
@@ -435,7 +582,8 @@ class InventoryFileParser {
           currentCell.write(ch);
         }
       } else {
-        if (ch == '"') {
+        if (ch == '"' && currentCell.toString().trim().isEmpty) {
+          currentCell.clear();
           inQuotes = true;
         } else if (ch == delimiter) {
           currentRow.add(currentCell.toString().trim());
@@ -493,6 +641,7 @@ class _HeaderColumnMap {
   final int? modelCol;
   final int? categoryCol;
   final int? dailyRateCol;
+  final Map<int, ({int hours, String label})> durationRateCols;
   final int? lateFeeCol;
   final int? unitCodeCol;
   final int? serialNumberCol;
@@ -506,6 +655,7 @@ class _HeaderColumnMap {
     this.modelCol,
     this.categoryCol,
     this.dailyRateCol,
+    this.durationRateCols = const {},
     this.lateFeeCol,
     this.unitCodeCol,
     this.serialNumberCol,

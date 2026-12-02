@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
-import '../../../main.dart';
 import '../../../shared/widgets/airy_settings_widgets.dart';
 import '../../auth/providers/business_provider.dart';
 import '../providers/onboarding_provider.dart';
@@ -52,13 +51,12 @@ class _FeatureWalkthroughScreenState
     }
 
     if (!mounted) return;
-    if (widget.replayMode) {
+    if (widget.replayMode || Navigator.of(context).canPop()) {
       Navigator.of(context).pop();
       return;
     }
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute(builder: (_) => const MainShellScreen()),
-    );
+    // AuthRoutingGate reactively switches to MainShellScreen once completeWalkthrough finishes.
+    setState(() => _isCompleting = false);
   }
 
   void _nextPage(int totalPages) {

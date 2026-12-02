@@ -164,6 +164,7 @@ class _SpyCashierRepo extends CashierRepository {
     double? collateralDepositAmount,
     bool? startNow,
     bool? keepOriginalEndAt,
+    int? branchId,
   }) async {
     capturedKeys.add(idempotencyKey);
     if (shouldFailNext) {
@@ -223,6 +224,7 @@ class _SpyBookingRepo extends BookingRepository {
     String? externalReference,
     String? notes,
     String? idempotencyKey,
+    int? branchId,
   }) async {
     extendKeys.add(idempotencyKey);
     return {
@@ -250,6 +252,7 @@ class _SpyBookingRepo extends BookingRepository {
     String? reason,
     String? notes,
     String? idempotencyKey,
+    int? branchId,
   }) async {
     adjustKeys.add(idempotencyKey);
     return {
@@ -264,6 +267,7 @@ class _SpyBookingRepo extends BookingRepository {
     int bookingId,
     Map<String, dynamic> returnData, {
     String? idempotencyKey,
+    int? branchId,
   }) async {
     returnKeys.add(idempotencyKey);
     return {

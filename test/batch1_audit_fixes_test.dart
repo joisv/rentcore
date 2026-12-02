@@ -69,6 +69,7 @@ class _SpyCashierRepo extends CashierRepository {
     double? collateralDepositAmount,
     bool? startNow,
     bool? keepOriginalEndAt,
+    int? branchId,
   }) async {
     lastPaymentMethodId = paymentMethodId;
     lastPaymentMethodCode = paymentMethodCode;

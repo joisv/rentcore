@@ -32,21 +32,41 @@ class NotificationItem {
 
   bool get isRead => readAt != null;
 
-  String get timeAgo {
-    final now = DateTime.now();
+  static String _localTimeZoneAbbreviation(DateTime localDt) {
+    final offsetHours = localDt.timeZoneOffset.inMinutes;
+    if (offsetHours == 420) return 'WIB';
+    if (offsetHours == 480) return 'WITA';
+    if (offsetHours == 540) return 'WIT';
+    final name = localDt.timeZoneName.trim();
+    return name.isNotEmpty ? name : 'WIB';
+  }
+
+  String get timeAgo => formatTimeAgo(now: DateTime.now());
+
+  String formatTimeAgo({required DateTime now}) {
+    final localNow = now.toLocal();
     final localCreatedAt = createdAt.toLocal();
-    final difference = now.difference(localCreatedAt);
+    final difference = localNow.difference(localCreatedAt);
+
+    final todayDate = DateTime(localNow.year, localNow.month, localNow.day);
+    final createdDate = DateTime(
+      localCreatedAt.year,
+      localCreatedAt.month,
+      localCreatedAt.day,
+    );
+    final calendarDays = todayDate.difference(createdDate).inDays;
 
     if (difference.inSeconds < 60) {
       return 'Baru saja';
     } else if (difference.inMinutes < 60) {
       return '${difference.inMinutes} mnt lalu';
-    } else if (difference.inHours < 24) {
+    } else if (calendarDays == 0) {
       return '${difference.inHours} jam lalu';
-    } else if (difference.inDays == 1) {
-      return 'Kemarin, ${DateFormat('HH:mm').format(localCreatedAt)} WIB';
-    } else if (difference.inDays < 7) {
-      return '${difference.inDays} hari lalu';
+    } else if (calendarDays == 1) {
+      final tz = _localTimeZoneAbbreviation(localCreatedAt);
+      return 'Kemarin, ${DateFormat('HH:mm').format(localCreatedAt)} $tz';
+    } else if (calendarDays < 7) {
+      return '$calendarDays hari lalu';
     } else {
       return DateFormat('d MMM yyyy, HH:mm').format(localCreatedAt);
     }

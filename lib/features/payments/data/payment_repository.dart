@@ -122,6 +122,7 @@ class PaymentRepository {
                 externalReference: effectiveExternalRef,
                 notes: notes,
                 idempotencyKey: effectiveIdempotencyKey,
+                branchId: context.branchId,
               )
             : await _bookingRepo.extendRental(
                 context.bookingId ?? 0,
@@ -136,6 +137,7 @@ class PaymentRepository {
                 externalReference: effectiveExternalRef,
                 notes: notes,
                 idempotencyKey: effectiveIdempotencyKey,
+                branchId: context.branchId,
               );
 
         final payment = data['payment'] as Map?;
@@ -185,6 +187,7 @@ class PaymentRepository {
           context.bookingId ?? 0,
           exchangePayload,
           idempotencyKey: effectiveIdempotencyKey,
+          branchId: context.branchId,
         );
 
         final payment = data['payment'] as Map?;
@@ -248,6 +251,7 @@ class PaymentRepository {
             context.bookingId ?? 0,
             returnPayload,
             idempotencyKey: effectiveIdempotencyKey,
+            branchId: context.branchId,
           );
 
           final booking = data['booking'] as Map?;
@@ -320,6 +324,7 @@ class PaymentRepository {
           keepOriginalEndAt:
               context.extraPayload?['keep_original_end_at'] as bool?,
           idempotencyKey: effectiveIdempotencyKey,
+          branchId: context.branchId,
         );
 
         final payment = data['payment'] as Map?;

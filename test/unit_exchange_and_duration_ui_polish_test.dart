@@ -122,7 +122,7 @@ class _FakePolishBookingRepository extends BookingRepository {
   }
 
   @override
-  Future<Map<String, dynamic>> exchangeRentalUnit(dynamic bookingId, Map<String, dynamic> payload, {String? idempotencyKey}) async {
+  Future<Map<String, dynamic>> exchangeRentalUnit(dynamic bookingId, Map<String, dynamic> payload, {String? idempotencyKey, int? branchId}) async {
     lastExchangePayload = Map<String, dynamic>.from(payload);
     final isUpgrade = payload['new_asset_id'] == 903 && payload['fee_waived'] != true;
     final diff = isUpgrade ? 50000.0 : 0.0;

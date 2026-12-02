@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/legal_links.dart';
+import '../../../core/utils/string_formatter.dart';
 import '../../../core/widgets/spotlight_tour_overlay.dart';
 import '../../../shared/widgets/business_selector_sheet.dart';
 import '../../auth/presentation/user_profile_screen.dart';
@@ -209,7 +210,7 @@ class StoreSettingsScreen extends ConsumerWidget {
                     ),
                     alignment: Alignment.center,
                     child: Text(
-                      _getInitials(userName),
+                      StringFormatters.initials(userName),
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 16,
@@ -779,13 +780,6 @@ class StoreSettingsScreen extends ConsumerWidget {
         return role[0].toUpperCase() + role.substring(1);
     }
   }
-
-  String _getInitials(String name) {
-    final parts = name.trim().split(RegExp(r'\s+'));
-    if (parts.isEmpty || parts.first.isEmpty) return 'U';
-    if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
-    return (parts[0].substring(0, 1) + parts[1].substring(0, 1)).toUpperCase();
-  }
 }
 
 class _BookingPolicyBottomSheet extends ConsumerStatefulWidget {
@@ -1270,17 +1264,48 @@ class _LateFeePolicyBottomSheetState
   }
 
   Future<void> _savePolicy() async {
-    setState(() => _isSaving = true);
     final messenger = ScaffoldMessenger.of(context);
     final nav = Navigator.of(context);
-    try {
-      final rawRate = _defaultRateController.text.trim();
-      final double parsedRate = rawRate.isNotEmpty
-          ? (_defaultRateType == 'percent_daily'
-              ? (double.tryParse(rawRate.replaceAll(',', '.')) ?? 0.0)
-              : CurrencyFormatter.parse(rawRate))
-          : 0.0;
+    final rawRate = _defaultRateController.text.trim();
+    double parsedRate = 0.0;
+    if (rawRate.isNotEmpty) {
+      if (_defaultRateType == 'percent_daily') {
+        final pct = double.tryParse(rawRate.replaceAll(',', '.'));
+        if (pct == null || pct < 0 || pct > 100) {
+          messenger.showSnackBar(
+            const SnackBar(
+              content: Text('Persentase denda harus antara 0% hingga 100%.'),
+              backgroundColor: AppColors.danger,
+            ),
+          );
+          return;
+        }
+        parsedRate = pct;
+      } else {
+        if (rawRate.startsWith('-')) {
+          messenger.showSnackBar(
+            const SnackBar(
+              content: Text('Nominal denda tidak boleh bernilai negatif.'),
+              backgroundColor: AppColors.danger,
+            ),
+          );
+          return;
+        }
+        parsedRate = CurrencyFormatter.parse(rawRate);
+        if (parsedRate < 0 || parsedRate > 100000000) {
+          messenger.showSnackBar(
+            const SnackBar(
+              content: Text('Nominal denda harus antara Rp 0 hingga Rp 100.000.000.'),
+              backgroundColor: AppColors.danger,
+            ),
+          );
+          return;
+        }
+      }
+    }
 
+    setState(() => _isSaving = true);
+    try {
       final payload = <String, dynamic>{
         'return_grace_period_minutes': _returnGraceMinutes,
         'late_fee_grace_minutes': _returnGraceMinutes,

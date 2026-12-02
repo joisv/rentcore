@@ -155,13 +155,21 @@ class OrganizationNotifier extends Notifier<OrganizationState> {
         phone: phone,
       );
 
-      final branches = await _repository.fetchBranches(bizId);
+      List<dynamic> branches = state.branches;
+      try {
+        branches = await _repository.fetchBranches(bizId);
+      } catch (_) {}
+      if (!ref.mounted) return true;
       state = state.copyWith(isSubmitting: false, branches: branches);
 
       ref.read(businessProvider.notifier).refreshSilently();
       return true;
     } catch (e) {
-      state = state.copyWith(isSubmitting: false, error: e.toString());
+      if (!ref.mounted) return false;
+      state = state.copyWith(
+        isSubmitting: false,
+        error: ApiClient.extractErrorMessage(e),
+      );
       return false;
     }
   }
@@ -190,23 +198,32 @@ class OrganizationNotifier extends Notifier<OrganizationState> {
         phone: phone,
       );
 
-      final branches = await _repository.fetchBranches(bizId);
+      List<dynamic> branches = state.branches;
+      try {
+        branches = await _repository.fetchBranches(bizId);
+      } catch (_) {}
       if (!ref.mounted) return true;
       state = state.copyWith(isSubmitting: false, branches: branches);
 
-      await ref.read(businessProvider.notifier).updateActiveBranchMetadata(
-            branchId,
-            name: updatedBranch['name']?.toString() ?? name,
-            code: updatedBranch['code']?.toString() ?? code,
-            city: updatedBranch['city']?.toString(),
-            address: updatedBranch['address']?.toString(),
-            phone: updatedBranch['phone']?.toString(),
-            updateLocationFields: true,
-          );
+      try {
+        await ref.read(businessProvider.notifier).updateActiveBranchMetadata(
+              branchId,
+              name: updatedBranch['name']?.toString() ?? name,
+              code: updatedBranch['code']?.toString() ?? code,
+              city: updatedBranch['city']?.toString(),
+              address: updatedBranch['address']?.toString(),
+              phone: updatedBranch['phone']?.toString(),
+              updateLocationFields: true,
+            );
+      } catch (_) {}
       ref.read(businessProvider.notifier).refreshSilently();
       return true;
     } catch (e) {
-      state = state.copyWith(isSubmitting: false, error: e.toString());
+      if (!ref.mounted) return false;
+      state = state.copyWith(
+        isSubmitting: false,
+        error: ApiClient.extractErrorMessage(e),
+      );
       return false;
     }
   }
@@ -230,11 +247,19 @@ class OrganizationNotifier extends Notifier<OrganizationState> {
         branchIds: branchIds,
       );
 
-      final members = await _repository.fetchMembers(bizId);
+      List<dynamic> members = state.members;
+      try {
+        members = await _repository.fetchMembers(bizId);
+      } catch (_) {}
+      if (!ref.mounted) return true;
       state = state.copyWith(isSubmitting: false, members: members);
       return true;
     } catch (e) {
-      state = state.copyWith(isSubmitting: false, error: e.toString());
+      if (!ref.mounted) return false;
+      state = state.copyWith(
+        isSubmitting: false,
+        error: ApiClient.extractErrorMessage(e),
+      );
       return false;
     }
   }
@@ -258,11 +283,19 @@ class OrganizationNotifier extends Notifier<OrganizationState> {
         reason: reason,
       );
 
-      final members = await _repository.fetchMembers(bizId);
+      List<dynamic> members = state.members;
+      try {
+        members = await _repository.fetchMembers(bizId);
+      } catch (_) {}
+      if (!ref.mounted) return true;
       state = state.copyWith(isSubmitting: false, members: members);
       return true;
     } catch (e) {
-      state = state.copyWith(isSubmitting: false, error: e.toString());
+      if (!ref.mounted) return false;
+      state = state.copyWith(
+        isSubmitting: false,
+        error: ApiClient.extractErrorMessage(e),
+      );
       return false;
     }
   }
@@ -274,26 +307,50 @@ class OrganizationNotifier extends Notifier<OrganizationState> {
     state = state.copyWith(isSubmitting: true, error: null);
     try {
       await _repository.removeMember(bizId, memberId);
-      final members = await _repository.fetchMembers(bizId);
+      List<dynamic> members = state.members;
+      try {
+        members = await _repository.fetchMembers(bizId);
+      } catch (_) {}
+      if (!ref.mounted) return true;
       state = state.copyWith(isSubmitting: false, members: members);
       return true;
     } catch (e) {
-      state = state.copyWith(isSubmitting: false, error: e.toString());
+      if (!ref.mounted) return false;
+      state = state.copyWith(
+        isSubmitting: false,
+        error: ApiClient.extractErrorMessage(e),
+      );
       return false;
     }
   }
 
-  Future<bool> setManagerPin({required int memberId, required String pin}) async {
+  Future<bool> setManagerPin({
+    required int memberId,
+    required String pin,
+    int? branchId,
+  }) async {
     final bizId = state.businessId;
     if (bizId == null) return false;
+    final effectiveBranchId =
+        branchId ?? ref.read(businessProvider).activeBranchId;
 
     state = state.copyWith(isSubmitting: true, error: null);
     try {
-      await _repository.setManagerPin(bizId, memberId, pin);
+      await _repository.setManagerPin(
+        bizId,
+        memberId,
+        pin,
+        branchId: effectiveBranchId,
+      );
+      if (!ref.mounted) return true;
       state = state.copyWith(isSubmitting: false);
       return true;
     } catch (e) {
-      state = state.copyWith(isSubmitting: false, error: e.toString());
+      if (!ref.mounted) return false;
+      state = state.copyWith(
+        isSubmitting: false,
+        error: ApiClient.extractErrorMessage(e),
+      );
       return false;
     }
   }
@@ -305,10 +362,15 @@ class OrganizationNotifier extends Notifier<OrganizationState> {
     state = state.copyWith(isSubmitting: true, error: null);
     try {
       await _repository.revokeManagerPin(bizId, memberId);
+      if (!ref.mounted) return true;
       state = state.copyWith(isSubmitting: false);
       return true;
     } catch (e) {
-      state = state.copyWith(isSubmitting: false, error: e.toString());
+      if (!ref.mounted) return false;
+      state = state.copyWith(
+        isSubmitting: false,
+        error: ApiClient.extractErrorMessage(e),
+      );
       return false;
     }
   }
@@ -320,13 +382,18 @@ class OrganizationNotifier extends Notifier<OrganizationState> {
     state = state.copyWith(isSubmitting: true, error: null);
     try {
       final updated = await _repository.updateRentalRules(bizId, payload);
+      if (!ref.mounted) return true;
       state = state.copyWith(isSubmitting: false, rentalRules: updated);
       if (ref.exists(businessProvider)) {
         ref.read(businessProvider.notifier).refreshSilently();
       }
       return true;
     } catch (e) {
-      state = state.copyWith(isSubmitting: false, error: e.toString());
+      if (!ref.mounted) return false;
+      state = state.copyWith(
+        isSubmitting: false,
+        error: ApiClient.extractErrorMessage(e),
+      );
       return false;
     }
   }
@@ -387,7 +454,10 @@ class OrganizationNotifier extends Notifier<OrganizationState> {
     state = state.copyWith(businessId: bizId, isSubmitting: true, error: null);
     try {
       await _repository.cancelResignation(bizId, requestId);
-      final resignations = await _repository.fetchResignationRequests(bizId);
+      List<dynamic> resignations = state.resignationRequests;
+      try {
+        resignations = await _repository.fetchResignationRequests(bizId);
+      } catch (_) {}
       if (!ref.mounted) return true;
       state = state.copyWith(isSubmitting: false, resignationRequests: resignations);
       if (ref.exists(businessProvider)) {
@@ -414,8 +484,12 @@ class OrganizationNotifier extends Notifier<OrganizationState> {
       } else {
         await _repository.rejectResignation(bizId, requestId, decisionNotes: decisionNotes);
       }
-      final members = await _repository.fetchMembers(bizId);
-      final resignations = await _repository.fetchResignationRequests(bizId);
+      List<dynamic> members = state.members;
+      List<dynamic> resignations = state.resignationRequests;
+      try {
+        members = await _repository.fetchMembers(bizId);
+        resignations = await _repository.fetchResignationRequests(bizId);
+      } catch (_) {}
       if (!ref.mounted) return true;
       state = state.copyWith(
         isSubmitting: false,

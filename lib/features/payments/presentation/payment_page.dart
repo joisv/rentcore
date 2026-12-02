@@ -1,18 +1,13 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:qr_flutter/qr_flutter.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/services/qris_service.dart';
 import '../../../core/services/thermal_printer_service.dart';
-import '../../../core/theme/app_text_styles.dart';
-import '../../../core/utils/cash_suggestion_helper.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/idempotency_helper.dart';
-import '../../../shared/widgets/authenticated_network_image.dart';
 import '../../../shared/widgets/thermal_receipt_preview_dialog.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../auth/providers/business_provider.dart';
@@ -21,6 +16,11 @@ import '../../cashier/providers/cashier_provider.dart';
 import '../../printer/providers/printer_provider.dart';
 import '../data/payment_repository.dart';
 import '../models/payment_context.dart';
+import 'widgets/payment_cash_sheet.dart';
+import 'widgets/payment_detail_sheet.dart';
+import 'widgets/payment_ewallet_bank_sheet.dart';
+import 'widgets/payment_qris_sheet.dart';
+import 'widgets/payment_success_view.dart';
 
 class PaymentPage extends ConsumerStatefulWidget {
   final PaymentContext paymentContext;
@@ -209,34 +209,32 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
     );
   }
 
+  AsyncValue<Map<String, dynamic>> _watchShiftForBranch(
+    WidgetRef targetRef,
+    int? effectiveBranchId,
+  ) {
+    return effectiveBranchId != null
+        ? targetRef.watch(currentShiftByBranchProvider(effectiveBranchId))
+        : targetRef.watch(currentShiftProvider);
+  }
+
   Widget _buildShiftWarningSlot(
     BuildContext context,
     int? branchId,
-    AsyncValue<Map<String, dynamic>> currentShiftByBranchAsync,
-    AsyncValue<Map<String, dynamic>> currentShiftGeneralAsync,
+    AsyncValue<Map<String, dynamic>> currentShiftAsync,
   ) {
-    Widget renderIfUnopened(Map<String, dynamic> shiftData) {
-      if (!_requiresOpenShift(shiftData)) return const SizedBox.shrink();
-      return Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: _buildShiftWarningBanner(context, branchId),
-      );
-    }
-
     return AnimatedSize(
       duration: const Duration(milliseconds: 180),
       curve: Curves.easeOut,
-      child: currentShiftByBranchAsync.maybeWhen(
-        data: renderIfUnopened,
-        orElse: () {
-          if (currentShiftByBranchAsync.isLoading) {
-            return const SizedBox.shrink();
-          }
-          return currentShiftGeneralAsync.maybeWhen(
-            data: renderIfUnopened,
-            orElse: () => const SizedBox.shrink(),
+      child: currentShiftAsync.maybeWhen(
+        data: (shiftData) {
+          if (!_requiresOpenShift(shiftData)) return const SizedBox.shrink();
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: _buildShiftWarningBanner(context, branchId),
           );
         },
+        orElse: () => const SizedBox.shrink(),
       ),
     );
   }
@@ -256,8 +254,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
         : paymentMethodsByBranchAsync;
     final paymentSettingsAsync = ref.watch(paymentSettingsProvider(effectiveBranchId));
 
-    final currentShiftByBranchAsync = ref.watch(currentShiftByBranchProvider(effectiveBranchId));
-    final currentShiftGeneralAsync = ref.watch(currentShiftProvider);
+    final currentShiftAsync = _watchShiftForBranch(ref, effectiveBranchId);
 
     final settingsData = paymentSettingsAsync.value;
     final config = (settingsData?['config'] as Map<String, dynamic>?) ??
@@ -499,8 +496,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
                     _buildShiftWarningSlot(
                       context,
                       effectiveBranchId,
-                      currentShiftByBranchAsync,
-                      currentShiftGeneralAsync,
+                      currentShiftAsync,
                     ),
                     Builder(
                       builder: (context) {
@@ -795,49 +791,8 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
     );
   }
 
-  Widget _buildDetailBreakdownRow(
-    String label,
-    String value, {
-    Color labelColor = const Color(0xFF6B7280),
-    Color valueColor = const Color(0xFF111111),
-    FontWeight labelWeight = FontWeight.w500,
-    FontWeight valueWeight = FontWeight.w600,
-    double labelSize = 12,
-    double valueSize = 12,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Expanded(
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: labelSize,
-                fontWeight: labelWeight,
-                color: labelColor,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: valueSize,
-              fontWeight: valueWeight,
-              color: valueColor,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   // =========================================================================
-  // BOTTOM SHEET 1: DETAIL SEWA (MATCHING IMAGE 2)
+  // BOTTOM SHEET 1: DETAIL SEWA
   // =========================================================================
   void _showDetailSewaSheet(
     BuildContext context,
@@ -846,13 +801,6 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
     required bool isCashEnabled,
     required List<Map<String, dynamic>> paymentMethods,
   }) {
-    final now = DateTime.now();
-    final formattedDate =
-        '${now.day.toString().padLeft(2, '0')}/${now.month.toString().padLeft(2, '0')}/${now.year}';
-    final subtotal = (ctx.primarySubtotal != null || ctx.addonSubtotal != null)
-        ? ((ctx.primarySubtotal ?? 0) + (ctx.addonSubtotal ?? 0))
-        : ctx.totalAmountDue;
-
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -860,333 +808,48 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(14)),
       ),
-      builder: (sheetContext) {
-        return Consumer(
-          builder: (context, ref, _) {
-            final bizState = ref.watch(businessProvider);
-            final effectiveBranchId = ctx.branchId ?? bizState.activeBranchId;
-            final currentShiftByBranchAsync = ref.watch(currentShiftByBranchProvider(effectiveBranchId));
-            final currentShiftGeneralAsync = ref.watch(currentShiftProvider);
-            final currentShiftData = currentShiftByBranchAsync.value ?? currentShiftGeneralAsync.value;
-            final requiresOpenShift = _requiresOpenShift(currentShiftData);
-
-            return SafeArea(
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(20, 12, 20, MediaQuery.of(sheetContext).viewInsets.bottom + 20),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // Top Drag Handle
-                  Center(
-                    child: Container(
-                      width: 44,
-                      height: 4.5,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFE2E8F0),
-                        borderRadius: BorderRadius.circular(3),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-
-                  // Title: Detail Sewa / Detail Denda
-                  Center(
-                    child: Text(
-                      (ctx.bookingCode != null && ctx.bookingCode!.trim().isNotEmpty)
-                          ? '${ctx.detailLinkText} ${ctx.bookingCode}'
-                          : ctx.detailLinkText,
-                      style: AppTextStyles.pageHeader,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  const Divider(height: 1, thickness: 1, color: Color(0xFF71717A)),
-                  const SizedBox(height: 14),
-
-                  // Header Info: Customer (Left) & Branch/Date (Right)
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              ctx.customerName.trim().isNotEmpty ? ctx.customerName : '-',
-                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.black),
-                            ),
-                            if (ctx.customerPhone != null && ctx.customerPhone!.trim().isNotEmpty) ...[
-                              const SizedBox(height: 2),
-                              Text(
-                                ctx.customerPhone!,
-                                style: const TextStyle(fontSize: 11, color: Color(0xFF71717A)),
-                              ),
-                            ],
-                            if (ctx.customerAddress != null && ctx.customerAddress!.trim().isNotEmpty) ...[
-                              const SizedBox(height: 2),
-                              Text(
-                                ctx.customerAddress!,
-                                style: const TextStyle(fontSize: 11, color: Color(0xFF71717A)),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Text(
-                            (ctx.branchName != null && ctx.branchName!.trim().isNotEmpty)
-                                ? 'Cabang ${ctx.branchName}'
-                                : '-',
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Colors.black),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            formattedDate,
-                            style: const TextStyle(fontSize: 11, color: Colors.black),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-
-                  // Itemized List
-                  if (ctx.items.isNotEmpty) ...[
-                    ...ctx.items.map((item) {
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 6),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Expanded(
-                              child: Row(
-                                children: [
-                                  Flexible(
-                                    child: Text(
-                                      item.name,
-                                      style: const TextStyle(fontSize: 12, color: Colors.black),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                  if (item.isAddon) ...[
-                                    const SizedBox(width: 6),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                                      decoration: BoxDecoration(
-                                        border: Border.all(color: const Color(0xFFA1A1AA)),
-                                        borderRadius: BorderRadius.circular(4),
-                                      ),
-                                      child: const Text('add-on', style: TextStyle(fontSize: 8, color: Color(0xFF71717A))),
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              '${CurrencyFormatter.formatNumber(item.price)} × ${item.durationText ?? "24 Jam"}',
-                              style: const TextStyle(fontSize: 12, color: Colors.black),
-                            ),
-                          ],
-                        ),
-                      );
-                    }),
-                  ] else ...[
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 6),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Expanded(
-                            child: Text(
-                              (ctx.deviceName != null && ctx.deviceName!.trim().isNotEmpty)
-                                  ? ctx.deviceName!
-                                  : '-',
-                              style: const TextStyle(fontSize: 12, color: Colors.black),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Text('${CurrencyFormatter.formatNumber(ctx.totalAmountDue)} × 24 Jam', style: const TextStyle(fontSize: 12, color: Colors.black)),
-                        ],
-                      ),
-                    ),
-                  ],
-
-                  // Durasi Sewa
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 6),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text('Durasi Sewa', style: TextStyle(fontSize: 12, color: Colors.black)),
-                        Text('${ctx.additionalHours ?? 24} Jam', style: const TextStyle(fontSize: 12, color: Colors.black)),
-                      ],
-                    ),
-                  ),
-
-                  // Diskon
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 6),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text('Diskon', style: TextStyle(fontSize: 12, color: Colors.black)),
-                        Text(
-                          (ctx.discountAmount != null && ctx.discountAmount! > 0)
-                              ? '- Rp ${CurrencyFormatter.formatNumber(ctx.discountAmount!)}'
-                              : '-',
-                          style: const TextStyle(fontSize: 12, color: Colors.black),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  // Subtotal
-                  _buildDetailBreakdownRow(
-                    'Subtotal',
-                    'Rp ${CurrencyFormatter.formatNumber(subtotal)}',
-                    labelColor: Colors.black,
-                    valueColor: Colors.black,
-                    labelWeight: FontWeight.w400,
-                    valueWeight: FontWeight.w400,
-                  ),
-
-                  const SizedBox(height: 6),
-                  const Divider(height: 1, thickness: 1, color: Color(0xFFE5E7EB)),
-                  const SizedBox(height: 12),
-
-                  // Payment & DP Breakdown
-                  Column(
-                    key: const Key('detail_sheet_payment_breakdown'),
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (ctx.isDownPayment) ...[
-                        _buildDetailBreakdownRow(
-                          'Total Sewa',
-                          'Rp ${CurrencyFormatter.formatNumber(ctx.effectiveContractTotal)}',
-                        ),
-                        _buildDetailBreakdownRow(
-                          'Nominal DP Dibayar Sekarang',
-                          'Rp ${CurrencyFormatter.formatNumber(amountDue)}',
-                          labelColor: const Color(0xFF111111),
-                          valueColor: const Color(0xFF22C55E),
-                          labelWeight: FontWeight.w700,
-                          valueWeight: FontWeight.w700,
-                          labelSize: 13,
-                          valueSize: 14,
-                        ),
-                        if (ctx.remainingAfterCurrentPayment > 0)
-                          _buildDetailBreakdownRow(
-                            'Sisa Tagihan (Saat Ambil Unit)',
-                            'Rp ${CurrencyFormatter.formatNumber(ctx.remainingAfterCurrentPayment)}',
-                            labelColor: const Color(0xFF111111),
-                            valueColor: const Color(0xFF111111),
-                            labelWeight: FontWeight.w700,
-                            valueWeight: FontWeight.w700,
-                          ),
-                      ] else if (ctx.transactionType ==
-                              PaymentTransactionType.settlement &&
-                          ctx.previouslyPaidAmount > 0) ...[
-                        _buildDetailBreakdownRow(
-                          'Total Sewa',
-                          'Rp ${CurrencyFormatter.formatNumber(ctx.effectiveContractTotal)}',
-                        ),
-                        _buildDetailBreakdownRow(
-                          'Sudah Dibayar',
-                          '- Rp ${CurrencyFormatter.formatNumber(ctx.previouslyPaidAmount)}',
-                          valueColor: const Color(0xFF6B7280),
-                          valueWeight: FontWeight.w500,
-                        ),
-                        _buildDetailBreakdownRow(
-                          'Sisa Tagihan (Saat Ambil Unit)',
-                          'Rp ${CurrencyFormatter.formatNumber(amountDue)}',
-                          labelColor: const Color(0xFF111111),
-                          valueColor: const Color(0xFF111111),
-                          labelWeight: FontWeight.w700,
-                          valueWeight: FontWeight.w700,
-                          labelSize: 13,
-                          valueSize: 14,
-                        ),
-                      ] else ...[
-                        if (ctx.transactionType !=
-                            PaymentTransactionType.penalty)
-                          _buildDetailBreakdownRow(
-                            'Total Sewa',
-                            'Rp ${CurrencyFormatter.formatNumber(ctx.effectiveContractTotal)}',
-                          ),
-                        _buildDetailBreakdownRow(
-                          'Total',
-                          'Rp ${CurrencyFormatter.formatNumber(amountDue)}',
-                          labelColor: const Color(0xFF111111),
-                          valueColor: const Color(0xFF22C55E),
-                          labelWeight: FontWeight.w700,
-                          valueWeight: FontWeight.w700,
-                          labelSize: 13,
-                          valueSize: 14,
-                        ),
-                      ],
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-
-                  if (requiresOpenShift) ...[
-                    _buildShiftWarningBanner(sheetContext, effectiveBranchId),
-                    const SizedBox(height: 12),
-                  ],
-
-                  // Button: KONFIRMASI PEMBAYARAN
-                  ElevatedButton(
-                    key: const Key('detail_sheet_confirm_button'),
-                    onPressed: requiresOpenShift
-                        ? null
-                        : () {
-                            Navigator.pop(sheetContext);
-                            if (!isCashEnabled) return;
-                            final cashMethod = paymentMethods
-                                .where((m) => (m['code'] ?? '').toString().toUpperCase() == 'CASH')
-                                .firstOrNull;
-                            _selectedMethodId = cashMethod?['id'] as int?;
-                            _selectedMethodCode = 'CASH';
-                            _selectedMethodName = cashMethod?['name'] ?? 'Tunai';
-                            _cashReceivedController.text = _formatEditableAmount(amountDue);
-                            _showCashSheet(context, ctx, amountDue);
-                          },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF18181B),
-                      foregroundColor: Colors.white,
-                      disabledBackgroundColor: const Color(0xFF18181B).withValues(alpha: 0.4),
-                      disabledForegroundColor: Colors.white.withValues(alpha: 0.7),
-                      minimumSize: const Size.fromHeight(48),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    ),
-                    child: const Text(
-                      'KONFIRMASI PEMBAYARAN',
-                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, letterSpacing: 0.5),
-                    ),
-                  ),
-                ],
+      builder: (sheetContext) => PaymentDetailSheet(
+        ctx: ctx,
+        amountDue: amountDue,
+        watchShiftForBranch: _watchShiftForBranch,
+        requiresOpenShift: _requiresOpenShift,
+        buildShiftWarningBanner: _buildShiftWarningBanner,
+        onConfirmPayment: () {
+          Navigator.pop(sheetContext);
+          if (!isCashEnabled) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text(
+                  'Pembayaran Tunai dinonaktifkan. Silakan pilih metode pembayaran lain yang aktif.',
+                ),
+                backgroundColor: AppColors.danger,
               ),
-            ),
-          ),
-        );
-      },
+            );
+            return;
+          }
+          final cashMethod = paymentMethods
+              .where(
+                (m) => (m['code'] ?? '').toString().toUpperCase() == 'CASH',
+              )
+              .firstOrNull;
+          _selectedMethodId = cashMethod?['id'] as int?;
+          _selectedMethodCode = 'CASH';
+          _selectedMethodName = cashMethod?['name'] ?? 'Tunai';
+          _cashReceivedController.text = _formatEditableAmount(amountDue);
+          _showCashSheet(context, ctx, amountDue);
+        },
+      ),
     );
-  },
-);
   }
 
   // =========================================================================
-  // BOTTOM SHEET 2: PEMBAYARAN TUNAI (MATCHING IMAGE 3)
+  // BOTTOM SHEET 2: PEMBAYARAN TUNAI
   // =========================================================================
-  void _showCashSheet(BuildContext context, PaymentContext ctx, double amountDue) {
+  void _showCashSheet(
+    BuildContext context,
+    PaymentContext ctx,
+    double amountDue,
+  ) {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -1194,252 +857,34 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(14)),
       ),
-      builder: (sheetContext) {
-        return Consumer(
-          builder: (context, ref, _) {
-            final bizState = ref.watch(businessProvider);
-            final effectiveBranchId = ctx.branchId ?? bizState.activeBranchId;
-            final currentShiftByBranchAsync = ref.watch(currentShiftByBranchProvider(effectiveBranchId));
-            final currentShiftGeneralAsync = ref.watch(currentShiftProvider);
-            final currentShiftData = currentShiftByBranchAsync.value ?? currentShiftGeneralAsync.value;
-            final requiresOpenShift = _requiresOpenShift(currentShiftData);
-
-            return StatefulBuilder(
-              builder: (context, setSheetState) {
-            final cashReceived = CurrencyFormatter.parse(_cashReceivedController.text);
-            final cashShortage = CashPaymentSuggestionHelper.calculateShortage(amountDue: amountDue, cashReceived: cashReceived);
-            final cashChange = CashPaymentSuggestionHelper.calculateChange(amountDue: amountDue, cashReceived: cashReceived);
-
-            final suggestions = CashPaymentSuggestionHelper.getSuggestedAmounts(amountDue);
-            final displaySuggestions = suggestions.isNotEmpty
-                ? suggestions
-                : [amountDue.toInt(), (amountDue * 2).toInt()];
-
-            return SafeArea(
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(20, 12, 20, MediaQuery.of(sheetContext).viewInsets.bottom + 20),
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      // Drag Handle
-                      Center(
-                        child: Container(
-                          width: 44,
-                          height: 4.5,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFE2E8F0),
-                            borderRadius: BorderRadius.circular(3),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-
-                      // Title: PEMBAYARAN TUNAI
-                      const Center(
-                        child: Text(
-                          'PEMBAYARAN TUNAI',
-                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Colors.black, letterSpacing: 0.5),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-
-                      // Box 1: Tagihan Sewa
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: const Color(0xFF71717A)),
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              ctx.isDownPayment ? 'Nominal DP Dibayar Sekarang' : 'Tagihan Sewa',
-                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: Color(0xFF676767)),
-                            ),
-                            Text(
-                              'Rp  ${CurrencyFormatter.formatNumber(amountDue)}',
-                              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12, color: Color(0xFF676767)),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-
-                      // Box 2: Jumlah Uang Diterima Input (Aligned with Customer Form InputDecoration)
-                      TextFormField(
-                        controller: _cashReceivedController,
-                        keyboardType: TextInputType.number,
-                        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: Colors.black),
-                        decoration: InputDecoration(
-                          labelText: 'Jumlah uang diterima',
-                          labelStyle: const TextStyle(color: Color(0xFF676767), fontSize: 11, fontWeight: FontWeight.w400),
-                          filled: true,
-                          fillColor: Colors.white,
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(8),
-                            borderSide: const BorderSide(color: Color(0xFF71717A), width: 1),
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(8),
-                            borderSide: const BorderSide(color: Color(0xFF71717A), width: 1),
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(8),
-                            borderSide: const BorderSide(color: Colors.black, width: 1.5),
-                          ),
-                          prefixIcon: const SizedBox(
-                            width: 38,
-                            child: Center(
-                              child: Text(
-                                'Rp',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 13,
-                                  color: Color(0xFF676767),
-                                ),
-                              ),
-                            ),
-                          ),
-                          suffixIcon: IconButton(
-                            icon: const Icon(Icons.check_circle_outline_rounded, color: Colors.black),
-                            tooltip: 'Uang Pas',
-                            onPressed: () {
-                              _cashReceivedController.text = _formatEditableAmount(amountDue);
-                              setSheetState(() {});
-                              setState(() {});
-                            },
-                          ),
-                        ),
-                        onChanged: (_) {
-                          setSheetState(() {});
-                          setState(() {});
-                        },
-                      ),
-                      const SizedBox(height: 12),
-
-                      // Quick Chips: Rp 50.000 / Rp 100.000 (Active is solid black)
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: displaySuggestions.take(3).map((amt) {
-                          final isSelected = cashReceived.toInt() == amt;
-                          return InkWell(
-                            onTap: () {
-                              _cashReceivedController.text = amt.toString();
-                              setSheetState(() {});
-                              setState(() {});
-                            },
-                            borderRadius: BorderRadius.circular(6),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                              decoration: BoxDecoration(
-                                color: isSelected ? Colors.black : Colors.white,
-                                borderRadius: BorderRadius.circular(6),
-                                border: Border.all(color: Colors.black, width: 1.0),
-                              ),
-                              child: Text(
-                                'Rp ${CurrencyFormatter.formatNumber(amt)}',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w500,
-                                  fontSize: 12,
-                                  color: isSelected ? Colors.white : Colors.black,
-                                ),
-                              ),
-                            ),
-                          );
-                        }).toList(),
-                      ),
-                      const SizedBox(height: 14),
-
-                      // Box 3: Kembalian Pelanggan (Light Green Box)
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                        decoration: BoxDecoration(
-                          color: cashShortage > 0
-                              ? const Color(0xFFFEE2E2)
-                              : const Color(0xFF86EFAC).withValues(alpha: 0.5),
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(
-                            color: cashShortage > 0 ? const Color(0xFFEF4444) : const Color(0xFF22C55E),
-                            width: 1.5,
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              cashShortage > 0 ? 'Kekurangan Uang:' : 'Kembalian Pelanggan',
-                              style: TextStyle(
-                                fontWeight: FontWeight.w500,
-                                fontSize: 12,
-                                color: cashShortage > 0 ? const Color(0xFFDC2626) : const Color(0xFF16A34A),
-                              ),
-                            ),
-                            Text(
-                              'Rp ${CurrencyFormatter.formatNumber(cashShortage > 0 ? cashShortage : cashChange)}',
-                              style: TextStyle(
-                                fontWeight: FontWeight.w600,
-                                fontSize: 12,
-                                color: cashShortage > 0 ? const Color(0xFFDC2626) : const Color(0xFF16A34A),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-
-                      if (requiresOpenShift) ...[
-                        _buildShiftWarningBanner(sheetContext, effectiveBranchId),
-                        const SizedBox(height: 12),
-                      ],
-
-                      // Button: PROSES PEMBAYARAN
-                      ElevatedButton(
-                        key: const Key('cash_sheet_process_button'),
-                        onPressed: _isProcessing || cashShortage > 0 || requiresOpenShift
-                            ? null
-                            : () async {
-                                Navigator.pop(sheetContext);
-                                await _executePaymentProcess(amountDue);
-                              },
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF18181B),
-                          foregroundColor: Colors.white,
-                          disabledBackgroundColor: const Color(0xFF18181B).withValues(alpha: 0.4),
-                          disabledForegroundColor: Colors.white.withValues(alpha: 0.7),
-                          minimumSize: const Size.fromHeight(48),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                        ),
-                        child: _isProcessing
-                            ? const SizedBox(height: 18, width: 18, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                            : const Text(
-                                'PROSES PEMBAYARAN',
-                                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, letterSpacing: 0.5),
-                              ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          },
-        );
-      },
+      builder: (sheetContext) => PaymentCashSheet(
+        ctx: ctx,
+        amountDue: amountDue,
+        cashReceivedController: _cashReceivedController,
+        isProcessing: _isProcessing,
+        formatEditableAmount: _formatEditableAmount,
+        watchShiftForBranch: _watchShiftForBranch,
+        requiresOpenShift: _requiresOpenShift,
+        buildShiftWarningBanner: _buildShiftWarningBanner,
+        onCashInputChanged: () {
+          if (mounted) setState(() {});
+        },
+        onProcessPayment: () async {
+          Navigator.pop(sheetContext);
+          await _executePaymentProcess(amountDue);
+        },
+      ),
     );
-  },
-);
   }
 
   // =========================================================================
   // BOTTOM SHEET 3: QRIS STATIS & DINAMIS
   // =========================================================================
-  void _showQrisSheet(BuildContext context, PaymentContext ctx, double amountDue) {
+  void _showQrisSheet(
+    BuildContext context,
+    PaymentContext ctx,
+    double amountDue,
+  ) {
     final isDynamic = _isDynamicQrisEnabled &&
         _qrisRawPayload != null &&
         QrisService.isValidQrisPayload(_qrisRawPayload);
@@ -1454,212 +899,27 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(14)),
       ),
-      builder: (sheetContext) {
-        return Consumer(
-          builder: (context, ref, _) {
-            final bizState = ref.watch(businessProvider);
-            final effectiveBranchId = ctx.branchId ?? bizState.activeBranchId;
-            final currentShiftByBranchAsync = ref.watch(currentShiftByBranchProvider(effectiveBranchId));
-            final currentShiftGeneralAsync = ref.watch(currentShiftProvider);
-            final currentShiftData = currentShiftByBranchAsync.value ?? currentShiftGeneralAsync.value;
-            final requiresOpenShift = _requiresOpenShift(currentShiftData);
-
-            return SafeArea(
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(20, 12, 20, MediaQuery.of(sheetContext).viewInsets.bottom + 20),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // Drag Handle
-                  Center(
-                    child: Container(
-                      width: 44,
-                      height: 4.5,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFE2E8F0),
-                        borderRadius: BorderRadius.circular(3),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-
-                  // Title & Subtitle
-                  Center(
-                    child: SvgPicture.asset(
-                      'assets/logos/QRIS Logo - Black - zonalogo.com.svg',
-                      height: 24,
-                      fit: BoxFit.contain,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Center(
-                    child: Text(
-                      isDynamic ? 'QRIS DINAMIS' : 'QRIS STATIS',
-                      key: const Key('qris_modal_title'),
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: Colors.black, letterSpacing: 0.5),
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Center(
-                    child: Text(
-                      isDynamic
-                          ? 'Pindai untuk membayar. Nominal otomatis terisi dan terkunci di aplikasi pelanggan.'
-                          : 'Pastikan jumlah yang Anda ketik sesuai\ndengan total pada struk/layar kasir.',
-                      key: const Key('qris_modal_subtitle'),
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w500, color: Color(0xFF6C6B6B), height: 1.3),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-
-                  // Big Centered QR Code
-                  Center(
-                    child: isDynamic && dynamicPayload != null
-                        ? Container(
-                            key: const Key('dynamic_qris_qr_container'),
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: const Color(0xFFE2E8F0)),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.04),
-                                  blurRadius: 10,
-                                  offset: const Offset(0, 4),
-                                ),
-                              ],
-                            ),
-                            child: QrImageView(
-                              key: const Key('dynamic_qris_qr_image'),
-                              data: dynamicPayload,
-                              version: QrVersions.auto,
-                              size: 200,
-                              backgroundColor: Colors.white,
-                              errorCorrectionLevel: QrErrorCorrectLevel.M,
-                            ),
-                          )
-                        : ((_selectedQrisImageUrl != null && _selectedQrisImageUrl!.trim().isNotEmpty)
-                            ? ClipRRect(
-                                borderRadius: BorderRadius.circular(10),
-                                child: AuthenticatedNetworkImage(
-                                  url: _selectedQrisImageUrl!,
-                                  width: 220,
-                                  height: 220,
-                                  fit: BoxFit.contain,
-                                  loadingBuilder: (context, child, loadingProgress) {
-                                    if (loadingProgress == null) return child;
-                                    return Container(
-                                      width: 220,
-                                      height: 220,
-                                      decoration: BoxDecoration(
-                                        color: Colors.white,
-                                        borderRadius: BorderRadius.circular(10),
-                                        border: Border.all(color: const Color(0xFFE2E8F0)),
-                                      ),
-                                      child: Center(
-                                        child: CircularProgressIndicator(
-                                          value: loadingProgress.expectedTotalBytes != null
-                                              ? loadingProgress.cumulativeBytesLoaded / loadingProgress.expectedTotalBytes!
-                                              : null,
-                                          strokeWidth: 2,
-                                          color: const Color(0xFF18181B),
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                  errorBuilder: (_, _, _) => _buildQrCodePattern(),
-                                ),
-                              )
-                            : _buildQrCodePattern()),
-                  ),
-                  const SizedBox(height: 16),
-
-                  // Amount: Rp 50.000
-                  Center(
-                    child: Text(
-                      'Rp ${CurrencyFormatter.formatNumber(amountDue)}',
-                      key: const Key('qris_modal_amount_text'),
-                      style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w800, color: Colors.black, letterSpacing: -0.5),
-                    ),
-                  ),
-                  if (ctx.isDownPayment) ...[
-                    const SizedBox(height: 4),
-                    Center(
-                      child: Text(
-                        'DP dari Total Sewa ${CurrencyFormatter.format(ctx.effectiveContractTotal)} • Sisa ${CurrencyFormatter.format(ctx.remainingAfterCurrentPayment)}',
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 16),
-
-                  _buildNonCashReferenceSection(),
-                  const SizedBox(height: 16),
-
-                  if (requiresOpenShift) ...[
-                    _buildShiftWarningBanner(sheetContext, effectiveBranchId),
-                    const SizedBox(height: 12),
-                  ],
-
-                  // Button: PROSES PEMBAYARAN
-                  ElevatedButton(
-                    key: const Key('qris_sheet_process_button'),
-                    onPressed: _isProcessing || requiresOpenShift
-                        ? null
-                        : () async {
-                            Navigator.pop(sheetContext);
-                            await _executePaymentProcess(amountDue);
-                          },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF18181B),
-                      foregroundColor: Colors.white,
-                      disabledBackgroundColor: const Color(0xFF18181B).withValues(alpha: 0.4),
-                      disabledForegroundColor: Colors.white.withValues(alpha: 0.7),
-                      minimumSize: const Size.fromHeight(48),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    ),
-                    child: _isProcessing
-                        ? const SizedBox(height: 18, width: 18, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                        : const Text(
-                            'PROSES PEMBAYARAN',
-                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, letterSpacing: 0.5),
-                          ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  },
-);
-  }
-
-  Widget _buildQrCodePattern() {
-    return Container(
-      width: 220,
-      height: 220,
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-      ),
-      child: const Center(
-        child: Icon(Icons.qr_code_2_rounded, size: 190, color: Colors.black),
+      builder: (sheetContext) => PaymentQrisSheet(
+        ctx: ctx,
+        amountDue: amountDue,
+        isDynamic: isDynamic,
+        dynamicPayload: dynamicPayload,
+        selectedQrisImageUrl: _selectedQrisImageUrl,
+        isProcessing: _isProcessing,
+        nonCashReferenceSection: _buildNonCashReferenceSection(),
+        watchShiftForBranch: _watchShiftForBranch,
+        requiresOpenShift: _requiresOpenShift,
+        buildShiftWarningBanner: _buildShiftWarningBanner,
+        onProcessPayment: () async {
+          Navigator.pop(sheetContext);
+          await _executePaymentProcess(amountDue);
+        },
       ),
     );
   }
 
   // =========================================================================
-  // BOTTOM SHEET 4: PEMBAYARAN LAINYA (MATCHING IMAGE 5)
+  // BOTTOM SHEET 4: PEMBAYARAN LAINNYA
   // =========================================================================
   void _showEwalletSheet(
     BuildContext context,
@@ -1681,231 +941,57 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(14)),
       ),
-      builder: (sheetContext) {
-        return Consumer(
-          builder: (context, ref, _) {
-            final bizState = ref.watch(businessProvider);
-            final effectiveBranchId = ctx.branchId ?? bizState.activeBranchId;
-            final currentShiftByBranchAsync = ref.watch(currentShiftByBranchProvider(effectiveBranchId));
-            final currentShiftGeneralAsync = ref.watch(currentShiftProvider);
-            final currentShiftData = currentShiftByBranchAsync.value ?? currentShiftGeneralAsync.value;
-            final requiresOpenShift = _requiresOpenShift(currentShiftData);
-
-            return StatefulBuilder(
-              builder: (context, setSheetState) {
-            final activeEwalletTiles = <Widget>[
-              if (isShopeePayEnabled) _buildEwalletTile('ShopeePay', _buildShopeeBadge(), setSheetState, paymentMethods),
-              if (isDanaEnabled) _buildEwalletTile('DANA', _buildDanaBadge(), setSheetState, paymentMethods),
-              if (isGopayEnabled) _buildEwalletTile('GoPay', _buildGopayBadge(), setSheetState, paymentMethods),
-              if (isOvoEnabled) _buildEwalletTile('OVO', _buildOvoBadge(), setSheetState, paymentMethods),
-              if (isLinkAjaEnabled) _buildEwalletTile('LinkAja!', _buildLinkAjaBadge(), setSheetState, paymentMethods),
-            ];
-
-            final activeBankTiles = <Widget>[
-              if (isBankTransferEnabled) ...[
-                _buildEwalletTile('BCA', _buildBankBadge('BCA'), setSheetState, paymentMethods),
-                _buildEwalletTile('Mandiri', _buildBankBadge('Mandiri'), setSheetState, paymentMethods),
-                _buildEwalletTile('BRI', _buildBankBadge('BRI'), setSheetState, paymentMethods),
-                _buildEwalletTile('BNI', _buildBankBadge('BNI'), setSheetState, paymentMethods),
-              ],
-            ];
-
-            final availableOptionIds = <String>[
-              if (isShopeePayEnabled) 'ShopeePay',
-              if (isDanaEnabled) 'DANA',
-              if (isGopayEnabled) 'GoPay',
-              if (isOvoEnabled) 'OVO',
-              if (isLinkAjaEnabled) 'LinkAja!',
-              if (isBankTransferEnabled) ...['BCA', 'Mandiri', 'BRI', 'BNI'],
-            ];
-
-            if (!availableOptionIds.contains(_selectedEwallet) && availableOptionIds.isNotEmpty) {
-              _selectedEwallet = availableOptionIds.first;
-              _applySelectedPaymentOption(_selectedEwallet, paymentMethods);
-            }
-
-            return SafeArea(
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(20, 12, 20, MediaQuery.of(sheetContext).viewInsets.bottom + 20),
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      // Drag Handle
-                      Center(
-                        child: Container(
-                          width: 44,
-                          height: 4.5,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFE2E8F0),
-                            borderRadius: BorderRadius.circular(3),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-
-                      // Title: PEMBAYARAN LAINNYA
-                      const Center(
-                        child: Text(
-                          'PEMBAYARAN LAINNYA',
-                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.black, letterSpacing: 0.5),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-
-                      // Dompet Digital (E-Wallet) Box
-                      if (isEwalletMasterEnabled && activeEwalletTiles.isNotEmpty) ...[
-                        Container(
-                          padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: const Color(0xFF71717A)),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'Dompet Digital',
-                                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.black),
-                              ),
-                              const SizedBox(height: 12),
-                              _buildDynamicTileGrid(activeEwalletTiles, columns: 3),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-                      ],
-
-                      // Bank Transfer Card Box
-                      if (isBankTransferEnabled && activeBankTiles.isNotEmpty) ...[
-                        Container(
-                          padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: const Color(0xFF71717A)),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'Transfer Bank',
-                                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.black),
-                              ),
-                              const SizedBox(height: 12),
-                              _buildDynamicTileGrid(activeBankTiles, columns: 2),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 24),
-                      ],
-
-                      if ((!isEwalletMasterEnabled || activeEwalletTiles.isEmpty) && (!isBankTransferEnabled || activeBankTiles.isEmpty)) ...[
-                        Container(
-                          padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFFEF2F2),
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: const Color(0xFFEF4444)),
-                          ),
-                          child: const Center(
-                            child: Text(
-                              'Tidak ada metode pembayaran lainnya yang aktif.',
-                              style: TextStyle(color: Color(0xFFDC2626), fontSize: 12, fontWeight: FontWeight.bold),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                      ],
-
-                      if (availableOptionIds.isNotEmpty) ...[
-                        _buildNonCashReferenceSection(),
-                        const SizedBox(height: 16),
-                      ],
-
-                      if (requiresOpenShift) ...[
-                        _buildShiftWarningBanner(sheetContext, effectiveBranchId),
-                        const SizedBox(height: 12),
-                      ],
-
-                      // Button: PROSES PEMBAYARAN
-                      ElevatedButton(
-                        key: const Key('ewallet_sheet_process_button'),
-                        onPressed: (_isProcessing || availableOptionIds.isEmpty || requiresOpenShift)
-                            ? null
-                            : () async {
-                                Navigator.pop(sheetContext);
-                                await _executePaymentProcess(amountDue);
-                              },
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF18181B),
-                          foregroundColor: Colors.white,
-                          disabledBackgroundColor: const Color(0xFF18181B).withValues(alpha: 0.4),
-                          disabledForegroundColor: Colors.white.withValues(alpha: 0.7),
-                          minimumSize: const Size.fromHeight(48),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                        ),
-                        child: _isProcessing
-                            ? const SizedBox(height: 18, width: 18, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                            : const Text(
-                                'PROSES PEMBAYARAN',
-                                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, letterSpacing: 0.5),
-                              ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          },
-        );
-      },
+      builder: (sheetContext) => PaymentEwalletBankSheet(
+        ctx: ctx,
+        paymentMethods: paymentMethods,
+        isEwalletMasterEnabled: isEwalletMasterEnabled,
+        isBankTransferEnabled: isBankTransferEnabled,
+        isShopeePayEnabled: isShopeePayEnabled,
+        isDanaEnabled: isDanaEnabled,
+        isLinkAjaEnabled: isLinkAjaEnabled,
+        isOvoEnabled: isOvoEnabled,
+        isGopayEnabled: isGopayEnabled,
+        isProcessing: _isProcessing,
+        getSelectedOption: () => _selectedEwallet,
+        onSelectOption: (id) {
+          _selectedEwallet = id;
+          _applySelectedPaymentOption(id, paymentMethods);
+        },
+        nonCashReferenceSection: _buildNonCashReferenceSection(),
+        watchShiftForBranch: _watchShiftForBranch,
+        requiresOpenShift: _requiresOpenShift,
+        buildShiftWarningBanner: _buildShiftWarningBanner,
+        onProcessPayment: () async {
+          Navigator.pop(sheetContext);
+          await _executePaymentProcess(amountDue);
+        },
+      ),
     );
-  },
-);
-  }
-
-  Widget _buildDynamicTileGrid(List<Widget> tiles, {int columns = 3}) {
-    final rows = <Widget>[];
-    for (int i = 0; i < tiles.length; i += columns) {
-      final end = (i + columns < tiles.length) ? i + columns : tiles.length;
-      final rowItems = tiles.sublist(i, end);
-      rows.add(
-        Row(
-          children: [
-            for (int j = 0; j < rowItems.length; j++) ...[
-              if (j > 0) const SizedBox(width: 8),
-              Expanded(child: rowItems[j]),
-            ],
-            for (int k = rowItems.length; k < columns; k++) ...[
-              const SizedBox(width: 8),
-              const Expanded(child: SizedBox()),
-            ],
-          ],
-        ),
-      );
-      if (end < tiles.length) {
-        rows.add(const SizedBox(height: 8));
-      }
-    }
-    return Column(children: rows);
   }
 
   String _mapProviderToCode(String id) {
     final cleanId = id.replaceAll('!', '').trim().toUpperCase();
     switch (cleanId) {
-      case 'SHOPEEPAY': return 'SHOPEEPAY';
-      case 'DANA': return 'DANA';
-      case 'GOPAY': return 'GOPAY';
-      case 'OVO': return 'OVO';
-      case 'LINKAJA': return 'LINKAJA';
-      case 'BCA': return 'BCA';
-      case 'MANDIRI': return 'MANDIRI';
-      case 'BRI': return 'BRI';
-      case 'BNI': return 'BNI';
-      default: return 'TRANSFER';
+      case 'SHOPEEPAY':
+        return 'SHOPEEPAY';
+      case 'DANA':
+        return 'DANA';
+      case 'GOPAY':
+        return 'GOPAY';
+      case 'OVO':
+        return 'OVO';
+      case 'LINKAJA':
+        return 'LINKAJA';
+      case 'BCA':
+        return 'BCA';
+      case 'MANDIRI':
+        return 'MANDIRI';
+      case 'BRI':
+        return 'BRI';
+      case 'BNI':
+        return 'BNI';
+      default:
+        return 'TRANSFER';
     }
   }
 
@@ -1922,114 +1008,24 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
 
     if (matched != null) {
       _selectedMethodId = matched['id'] as int?;
-      _selectedMethodCode = (matched['code'] ?? targetCode).toString().toUpperCase();
+      _selectedMethodCode = (matched['code'] ?? targetCode)
+          .toString()
+          .toUpperCase();
       _selectedMethodName = matched['name'] ?? optionId;
     } else {
       const bankCodes = {'BCA', 'MANDIRI', 'BRI', 'BNI', 'TRANSFER'};
       final transferMethod = bankCodes.contains(targetCode)
           ? paymentMethods
-              .where((m) => (m['code'] ?? '').toString().toUpperCase() == 'TRANSFER')
-              .firstOrNull
+                .where(
+                  (m) =>
+                      (m['code'] ?? '').toString().toUpperCase() == 'TRANSFER',
+                )
+                .firstOrNull
           : null;
       _selectedMethodId = transferMethod?['id'] as int?;
       _selectedMethodCode = targetCode;
       _selectedMethodName = optionId;
     }
-  }
-
-  Widget _buildEwalletTile(
-    String id,
-    Widget badge,
-    void Function(void Function()) setSheetState,
-    List<Map<String, dynamic>> paymentMethods,
-  ) {
-    final isSelected = _selectedEwallet == id;
-    return InkWell(
-      key: ValueKey('tile_$id'),
-      onTap: () {
-        setSheetState(() {
-          _selectedEwallet = id;
-          _applySelectedPaymentOption(id, paymentMethods);
-        });
-        setState(() {
-          _selectedEwallet = id;
-          _applySelectedPaymentOption(id, paymentMethods);
-        });
-      },
-      borderRadius: BorderRadius.circular(8),
-      child: Container(
-        height: 48,
-        decoration: BoxDecoration(
-          color: isSelected ? const Color(0xFFF1F5F9) : const Color(0xFFF8FAFC),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: isSelected ? Colors.black : const Color(0xFFE2E8F0),
-            width: isSelected ? 1.5 : 1.0,
-          ),
-        ),
-        child: Center(child: badge),
-      ),
-    );
-  }
-
-  Widget _buildBankBadge(String name) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        const Icon(Icons.account_balance_rounded, size: 15, color: Color(0xFF1E293B)),
-        const SizedBox(width: 6),
-        Text(
-          name,
-          style: const TextStyle(
-            fontWeight: FontWeight.w800,
-            color: Color(0xFF0F172A),
-            fontSize: 12,
-            letterSpacing: 0.3,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildShopeeBadge() {
-    return SvgPicture.asset(
-      'assets/logos/ShopeePay Logo - Colored - zonalogo.com.svg',
-      height: 20,
-      fit: BoxFit.contain,
-    );
-  }
-
-  Widget _buildDanaBadge() {
-    return SvgPicture.asset(
-      'assets/logos/Dana Logo - Colored - zonalogo.com.svg',
-      height: 18,
-      fit: BoxFit.contain,
-    );
-  }
-
-  Widget _buildGopayBadge() {
-    return SvgPicture.asset(
-      'assets/logos/GoPay Logo - Colored - zonalogo.com.svg',
-      height: 18,
-      fit: BoxFit.contain,
-    );
-  }
-
-  Widget _buildOvoBadge() {
-    return SvgPicture.asset(
-      'assets/logos/OVO Logo - Colored - zonalogo.com.svg',
-      height: 18,
-      fit: BoxFit.contain,
-    );
-  }
-
-  Widget _buildLinkAjaBadge() {
-    return SvgPicture.asset(
-      'assets/logos/LinkAja Logo - Colored - zonalogo.com.svg',
-      height: 18,
-      fit: BoxFit.contain,
-    );
   }
 
   // =========================================================================
@@ -2238,7 +1234,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
     final ctx = widget.paymentContext;
     final isDp = ctx.isDownPayment || result.status == PaymentStatus.partial;
 
-    return _PaymentSuccessView(
+    return PaymentSuccessView(
       result: result,
       displayMethodName: displayMethodName,
       isCash: isCash,
@@ -2347,478 +1343,5 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
         SnackBar(content: Text('Gagal mencetak struk: $e'), backgroundColor: AppColors.danger),
       );
     }
-  }
-}
-
-
-class _PaymentSuccessView extends StatefulWidget {
-  final PaymentResult result;
-  final String displayMethodName;
-  final bool isCash;
-  final bool isDownPayment;
-  final bool isHandoverSettlement;
-  final double contractTotalAmount;
-  final double remainingBalance;
-  final VoidCallback onPrintReceipt;
-  final VoidCallback? onShareReceipt;
-  final VoidCallback onDone;
-
-  const _PaymentSuccessView({
-    required this.result,
-    required this.displayMethodName,
-    required this.isCash,
-    this.isDownPayment = false,
-    this.isHandoverSettlement = false,
-    this.contractTotalAmount = 0.0,
-    this.remainingBalance = 0.0,
-    required this.onPrintReceipt,
-    this.onShareReceipt,
-    required this.onDone,
-  });
-
-  @override
-  State<_PaymentSuccessView> createState() => _PaymentSuccessViewState();
-}
-
-typedef _StaggerTrack = ({
-  Animation<double> fade,
-  Animation<Offset> slide,
-});
-
-class _PaymentSuccessViewState extends State<_PaymentSuccessView>
-    with SingleTickerProviderStateMixin {
-  static const int _totalDurationMs = 700;
-
-  late final AnimationController _entranceController;
-  late final _StaggerTrack _headerTrack;
-  late final _StaggerTrack _cardTrack;
-  late final _StaggerTrack _actionsTrack;
-
-  @override
-  void initState() {
-    super.initState();
-    HapticFeedback.mediumImpact();
-    _entranceController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: _totalDurationMs),
-    );
-
-    _headerTrack = _createStaggeredTrack(300, 560);
-    _cardTrack = _createStaggeredTrack(370, 630);
-    _actionsTrack = _createStaggeredTrack(440, 700);
-
-    _entranceController.forward();
-  }
-
-  _StaggerTrack _createStaggeredTrack(int startMs, int endMs) {
-    final curve = CurvedAnimation(
-      parent: _entranceController,
-      curve: Interval(
-        startMs / _totalDurationMs,
-        endMs / _totalDurationMs,
-        curve: Curves.easeOutCubic,
-      ),
-    );
-    return (
-      fade: Tween<double>(begin: 0.0, end: 1.0).animate(curve),
-      slide: Tween<Offset>(
-        begin: const Offset(0, 0.06),
-        end: Offset.zero,
-      ).animate(curve),
-    );
-  }
-
-  @override
-  void dispose() {
-    _entranceController.dispose();
-    super.dispose();
-  }
-
-  Widget _buildStaggeredItem({
-    required _StaggerTrack track,
-    required Widget child,
-  }) {
-    return FadeTransition(
-      opacity: track.fade,
-      child: SlideTransition(position: track.slide, child: child),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final result = widget.result;
-
-    return SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Center(
-            child: Container(
-              key: const Key('payment_success_squircle_badge'),
-              width: 64,
-              height: 64,
-              decoration: BoxDecoration(
-                color: const Color(0xFFECFDF5),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: const Color(0xFFA7F3D0),
-                  width: 1,
-                ),
-              ),
-              alignment: Alignment.center,
-              child: const Icon(
-                Icons.check_rounded,
-                size: 32,
-                color: Color(0xFF059669),
-              ),
-            ),
-          ),
-          const SizedBox(height: 18),
-          _buildStaggeredItem(
-            track: _headerTrack,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  widget.isHandoverSettlement
-                      ? 'Pembayaran Lunas & Unit Diserahkan'
-                      : 'Pembayaran Berhasil Dicatat!',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 18,
-                    color: Color(0xFF0F172A),
-                    letterSpacing: -0.3,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  widget.isHandoverSettlement
-                      ? 'Unit telah diserahkan dan kini aktif di daftar Sewa Aktif.'
-                      : (widget.isDownPayment
-                          ? 'DP booking terjadwal berhasil dicatat.'
-                          : 'Pembayaran sewa unit berhasil diselesaikan.'),
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    color: Color(0xFF64748B),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 24),
-          _buildStaggeredItem(
-            track: _cardTrack,
-            child: Container(
-              padding: const EdgeInsets.all(18),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF8FAFC),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (result.receiptNumber != null) ...[
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text(
-                          'No. Struk',
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: Color(0xFF64748B),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Flexible(
-                          child: Text(
-                            result.receiptNumber!,
-                            textAlign: TextAlign.end,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color: Color(0xFF0F172A),
-                              fontFeatures: [FontFeature.tabularFigures()],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const Divider(height: 20, color: Color(0xFFE2E8F0)),
-                  ],
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text(
-                        'Metode Pembayaran',
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: Color(0xFF64748B),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Text(
-                          widget.displayMethodName,
-                          textAlign: TextAlign.end,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFF0F172A),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text(
-                        'Total Dibayar',
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: Color(0xFF64748B),
-                        ),
-                      ),
-                      Text(
-                        CurrencyFormatter.format(result.amountPaid),
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFF0F172A),
-                          fontFeatures: [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (widget.isDownPayment) ...[
-                    const SizedBox(height: 10),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text(
-                          'Total Sewa',
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: Color(0xFF64748B),
-                          ),
-                        ),
-                        Text(
-                          CurrencyFormatter.format(widget.contractTotalAmount),
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFF0F172A),
-                            fontFeatures: [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text(
-                          'Sisa Tagihan (Saat Ambil Unit)',
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: Color(0xFF64748B),
-                          ),
-                        ),
-                        Text(
-                          CurrencyFormatter.format(widget.remainingBalance),
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            color: Color(0xFF0F172A),
-                            fontFeatures: [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                  if (widget.isCash) ...[
-                    const SizedBox(height: 10),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text(
-                          'Tunai Diterima',
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: Color(0xFF64748B),
-                          ),
-                        ),
-                        Text(
-                          CurrencyFormatter.format(result.cashReceived),
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFF0F172A),
-                            fontFeatures: [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text(
-                          'Kembalian',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFF059669),
-                          ),
-                        ),
-                        Text(
-                          CurrencyFormatter.format(result.cashChange),
-                          style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                            color: Color(0xFF059669),
-                            fontFeatures: [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                  if (!widget.isCash || widget.isDownPayment || widget.isHandoverSettlement) ...[
-                    const SizedBox(height: 10),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          widget.isHandoverSettlement ? 'Status Sewa' : 'Status',
-                          style: const TextStyle(
-                            fontSize: 13,
-                            color: Color(0xFF64748B),
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: widget.isDownPayment
-                                ? const Color(0xFFFFFBEB)
-                                : const Color(0xFFECFDF5),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            widget.isDownPayment
-                                ? 'DP DIBAYAR'
-                                : (widget.isHandoverSettlement
-                                    ? 'AKTIF DISEWA'
-                                    : 'LUNAS OTOMATIS'),
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: widget.isDownPayment
-                                  ? const Color(0xFFB45309)
-                                  : const Color(0xFF047857),
-                              letterSpacing: 0.3,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 24),
-          _buildStaggeredItem(
-            track: _actionsTrack,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SizedBox(
-                  height: 48,
-                  child: ElevatedButton.icon(
-                    key: const Key('print_payment_receipt_button'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF0F172A),
-                      foregroundColor: const Color(0xFFFFFFFF),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      elevation: 0,
-                    ),
-                    icon: const Icon(Icons.print_outlined, size: 18),
-                    label: const Text(
-                      'Cetak Struk Transaksi',
-                      style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-                    ),
-                    onPressed: widget.onPrintReceipt,
-                  ),
-                ),
-                if (widget.onShareReceipt != null) ...[
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    height: 48,
-                    child: OutlinedButton.icon(
-                      key: const Key('share_payment_receipt_button'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: const Color(0xFF0F172A),
-                        backgroundColor: const Color(0xFFFFFFFF),
-                        side: const BorderSide(
-                          color: Color(0xFFE2E8F0),
-                          width: 1,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        elevation: 0,
-                      ),
-                      icon: const Icon(Icons.share_outlined, size: 18),
-                      label: const Text(
-                        'Bagikan Struk',
-                        style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-                      ),
-                      onPressed: widget.onShareReceipt,
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 10),
-                SizedBox(
-                  height: 48,
-                  child: OutlinedButton(
-                    key: const Key('payment_success_done_button'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: const Color(0xFF475569),
-                      backgroundColor: const Color(0xFFF8FAFC),
-                      side: const BorderSide(
-                        color: Color(0xFFE2E8F0),
-                        width: 1,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      elevation: 0,
-                    ),
-                    onPressed: widget.onDone,
-                    child: const Text(
-                      'Selesai',
-                      style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
   }
 }

@@ -12,13 +12,7 @@ import '../../../core/widgets/skeleton_loading.dart';
 import '../../../core/widgets/spotlight_tour_overlay.dart';
 import '../../../shared/widgets/status_badge.dart';
 import '../../auth/providers/business_provider.dart';
-import '../../payments/models/payment_context.dart';
-import '../../payments/presentation/payment_page.dart';
 import '../../cashier/presentation/pos_transaction_detail_sheet.dart';
-import '../../cashier/providers/cashier_provider.dart';
-import '../../printer/providers/printer_provider.dart';
-import '../../../core/services/thermal_printer_service.dart';
-import '../../../shared/widgets/thermal_receipt_preview_dialog.dart';
 import '../providers/booking_provider.dart';
 import '../utils/booking_priority.dart';
 import 'direct_rental_screen.dart';
@@ -72,8 +66,10 @@ class _BookingsScreenState extends ConsumerState<BookingsScreen> {
   int _currentBookingPage = 1;
   bool _hasMoreBookings = true;
   bool _isLoadingMoreBookings = false;
+  int _paginationGeneration = 0;
 
   void _resetBookingPagination() {
+    _paginationGeneration++;
     _extraBookings.clear();
     _currentBookingPage = 1;
     _hasMoreBookings = true;
@@ -92,6 +88,7 @@ class _BookingsScreenState extends ConsumerState<BookingsScreen> {
       final repo = ref.read(bookingRepositoryProvider);
       final status = ref.read(bookingFilterStatusProvider);
       final searchQuery = ref.read(bookingSearchQueryProvider);
+      final gen = _paginationGeneration;
 
       setState(() => _isLoadingMoreBookings = true);
       try {
@@ -102,9 +99,10 @@ class _BookingsScreenState extends ConsumerState<BookingsScreen> {
           branchId: bizState.activeBranchId,
           allBranches: bizState.isConsolidated,
           page: nextPage,
+          perPage: 50,
         );
 
-        if (mounted) {
+        if (mounted && gen == _paginationGeneration) {
           setState(() {
             _currentBookingPage = nextPage;
             _hasMoreBookings = res.hasMore;
@@ -113,7 +111,9 @@ class _BookingsScreenState extends ConsumerState<BookingsScreen> {
           });
         }
       } catch (e) {
-        if (mounted) setState(() => _isLoadingMoreBookings = false);
+        if (mounted && gen == _paginationGeneration) {
+          setState(() => _isLoadingMoreBookings = false);
+        }
       }
     }
   }
@@ -189,6 +189,10 @@ class _BookingsScreenState extends ConsumerState<BookingsScreen> {
           ScreenTourManager.controller.hostContext == context) {
         ScreenTourManager.dismissActiveTour();
       }
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _handleBookingsVisibilityTick();
+      });
     }
   }
 
@@ -308,6 +312,16 @@ class _BookingsScreenState extends ConsumerState<BookingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<(int?, int?, bool)>(
+      businessProvider.select(
+        (s) => (s.activeBusinessId, s.activeBranchId, s.isConsolidated),
+      ),
+      (prev, next) {
+        if (prev != next) {
+          setState(_resetBookingPagination);
+        }
+      },
+    );
     final currentFilter = ref.watch(bookingFilterStatusProvider);
     final bookingsAsync = ref.watch(bookingsListProvider);
     final currentSearch = ref.watch(bookingSearchQueryProvider);
@@ -339,7 +353,10 @@ class _BookingsScreenState extends ConsumerState<BookingsScreen> {
           ),
           IconButton(
             icon: const Icon(Icons.refresh_rounded),
-            onPressed: () => ref.refresh(bookingsListProvider),
+            onPressed: () {
+              setState(_resetBookingPagination);
+              ref.invalidate(bookingsListProvider);
+            },
           ),
         ],
       ),
@@ -512,7 +529,14 @@ class _BookingsScreenState extends ConsumerState<BookingsScreen> {
                   );
                 }
 
-                final combinedBookings = [...bookings, ..._extraBookings];
+                final seenIds = <dynamic>{};
+                final combinedBookings = <Map<String, dynamic>>[];
+                for (final entry in [...bookings, ..._extraBookings]) {
+                  final id = entry['id'] ?? entry['booking_id'];
+                  if (id == null || seenIds.add(id)) {
+                    combinedBookings.add(entry);
+                  }
+                }
                 final now = DateTime.now();
                 combinedBookings.sort(
                   (a, b) => bookingPriorityComparator(a, b, now),
@@ -1416,11 +1440,12 @@ class _BookingsScreenState extends ConsumerState<BookingsScreen> {
                                           ),
                                         ),
                                       ),
-                                      onPressed: () => _printBookingReceipt(
-                                        context,
-                                        ref,
-                                        item,
-                                      ),
+                                      onPressed: () =>
+                                          RentalQueueActions.printBookingReceipt(
+                                            context,
+                                            ref,
+                                            item,
+                                          ),
                                       child: const Text(
                                         'Cetak Struk',
                                         style: TextStyle(
@@ -1449,8 +1474,12 @@ class _BookingsScreenState extends ConsumerState<BookingsScreen> {
                                           ),
                                           elevation: 0,
                                         ),
-                                        onPressed: () =>
-                                            _openPosPaymentModal(context, item),
+                                        onPressed: () => RentalQueueActions
+                                            .openPosPaymentModal(
+                                              context,
+                                              ref,
+                                              item,
+                                            ),
                                         child: const Text(
                                           'Bayar Denda',
                                           style: TextStyle(
@@ -1586,8 +1615,12 @@ class _BookingsScreenState extends ConsumerState<BookingsScreen> {
                                           ),
                                           elevation: 0,
                                         ),
-                                        onPressed: () =>
-                                            _openPosPaymentModal(context, item),
+                                        onPressed: () => RentalQueueActions
+                                            .openPosPaymentModal(
+                                              context,
+                                              ref,
+                                              item,
+                                            ),
                                         child: const Text(
                                           'Bayar',
                                           style: TextStyle(
@@ -1614,11 +1647,12 @@ class _BookingsScreenState extends ConsumerState<BookingsScreen> {
                                           ),
                                         ),
                                       ),
-                                      onPressed: () => _printBookingReceipt(
-                                        context,
-                                        ref,
-                                        item,
-                                      ),
+                                      onPressed: () =>
+                                          RentalQueueActions.printBookingReceipt(
+                                            context,
+                                            ref,
+                                            item,
+                                          ),
                                       child: const Text(
                                         'Cetak Struk',
                                         style: TextStyle(
@@ -1731,125 +1765,9 @@ class _BookingsScreenState extends ConsumerState<BookingsScreen> {
       builder: (ctx) => PosTransactionDetailSheet(
         booking: booking,
         onPaymentRequested: (activeBooking) =>
-            _openPosPaymentModal(context, activeBooking),
+            RentalQueueActions.openPosPaymentModal(context, ref, activeBooking),
       ),
     );
-  }
-
-  void _openPosPaymentModal(
-    BuildContext context,
-    Map<String, dynamic> booking,
-  ) {
-    final returnInspection =
-        booking['return_inspection'] as Map? ??
-        booking['returnInspection'] as Map? ??
-        {};
-    final totalPenaltyDue = CurrencyFormatter.parse(
-      returnInspection['total_penalty'] ??
-          returnInspection['late_fee'] ??
-          returnInspection['penalty_amount'] ??
-          booking['total_penalty'] ??
-          booking['penalty_amount'] ??
-          booking['late_fee'] ??
-          0,
-    );
-    final payments = (booking['payments'] as List?) ?? [];
-    double penaltyPaid = 0.0;
-    for (final p in payments) {
-      if (p['status']?.toString().toLowerCase() == 'void') continue;
-      if (p['type']?.toString().toLowerCase() == 'penalty') {
-        penaltyPaid += CurrencyFormatter.parse(p['amount']);
-      }
-    }
-    final remainingPenalty = (totalPenaltyDue - penaltyPaid).clamp(
-      0.0,
-      double.infinity,
-    );
-
-    final totalBill = CurrencyFormatter.parse(booking['total_bill']);
-    double rentalPaid = 0.0;
-    for (final p in payments) {
-      if (p['status']?.toString().toLowerCase() == 'void') continue;
-      final pt = p['type']?.toString().toLowerCase();
-      if (pt == 'settlement' ||
-          pt == 'dp' ||
-          pt == 'extension' ||
-          pt == 'rental' ||
-          pt == 'exchange') {
-        rentalPaid += CurrencyFormatter.parse(p['amount']);
-      }
-    }
-    final remainingRental = (totalBill - rentalPaid).clamp(
-      0.0,
-      double.infinity,
-    );
-
-    final isPenaltyTarget = remainingRental <= 0 && remainingPenalty > 0;
-    final paymentContext = isPenaltyTarget
-        ? PaymentContext.penalty(booking: booking, penaltyDue: remainingPenalty)
-        : PaymentContext.settlement(
-            booking: booking,
-            remainingDue: remainingRental > 0
-                ? remainingRental
-                : (remainingPenalty > 0 ? remainingPenalty : totalBill),
-          );
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => PaymentPage(
-        paymentContext: paymentContext,
-        isModal: true,
-        onPaymentSuccess: () {
-          ref.invalidate(bookingsListProvider);
-        },
-      ),
-    );
-  }
-
-  void _printBookingReceipt(
-    BuildContext context,
-    WidgetRef ref,
-    Map<String, dynamic> booking,
-  ) async {
-    try {
-      final payments = (booking['payments'] as List?) ?? [];
-      final latestTx = payments.isNotEmpty ? payments.last : null;
-      final receiptId =
-          latestTx?['receipt_number'] ?? latestTx?['id'] ?? booking['id'];
-
-      final repo = ref.read(cashierRepositoryProvider);
-      final receiptData = await repo.fetchReceipt(receiptId);
-
-      if (!context.mounted) return;
-      final bizState = ref.read(businessProvider);
-      final printerSettings = ref.read(printerProvider).settings;
-      final document = ReceiptDocumentData.fromTransaction(
-        business: bizState,
-        booking: booking,
-        receiptData: receiptData,
-        settings: printerSettings,
-        title: 'STRUK TRANSAKSI SEWA',
-        isReprint: true,
-      );
-
-      showDialog(
-        context: context,
-        builder: (ctx) => ThermalReceiptPreviewDialog.fromDocument(
-          title: 'Struk Transaksi Sewa',
-          document: document,
-        ),
-      );
-    } catch (e) {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Gagal memuat struk: $e'),
-          backgroundColor: AppColors.danger,
-        ),
-      );
-    }
   }
 
   void _showExtendDialog(

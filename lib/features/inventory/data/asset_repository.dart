@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/models/paginated_result.dart';
 import '../../../core/network/api_client.dart';
+import '../../../core/utils/idempotency_helper.dart';
 
 class AssetRepository {
   final Dio _dio;
@@ -360,15 +361,28 @@ class AssetRepository {
   Future<Map<String, dynamic>> bulkImportInventory({
     required List<Map<String, dynamic>> items,
     int? branchId,
+    String? idempotencyKey,
   }) async {
+    final trimmedKey = idempotencyKey?.trim();
+    final effectiveKey = (trimmedKey != null && trimmedKey.isNotEmpty)
+        ? trimmedKey
+        : IdempotencyHelper.generateUuidV4();
     final payload = <String, dynamic>{
       'items': items,
       'branch_id': ?branchId,
+      'idempotency_key': effectiveKey,
     };
+    final headers = <String, dynamic>{
+      'X-Idempotency-Key': effectiveKey,
+    };
+    if (branchId != null) {
+      headers['X-Branch-Id'] = branchId.toString();
+    }
     final response = await _dio.post(
       ApiConstants.inventoryBulkImport,
       data: payload,
       options: Options(
+        headers: headers,
         sendTimeout: const Duration(seconds: 45),
         receiveTimeout: const Duration(seconds: 45),
       ),

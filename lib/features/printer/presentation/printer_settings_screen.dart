@@ -784,7 +784,7 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen> {
             final isCurrent = state.connectedDevice?.address == device.address &&
                 state.status == PrinterConnectionStatus.connected;
             final isConnectingThis = state.isConnecting &&
-                state.connectedDevice?.address == device.address;
+                state.connectingDeviceAddress == device.address;
 
             return Container(
               margin: const EdgeInsets.only(bottom: 8),

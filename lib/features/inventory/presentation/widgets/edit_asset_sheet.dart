@@ -64,7 +64,9 @@ class _EditAssetSheetState extends ConsumerState<EditAssetSheet> {
     final rawModel = widget.asset['model'];
     final model = rawModel is Map ? Map<String, dynamic>.from(rawModel) : null;
     final modelName = model?['name']?.toString() ?? 'Item Rental';
-    final isLocked = _status != 'ready' && _status != 'maintenance';
+    final originalStatus = widget.asset['status']?.toString() ?? 'ready';
+    final isLocked =
+        originalStatus != 'ready' && originalStatus != 'maintenance';
     final bool hasSerial = model == null || model['has_serial_number'] != false;
     final bizState = ref.watch(businessProvider);
     final bizCategories = bizState.activeBusinessCategories;
@@ -109,34 +111,29 @@ class _EditAssetSheetState extends ConsumerState<EditAssetSheet> {
               DropdownButtonFormField<String>(
                 initialValue: _status,
                 decoration: airyAssetInputDecoration(),
-                items: [
-                  const DropdownMenuItem(
-                    value: 'ready',
-                    child: Text('Siap Sewa (Ready)'),
-                  ),
-                  const DropdownMenuItem(
-                    value: 'rented',
-                    child: Text('Sedang Sewa (Rented)'),
-                  ),
-                  const DropdownMenuItem(
-                    value: 'maintenance',
-                    child: Text('Dalam Perawatan (Maintenance)'),
-                  ),
-                  const DropdownMenuItem(
-                    value: 'in_transit',
-                    child: Text('Dalam Mutasi / Transfer'),
-                  ),
-                  if (![
-                    'ready',
-                    'rented',
-                    'maintenance',
-                    'in_transit',
-                  ].contains(_status))
-                    DropdownMenuItem(
-                      value: _status,
-                      child: Text('$_status (Terkunci)'),
-                    ),
-                ],
+                items: isLocked
+                    ? [
+                        DropdownMenuItem(
+                          value: _status,
+                          child: Text(
+                            _status == 'rented'
+                                ? 'Sedang Sewa (Rented)'
+                                : _status == 'in_transit'
+                                    ? 'Dalam Mutasi / Transfer'
+                                    : '$_status (Terkunci)',
+                          ),
+                        ),
+                      ]
+                    : const [
+                        DropdownMenuItem(
+                          value: 'ready',
+                          child: Text('Siap Sewa (Ready)'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'maintenance',
+                          child: Text('Dalam Perawatan (Maintenance)'),
+                        ),
+                      ],
                 onChanged: isLocked
                     ? null
                     : (val) => setState(() => _status = val ?? 'ready'),

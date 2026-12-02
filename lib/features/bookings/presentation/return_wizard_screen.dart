@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/network/api_client.dart';
@@ -8,17 +7,18 @@ import '../../../core/utils/collateral_helper.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/date_formatter.dart';
 import '../../../core/utils/idempotency_helper.dart';
-import '../../../core/services/thermal_printer_service.dart';
-import '../../../shared/widgets/thermal_receipt_preview_dialog.dart';
-import '../../auth/providers/auth_provider.dart';
 import '../../auth/providers/business_provider.dart';
-import '../../printer/providers/printer_provider.dart';
 import '../data/booking_repository.dart';
 import '../domain/return_late_fee_calculator.dart';
 import '../providers/booking_provider.dart';
 import '../../payments/models/payment_context.dart';
 import '../../payments/presentation/payment_page.dart';
 import 'rental_queue_actions.dart';
+import 'widgets/return_inspection_section.dart';
+import 'widgets/return_penalty_section.dart';
+import 'widgets/return_success_dialog.dart';
+
+export 'widgets/return_inspection_section.dart' show ChecklistItemDef;
 
 enum RentalDeviceCategory {
   apple,
@@ -26,27 +26,6 @@ enum RentalDeviceCategory {
   console,
   outdoor,
   general,
-}
-
-class ChecklistItemDef {
-  final String key;
-  final String label;
-
-  const ChecklistItemDef({required this.key, required this.label});
-}
-
-class _ReturnAddonItem {
-  final String key;
-  final List<int> itemIds;
-  final String name;
-  final int quantity;
-
-  const _ReturnAddonItem({
-    required this.key,
-    required this.itemIds,
-    required this.name,
-    required this.quantity,
-  });
 }
 
 class ReturnWizardScreen extends ConsumerStatefulWidget {
@@ -74,7 +53,7 @@ class _ReturnWizardScreenState extends ConsumerState<ReturnWizardScreen> {
   late final RentalDeviceCategory _category;
   late final List<ChecklistItemDef> _checklistDefs;
   final Map<String, bool> _checklistStates = {};
-  late final List<_ReturnAddonItem> _addonItems;
+  late final List<ReturnAddonItem> _addonItems;
   final Set<String> _checkedAddonKeys = {};
   Map<String, dynamic>? _liveBreakdown;
 
@@ -123,10 +102,10 @@ class _ReturnWizardScreenState extends ConsumerState<ReturnWizardScreen> {
     }
   }
 
-  static List<_ReturnAddonItem> _extractAddonItems(Map<String, dynamic> booking) {
+  static List<ReturnAddonItem> _extractAddonItems(Map<String, dynamic> booking) {
     final explicitAddons = booking['addons'];
     if (explicitAddons is List && explicitAddons.isNotEmpty) {
-      final result = <_ReturnAddonItem>[];
+      final result = <ReturnAddonItem>[];
       for (var i = 0; i < explicitAddons.length; i++) {
         final raw = explicitAddons[i];
         if (raw is! Map) continue;
@@ -149,7 +128,7 @@ class _ReturnWizardScreenState extends ConsumerState<ReturnWizardScreen> {
         }
         final key = (raw['model_id'] ?? raw['id'] ?? '${i}_$name').toString();
         result.add(
-          _ReturnAddonItem(
+          ReturnAddonItem(
             key: key,
             itemIds: itemIds,
             name: name,
@@ -211,7 +190,7 @@ class _ReturnWizardScreenState extends ConsumerState<ReturnWizardScreen> {
 
     return grouped.entries
         .map(
-          (e) => _ReturnAddonItem(
+          (e) => ReturnAddonItem(
             key: e.key,
             itemIds: e.value.ids,
             name: e.value.name,
@@ -665,396 +644,47 @@ class _ReturnWizardScreenState extends ConsumerState<ReturnWizardScreen> {
             const Divider(height: 1, thickness: 1, color: Color(0xFFF1F5F9)),
 
             // Conditional Account Clearance Section (Rendered ONLY for smartphones: iOS & Android)
-            if (_isSmartphone) ...[
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Expanded(
-                          child: Text(
-                            'Pemeriksaan Akun Perangkat',
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w700,
-                              color: Color(0xFF0F172A),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: _accountCleared
-                                ? const Color(0xFFECFDF5)
-                                : (_isQuarantined
-                                    ? const Color(0xFFFFFBEB)
-                                    : const Color(0xFFFEF2F2)),
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(
-                              color: _accountCleared
-                                  ? const Color(0xFFA7F3D0)
-                                  : (_isQuarantined
-                                      ? const Color(0xFFFDE68A)
-                                      : const Color(0xFFFECACA)),
-                              width: 1,
-                            ),
-                          ),
-                          child: Text(
-                            _accountCleared
-                                ? 'Terverifikasi'
-                                : (_isQuarantined ? 'Karantina' : 'Wajib'),
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w600,
-                              color: _accountCleared
-                                  ? const Color(0xFF047857)
-                                  : (_isQuarantined
-                                      ? const Color(0xFFB45309)
-                                      : const Color(0xFFDC2626)),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Material(
-                      type: MaterialType.transparency,
-                      child: SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        activeThumbColor: Colors.white,
-                        activeTrackColor: const Color(0xFF059669),
-                        title: const Text(
-                          'Akun Perangkat (iCloud / Google / FRP) Sudah Dikeluarkan',
-                          style: TextStyle(
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFF0F172A),
-                          ),
-                        ),
-                        subtitle: const Padding(
-                          padding: EdgeInsets.only(top: 2),
-                          child: Text(
-                            'Wajib dipastikan sebelum unit diterima kembali',
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              color: Color(0xFF64748B),
-                            ),
-                          ),
-                        ),
-                        value: _accountCleared,
-                        onChanged: (val) => setState(() {
-                          _accountCleared = val;
-                          if (val) _isQuarantined = false;
-                        }),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    InkWell(
-                      borderRadius: BorderRadius.circular(12),
-                      onTap: () {
-                        setState(() {
-                          _isQuarantined = !_isQuarantined;
-                          if (_isQuarantined) _accountCleared = false;
-                        });
-                      },
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 12,
-                        ),
-                        decoration: BoxDecoration(
-                          color: _isQuarantined
-                              ? const Color(0xFFFFFBEB)
-                              : const Color(0xFFF8FAFC),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: _isQuarantined
-                                ? const Color(0xFFFDE68A)
-                                : const Color(0xFFE2E8F0),
-                            width: 1,
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(
-                              _isQuarantined
-                                  ? Icons.check_box_rounded
-                                  : Icons.check_box_outline_blank_rounded,
-                              size: 20,
-                              color: _isQuarantined
-                                  ? const Color(0xFFB45309)
-                                  : const Color(0xFF64748B),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Unit Terkunci / Lupa Sandi (Masuk Karantina)',
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600,
-                                      color: _isQuarantined
-                                          ? const Color(0xFF92400E)
-                                          : const Color(0xFF0F172A),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    'Unit akan dialihkan ke status Maintenance. Wajib mengisi catatan staf di bawah.',
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      color: _isQuarantined
-                                          ? const Color(0xFFB45309)
-                                          : const Color(0xFF64748B),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+            if (_isSmartphone)
+              ReturnAccountClearanceSection(
+                accountCleared: _accountCleared,
+                isQuarantined: _isQuarantined,
+                onAccountClearedChanged: (val) => setState(() {
+                  _accountCleared = val;
+                  if (val) _isQuarantined = false;
+                }),
+                onToggleQuarantine: () => setState(() {
+                  _isQuarantined = !_isQuarantined;
+                  if (_isQuarantined) _accountCleared = false;
+                }),
               ),
-              const Divider(height: 1, thickness: 1, color: Color(0xFFF1F5F9)),
-            ],
 
             // Physical Condition Checklist & Grade Selector
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'KONDISI & KELENGKAPAN',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 0.5,
-                      color: Color(0xFF94A3B8),
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  const Text(
-                    'Kondisi & Kelengkapan',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      color: Color(0xFF0F172A),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Container(
-                    height: 40,
-                    padding: const EdgeInsets.all(4),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF1F5F9),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(
-                      children: ['A', 'B', 'C'].map((grade) {
-                        final isSel = _conditionGrade == grade;
-                        return Expanded(
-                          child: InkWell(
-                            onTap: () => setState(() => _conditionGrade = grade),
-                            borderRadius: BorderRadius.circular(8),
-                            child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 160),
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                color: isSel ? Colors.white : Colors.transparent,
-                                borderRadius: BorderRadius.circular(8),
-                                border: isSel
-                                    ? Border.all(
-                                        color: const Color(0xFFE2E8F0),
-                                        width: 1,
-                                      )
-                                    : null,
-                              ),
-                              child: Text(
-                                'Grade $grade',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight:
-                                      isSel ? FontWeight.w600 : FontWeight.w500,
-                                  color: isSel
-                                      ? const Color(0xFF0F172A)
-                                      : const Color(0xFF64748B),
-                                ),
-                              ),
-                            ),
-                          ),
-                        );
-                      }).toList(),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Theme(
-                    data: Theme.of(context).copyWith(
-                      checkboxTheme: CheckboxThemeData(
-                        fillColor: WidgetStateProperty.resolveWith((states) {
-                          if (states.contains(WidgetState.selected)) {
-                            return const Color(0xFF0F172A);
-                          }
-                          return Colors.transparent;
-                        }),
-                        checkColor: WidgetStateProperty.all(Colors.white),
-                        side: const BorderSide(
-                          color: Color(0xFFCBD5E1),
-                          width: 1.5,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                      ),
-                    ),
-                    child: Material(
-                      type: MaterialType.transparency,
-                      child: Column(
-                        children: _checklistDefs.map((item) {
-                          return CheckboxListTile(
-                            contentPadding: EdgeInsets.zero,
-                            dense: true,
-                            title: Text(
-                              item.label,
-                              style: const TextStyle(
-                                fontSize: 13.5,
-                                color: Color(0xFF0F172A),
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                            value: _checklistStates[item.key] ?? false,
-                            onChanged: (v) => setState(
-                              () => _checklistStates[item.key] = v ?? false,
-                            ),
-                          );
-                        }).toList(),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+            ReturnConditionChecklistSection(
+              conditionGrade: _conditionGrade,
+              checklistDefs: _checklistDefs,
+              checklistStates: _checklistStates,
+              onGradeChanged: (grade) => setState(() => _conditionGrade = grade),
+              onChecklistItemChanged: (key, value) =>
+                  setState(() => _checklistStates[key] = value),
             ),
             const Divider(height: 1, thickness: 1, color: Color(0xFFF1F5F9)),
 
-            if (_hasAddons) ...[
-              Padding(
-                key: const Key('addon_checklist_card'),
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Kelengkapan Add-on (${_checkedAddonKeys.length}/${_addonItems.length})',
-                            key: const Key('addon_checklist_header'),
-                            style: const TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700,
-                              color: Color(0xFF0F172A),
-                            ),
-                          ),
-                        ),
-                        if (!_allAddonsChecked)
-                          InkWell(
-                            key: const Key('addon_check_all_button'),
-                            onTap: () {
-                              setState(() {
-                                _checkedAddonKeys
-                                    .addAll(_addonItems.map((a) => a.key));
-                              });
-                            },
-                            borderRadius: BorderRadius.circular(8),
-                            child: const Padding(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 4,
-                              ),
-                              child: Text(
-                                'Centang Semua',
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: Color(0xFF0F172A),
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Theme(
-                      data: Theme.of(context).copyWith(
-                        checkboxTheme: CheckboxThemeData(
-                          fillColor: WidgetStateProperty.resolveWith((states) {
-                            if (states.contains(WidgetState.selected)) {
-                              return const Color(0xFF0F172A);
-                            }
-                            return Colors.transparent;
-                          }),
-                          checkColor: WidgetStateProperty.all(Colors.white),
-                          side: const BorderSide(
-                            color: Color(0xFFCBD5E1),
-                            width: 1.5,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                        ),
-                      ),
-                      child: Material(
-                        type: MaterialType.transparency,
-                        child: Column(
-                          children: _addonItems.map((addon) {
-                            final isChecked =
-                                _checkedAddonKeys.contains(addon.key);
-                            return CheckboxListTile(
-                              key: Key('addon_checkbox_${addon.key}'),
-                              contentPadding: EdgeInsets.zero,
-                              dense: true,
-                              controlAffinity: ListTileControlAffinity.leading,
-                              title: Text(
-                                '${addon.name} • ${addon.quantity}x',
-                                style: const TextStyle(
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w500,
-                                  color: Color(0xFF0F172A),
-                                ),
-                              ),
-                              value: isChecked,
-                              onChanged: (val) {
-                                setState(() {
-                                  if (val == true) {
-                                    _checkedAddonKeys.add(addon.key);
-                                  } else {
-                                    _checkedAddonKeys.remove(addon.key);
-                                  }
-                                });
-                              },
-                            );
-                          }).toList(),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+            if (_hasAddons)
+              ReturnAddonChecklistSection(
+                addonItems: _addonItems,
+                checkedAddonKeys: _checkedAddonKeys,
+                allAddonsChecked: _allAddonsChecked,
+                onCheckAll: () => setState(() {
+                  _checkedAddonKeys.addAll(_addonItems.map((a) => a.key));
+                }),
+                onToggleAddon: (key, checked) => setState(() {
+                  if (checked) {
+                    _checkedAddonKeys.add(key);
+                  } else {
+                    _checkedAddonKeys.remove(key);
+                  }
+                }),
               ),
-              const Divider(height: 1, thickness: 1, color: Color(0xFFF1F5F9)),
-            ],
 
             // Staff Notes / Quarantine Follow-Up (Flat #F8FAFC Input + External Label)
             Padding(
@@ -1117,643 +747,45 @@ class _ReturnWizardScreenState extends ConsumerState<ReturnWizardScreen> {
             ),
 
             // Penalty Payment Section (Rendered when calculatedPenalty > 0)
-            if (calculatedPenalty > 0) ...[
-              const Divider(height: 1, thickness: 1, color: Color(0xFFF1F5F9)),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Expanded(
-                          child: Text(
-                            'Penyelesaian Denda',
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700,
-                              color: Color(0xFF0F172A),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          CurrencyFormatter.format(penaltyAmount),
-                          style: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                            color: Color(0xFFDC2626),
-                            fontFeatures: [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Container(
-                      key: const Key('late_fee_breakdown_card'),
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF8FAFC),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: const Color(0xFFE2E8F0),
-                          width: 1,
-                        ),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              const Text(
-                                'Jadwal Kembali',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: Color(0xFF64748B),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Flexible(
-                                child: Text(
-                                  endAt != null
-                                      ? DateFormatter.formatFull(endAt)
-                                      : '-',
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: Color(0xFF0F172A),
-                                    fontFeatures: [FontFeature.tabularFigures()],
-                                  ),
-                                  textAlign: TextAlign.end,
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 5),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              const Text(
-                                'Waktu Aktual',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: Color(0xFF64748B),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Flexible(
-                                child: Text(
-                                  DateFormatter.formatFull(now),
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: Color(0xFF0F172A),
-                                    fontFeatures: [FontFeature.tabularFigures()],
-                                  ),
-                                  textAlign: TextAlign.end,
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 5),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              const Text(
-                                'Durasi Terlambat',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: Color(0xFF64748B),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Flexible(
-                                child: Text(
-                                  '${_formatOverdueDuration(lateMinutes)} ($lateMinutes menit)',
-                                  key: const Key('late_fee_overdue_duration_value'),
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
-                                    color: Color(0xFFDC2626),
-                                    fontFeatures: [FontFeature.tabularFigures()],
-                                  ),
-                                  textAlign: TextAlign.end,
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 5),
-                          Row(
-                            key: const Key('late_fee_rate_source_row'),
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              const Text(
-                                'Tarif Berlaku & Sumber',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: Color(0xFF64748B),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Flexible(
-                                child: Text(
-                                  '${CurrencyFormatter.format(hourlyLateRate)}/jam • $rateSourceLabel',
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: Color(0xFF0F172A),
-                                    fontFeatures: [FontFeature.tabularFigures()],
-                                  ),
-                                  textAlign: TextAlign.end,
-                                ),
-                              ),
-                            ],
-                          ),
-                          const Divider(
-                            height: 16,
-                            thickness: 1,
-                            color: Color(0xFFE2E8F0),
-                          ),
-                          const Text(
-                            'Perhitungan',
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w600,
-                              color: Color(0xFF64748B),
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            breakdownFormulaText,
-                            key: const Key('late_fee_breakdown_formula'),
-                            style: const TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                              color: Color(0xFF0F172A),
-                              fontFeatures: [FontFeature.tabularFigures()],
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              const Expanded(
-                                child: Text(
-                                  'Toleransi',
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    color: Color(0xFF64748B),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                '$gracePeriodMinutes menit (${graceMode == 'forfeit' ? 'Hangus jika lewat' : 'Potong durasi'})',
-                                style: const TextStyle(
-                                  fontSize: 11.5,
-                                  color: Color(0xFF64748B),
-                                ),
-                                textAlign: TextAlign.end,
-                              ),
-                            ],
-                          ),
-                          if (wasCapped && dailyRateCap != null) ...[
-                            const SizedBox(height: 4),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                const Expanded(
-                                  child: Text(
-                                    'Batas Maksimal Harian',
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      color: Color(0xFF64748B),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Text(
-                                  'Dibatasi ${CurrencyFormatter.format(dailyRateCap)}/hari',
-                                  style: const TextStyle(
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w600,
-                                    color: Color(0xFFB45309),
-                                  ),
-                                  textAlign: TextAlign.end,
-                                ),
-                              ],
-                            ),
-                          ],
-                          const Divider(
-                            height: 16,
-                            thickness: 1,
-                            color: Color(0xFFE2E8F0),
-                          ),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              const Expanded(
-                                child: Text(
-                                  'Denda Keterlambatan',
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w600,
-                                    color: Color(0xFF0F172A),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                CurrencyFormatter.format(calculatedPenalty),
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
-                                  color: Color(0xFF0F172A),
-                                  fontFeatures: [FontFeature.tabularFigures()],
-                                ),
-                                textAlign: TextAlign.end,
-                              ),
-                            ],
-                          ),
-                          if (canWaiveLateFee &&
-                              _enableWaiver &&
-                              waivedAmount > 0) ...[
-                            const SizedBox(height: 6),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                const Expanded(
-                                  child: Text(
-                                    'Keringanan / Diskon',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: Color(0xFF047857),
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                                Text(
-                                  '- ${CurrencyFormatter.format(waivedAmount)}',
-                                  style: const TextStyle(
-                                    fontSize: 12.5,
-                                    color: Color(0xFF047857),
-                                    fontWeight: FontWeight.w700,
-                                    fontFeatures: [FontFeature.tabularFigures()],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                          const SizedBox(height: 6),
-                          Row(
-                            key: const Key('late_fee_total_row'),
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              const Expanded(
-                                child: Text(
-                                  'Total Denda Keterlambatan',
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: Color(0xFF0F172A),
-                                  ),
-                                ),
-                              ),
-                              Text(
-                                CurrencyFormatter.format(penaltyAmount),
-                                style: const TextStyle(
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: Color(0xFFDC2626),
-                                  fontFeatures: [FontFeature.tabularFigures()],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    if (canWaiveLateFee) ...[
-                      InkWell(
-                        key: const Key('waiver_toggle'),
-                        onTap: () => setState(() {
-                          _enableWaiver = !_enableWaiver;
-                          if (!_enableWaiver) {
-                            _waiverAmountController.clear();
-                            _waiverReasonController.clear();
-                          }
-                        }),
-                        borderRadius: BorderRadius.circular(8),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 4),
-                          child: Row(
-                            children: [
-                              Icon(
-                                _enableWaiver
-                                    ? Icons.check_box_rounded
-                                    : Icons.check_box_outline_blank_rounded,
-                                size: 20,
-                                color: _enableWaiver
-                                    ? const Color(0xFF0F172A)
-                                    : const Color(0xFF64748B),
-                              ),
-                              const SizedBox(width: 8),
-                              const Expanded(
-                                child: Text(
-                                  'Sesuaikan / Bebaskan Denda',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                    color: Color(0xFF0F172A),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      if (_enableWaiver) ...[
-                        const SizedBox(height: 10),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: TextField(
-                                key: const Key('waiver_amount_input'),
-                                controller: _waiverAmountController,
-                                keyboardType: TextInputType.number,
-                                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                                onChanged: (_) => setState(() {}),
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  color: Color(0xFF0F172A),
-                                ),
-                                decoration: InputDecoration(
-                                  labelText: 'Nominal Keringanan',
-                                  prefixText: 'Rp ',
-                                  isDense: true,
-                                  filled: true,
-                                  fillColor: const Color(0xFFF8FAFC),
-                                  enabledBorder: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                    borderSide: const BorderSide(
-                                      color: Color(0xFFE2E8F0),
-                                    ),
-                                  ),
-                                  focusedBorder: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                    borderSide: const BorderSide(
-                                      color: Color(0xFF0F172A),
-                                      width: 1.5,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            ActionChip(
-                              key: const Key('waiver_full_chip'),
-                              backgroundColor: const Color(0xFFF8FAFC),
-                              side: const BorderSide(color: Color(0xFFE2E8F0)),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              label: const Text(
-                                'Bebaskan 100%',
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: Color(0xFF0F172A),
-                                ),
-                              ),
-                              onPressed: () {
-                                setState(() {
-                                  _waiverAmountController.text =
-                                      calculatedPenalty.toInt().toString();
-                                });
-                              },
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: [
-                            for (final preset in const [
-                              (key: 'waiver_reason_chip_macet', label: 'Macet / Hujan'),
-                              (key: 'waiver_reason_chip_unit', label: 'Kendala Unit'),
-                              (key: 'waiver_reason_chip_toko', label: 'Kebijakan Toko'),
-                            ])
-                              ChoiceChip(
-                                key: Key(preset.key),
-                                label: Text(
-                                  preset.label,
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w600,
-                                    color: _waiverReasonController.text.trim() ==
-                                            preset.label
-                                        ? Colors.white
-                                        : const Color(0xFF0F172A),
-                                  ),
-                                ),
-                                selected: _waiverReasonController.text.trim() ==
-                                    preset.label,
-                                selectedColor: const Color(0xFF0F172A),
-                                backgroundColor: const Color(0xFFF8FAFC),
-                                showCheckmark: false,
-                                side: BorderSide(
-                                  color: _waiverReasonController.text.trim() ==
-                                          preset.label
-                                      ? const Color(0xFF0F172A)
-                                      : const Color(0xFFE2E8F0),
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                onSelected: (_) {
-                                  setState(() {
-                                    _waiverReasonController.text = preset.label;
-                                  });
-                                },
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                        TextField(
-                          key: const Key('waiver_reason_input'),
-                          controller: _waiverReasonController,
-                          maxLines: 2,
-                          onChanged: (_) => setState(() {}),
-                          style: const TextStyle(
-                            fontSize: 14,
-                            color: Color(0xFF0F172A),
-                          ),
-                          decoration: InputDecoration(
-                            labelText: 'Alasan Keringanan / Pembebasan (Wajib) *',
-                            hintText:
-                                'Pilih alasan cepat di atas atau tulis catatan khusus',
-                            isDense: true,
-                            filled: true,
-                            fillColor: const Color(0xFFF8FAFC),
-                            enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              borderSide: const BorderSide(
-                                color: Color(0xFFE2E8F0),
-                              ),
-                            ),
-                            focusedBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              borderSide: const BorderSide(
-                                color: Color(0xFF0F172A),
-                                width: 1.5,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ] else ...[
-                      Container(
-                        key: const Key('waiver_owner_only_notice'),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFF8FAFC),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: const Color(0xFFE2E8F0),
-                            width: 1,
-                          ),
-                        ),
-                        child: const Row(
-                          children: [
-                            Icon(
-                              Icons.lock_outline_rounded,
-                              size: 16,
-                              color: Color(0xFF64748B),
-                            ),
-                            SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                'Penyesuaian atau pembebasan denda hanya diizinkan untuk Owner.',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: Color(0xFF64748B),
-                                  height: 1.35,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                    if (penaltyAmount > 0) ...[
-                      const SizedBox(height: 12),
-                      InkWell(
-                        onTap: () => setState(() => _payPenaltyNow = true),
-                        borderRadius: BorderRadius.circular(12),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 12,
-                          ),
-                          decoration: BoxDecoration(
-                            color: _payPenaltyNow
-                                ? const Color(0xFF0F172A)
-                                : const Color(0xFFF8FAFC),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: _payPenaltyNow
-                                  ? const Color(0xFF0F172A)
-                                  : const Color(0xFFE2E8F0),
-                            ),
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(
-                                _payPenaltyNow
-                                    ? Icons.radio_button_checked
-                                    : Icons.radio_button_unchecked,
-                                color: _payPenaltyNow
-                                    ? Colors.white
-                                    : const Color(0xFF64748B),
-                                size: 18,
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  'Bayar Sekarang',
-                                  style: TextStyle(
-                                    color: _payPenaltyNow
-                                        ? Colors.white
-                                        : const Color(0xFF0F172A),
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 13.5,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      InkWell(
-                        onTap: () => setState(() => _payPenaltyNow = false),
-                        borderRadius: BorderRadius.circular(12),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 12,
-                          ),
-                          decoration: BoxDecoration(
-                            color: !_payPenaltyNow
-                                ? const Color(0xFF0F172A)
-                                : const Color(0xFFF8FAFC),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: !_payPenaltyNow
-                                  ? const Color(0xFF0F172A)
-                                  : const Color(0xFFE2E8F0),
-                            ),
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(
-                                !_payPenaltyNow
-                                    ? Icons.radio_button_checked
-                                    : Icons.radio_button_unchecked,
-                                color: !_payPenaltyNow
-                                    ? Colors.white
-                                    : const Color(0xFF64748B),
-                                size: 18,
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  'Bayar Nanti (Catat ke Tagihan)',
-                                  style: TextStyle(
-                                    color: !_payPenaltyNow
-                                        ? Colors.white
-                                        : const Color(0xFF0F172A),
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 13.5,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
+            if (calculatedPenalty > 0)
+              ReturnPenaltySection(
+                endAt: endAt,
+                now: now,
+                lateMinutes: lateMinutes,
+                formattedOverdueDuration: _formatOverdueDuration(lateMinutes),
+                hourlyLateRate: hourlyLateRate,
+                rateSourceLabel: rateSourceLabel,
+                breakdownFormulaText: breakdownFormulaText,
+                gracePeriodMinutes: gracePeriodMinutes,
+                graceMode: graceMode,
+                wasCapped: wasCapped,
+                dailyRateCap: dailyRateCap,
+                calculatedPenalty: calculatedPenalty,
+                penaltyAmount: penaltyAmount,
+                waivedAmount: waivedAmount,
+                canWaiveLateFee: canWaiveLateFee,
+                enableWaiver: _enableWaiver,
+                payPenaltyNow: _payPenaltyNow,
+                waiverAmountController: _waiverAmountController,
+                waiverReasonController: _waiverReasonController,
+                onToggleWaiver: () => setState(() {
+                  _enableWaiver = !_enableWaiver;
+                  if (!_enableWaiver) {
+                    _waiverAmountController.clear();
+                    _waiverReasonController.clear();
+                  }
+                }),
+                onWaiverChanged: () => setState(() {}),
+                onFullWaive: () => setState(() {
+                  _waiverAmountController.text =
+                      calculatedPenalty.toInt().toString();
+                }),
+                onSelectWaiverPreset: (label) => setState(() {
+                  _waiverReasonController.text = label;
+                }),
+                onPayPenaltyNowChanged: (val) =>
+                    setState(() => _payPenaltyNow = val),
               ),
-            ],
           ],
         ),
       ),
@@ -1967,6 +999,8 @@ class _ReturnWizardScreenState extends ConsumerState<ReturnWizardScreen> {
     };
 
     if (penaltyAmount > 0 && _payPenaltyNow) {
+      if (_isSubmitting) return;
+      _returnIdempotencyKey ??= IdempotencyHelper.generateUuidV4();
       // 1. Counter settlement: Launch Shared Payment Page FIRST to settle penalty atomically.
       final result = await Navigator.push<PaymentResult>(
         context,
@@ -1975,6 +1009,7 @@ class _ReturnWizardScreenState extends ConsumerState<ReturnWizardScreen> {
             paymentContext: PaymentContext.penalty(
               booking: widget.booking,
               penaltyDue: penaltyAmount,
+              idempotencyKey: _returnIdempotencyKey,
               extraPayload: {
                 'is_return_workflow': true,
                 'return_payload': payload,
@@ -2002,18 +1037,18 @@ class _ReturnWizardScreenState extends ConsumerState<ReturnWizardScreen> {
         return;
       }
 
+      _returnIdempotencyKey = null;
       // Succeeded: Unit returned and penalty paid atomically in one transaction
+      if (!mounted) return;
       RentalQueueActions.invalidatePostTransactionProviders(ref);
 
-      if (mounted) {
-        _showReturnSuccessDialog(
-          penaltyAmount,
-          true,
-          calculatedPenalty: calculatedPenalty,
-          waivedAmount: waivedAmount,
-          waiveReason: waiveReason,
-        );
-      }
+      _showReturnSuccessDialog(
+        penaltyAmount,
+        true,
+        calculatedPenalty: calculatedPenalty,
+        waivedAmount: waivedAmount,
+        waiveReason: waiveReason,
+      );
       return;
     }
 
@@ -2085,282 +1120,16 @@ class _ReturnWizardScreenState extends ConsumerState<ReturnWizardScreen> {
     double waivedAmount = 0.0,
     String waiveReason = '',
   }) {
-    final showCollateral =
-        ref.read(businessProvider).isCollateralEnabled ||
-        hasCollateralRecord(widget.booking);
-    final collateralReminder = showCollateral
-        ? (isNoCollateralRecord(widget.booking)
-            ? 'Sewa tanpa jaminan fisik / deposit.'
-            : parseCollateralDepositAmount(widget.booking) != null
-                ? 'Kembalikan deposit tunai: ${CurrencyFormatter.format(parseCollateralDepositAmount(widget.booking)!)}'
-                : 'Kembalikan jaminan: ${formatCollateralSummary(widget.booking)}')
-        : '';
-    final collateralSlot =
-        showCollateral ? formatCollateralSummary(widget.booking) : '';
-    showDialog(
+    showReturnSuccessDialog(
       context: context,
-      barrierDismissible: false,
-      builder: (ctx) => Dialog(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.transparent,
-        insetPadding: const EdgeInsets.symmetric(horizontal: 24),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  key: const Key('return_success_squircle_badge'),
-                  width: 52,
-                  height: 52,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFECFDF5),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: const Color(0xFFA7F3D0),
-                      width: 1,
-                    ),
-                  ),
-                  alignment: Alignment.center,
-                  child: const Icon(
-                    Icons.check_rounded,
-                    size: 26,
-                    color: Color(0xFF059669),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              const Text(
-                'Unit Berhasil Kembali',
-                textAlign: TextAlign.center,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
-                  color: Color(0xFF0F172A),
-                  letterSpacing: -0.3,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                penaltyPaid
-                    ? 'Pemeriksaan pengembalian selesai dan unit siap disewakan kembali. Denda keterlambatan berhasil dibayar & tercatat di revenue.'
-                    : (penaltyAmount > 0
-                        ? 'Pemeriksaan pengembalian selesai dan unit siap disewakan kembali. Denda keterlambatan dicatat ke kasir (belum lunas).'
-                        : 'Pemeriksaan pengembalian selesai dan unit siap disewakan kembali.'),
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 13,
-                  color: Color(0xFF64748B),
-                  height: 1.4,
-                ),
-              ),
-              if (showCollateral) ...[
-                const SizedBox(height: 14),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 9,
-                  ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF8FAFC),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: const Color(0xFFE2E8F0),
-                      width: 1,
-                    ),
-                  ),
-                  child: Text(
-                    collateralReminder,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: Color(0xFF334155),
-                    ),
-                  ),
-                ),
-              ],
-              const SizedBox(height: 20),
-              Row(
-                children: [
-                  Expanded(
-                    child: SizedBox(
-                      height: 44,
-                      child: OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          backgroundColor: Colors.white,
-                          foregroundColor: const Color(0xFF0F172A),
-                          side: const BorderSide(
-                            color: Color(0xFFE2E8F0),
-                            width: 1,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                        ),
-                        icon: const Icon(Icons.print_outlined, size: 17),
-                        label: const Text(
-                          'Cetak Bukti',
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w600,
-                          ),
-                          maxLines: 1,
-                          softWrap: false,
-                        ),
-                        onPressed: () {
-                          final printerSettings =
-                              ref.read(printerProvider).settings;
-                          final bizState = ref.read(businessProvider);
-                          final shopName = bizState.resolvedStoreName.isNotEmpty
-                              ? bizState.resolvedStoreName
-                              : 'SewaKasir';
-                          final branchName =
-                              bizState.resolvedBranchName.isNotEmpty
-                                  ? bizState.resolvedBranchName
-                                  : 'Cabang Utama';
-                          final branchAddress = bizState.resolvedBranchAddress;
-                          final branchPhone = bizState.resolvedBranchPhone;
-                          final bookingCode =
-                              widget.booking['booking_code']?.toString() ?? '-';
-                          final itemsList =
-                              (widget.booking['items'] as List?) ?? const [];
-                          final firstItem = itemsList.isNotEmpty && itemsList.first is Map
-                              ? itemsList.first as Map
-                              : null;
-                          final assetMap =
-                              (firstItem?['asset'] as Map?) ??
-                              (widget.booking['asset'] as Map?);
-                          final modelMap = assetMap?['model'] as Map?;
-                          final unitName = (modelMap?['name'] ??
-                                  assetMap?['name'] ??
-                                  widget.booking['asset']?['name'] ??
-                                  'Unit Sewa')
-                              .toString();
-                          final assetCode = assetMap?['asset_code']?.toString();
-
-                          final authUserName = ref
-                              .read(authProvider)
-                              .user?['name']
-                              ?.toString()
-                              .trim();
-                          final cashierName =
-                              (authUserName != null && authUserName.isNotEmpty)
-                                  ? authUserName
-                                  : 'Kasir';
-
-                          final receiptDoc = ReceiptDocumentData(
-                            storeName: shopName,
-                            storeAddress: branchAddress,
-                            storePhone: branchPhone,
-                            branchName: branchName,
-                            title: 'BUKTI PENGEMBALIAN UNIT',
-                            transactionCode: bookingCode,
-                            bookingCode: bookingCode,
-                            printedAt: DateFormatter.formatFull(DateTime.now()),
-                            cashierName: cashierName,
-                            customerName: widget.booking['customer']?['name']
-                                    ?.toString() ??
-                                'Pelanggan',
-                            customerPhone: widget.booking['customer']?['phone']
-                                    ?.toString() ??
-                                '',
-                            rentalPeriodLabel: 'Kondisi: Grade $_conditionGrade',
-                            items: [
-                              ReceiptDocumentItem(
-                                name: unitName,
-                                variantOrCode: assetCode,
-                                quantity: 1,
-                                unitPrice: 0,
-                                totalPrice: 0,
-                              ),
-                            ],
-                            subtotal: 0,
-                            penaltyAmount: penaltyAmount,
-                            calculatedLateFee: calculatedPenalty,
-                            waivedLateFee: waivedAmount,
-                            lateFeeWaiverReason:
-                                waiveReason.trim().isNotEmpty
-                                    ? waiveReason.trim()
-                                    : null,
-                            collateralSummary: showCollateral &&
-                                    collateralSlot.isNotEmpty
-                                ? 'Dikembalikan ($collateralSlot)'
-                                : null,
-                            totalAmount: penaltyAmount,
-                            paidAmount: penaltyPaid ? penaltyAmount : 0,
-                            remainingBalance:
-                                penaltyPaid ? 0 : penaltyAmount,
-                            paymentMethodLabel: penaltyPaid
-                                ? 'Lunas Denda'
-                                : (penaltyAmount > 0
-                                    ? 'Denda Belum Lunas'
-                                    : 'Tepat Waktu / Bebas Denda'),
-                            paperWidthMm: printerSettings.paperWidth ==
-                                    ReceiptPaperWidth.mm80
-                                ? 80
-                                : 58,
-                            footerNote: printerSettings.customFooterMessage,
-                            showCollateralInfo: showCollateral,
-                            showPenaltyDetails: true,
-                            qrData: bookingCode,
-                          );
-
-                          showDialog(
-                            context: context,
-                            builder: (dCtx) =>
-                                ThermalReceiptPreviewDialog.fromDocument(
-                              title: 'Bukti Pengembalian',
-                              document: receiptDoc,
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: SizedBox(
-                      height: 44,
-                      child: ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF0F172A),
-                          foregroundColor: Colors.white,
-                          elevation: 0,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                        onPressed: () {
-                          Navigator.pop(ctx);
-                          Navigator.pop(context);
-                        },
-                        child: const Text(
-                          'Selesai',
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w600,
-                          ),
-                          maxLines: 1,
-                          softWrap: false,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
+      ref: ref,
+      booking: widget.booking,
+      conditionGrade: _conditionGrade,
+      penaltyAmount: penaltyAmount,
+      penaltyPaid: penaltyPaid,
+      calculatedPenalty: calculatedPenalty,
+      waivedAmount: waivedAmount,
+      waiveReason: waiveReason,
     );
   }
 }

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/network/api_client.dart';
 import '../../auth/providers/business_provider.dart';
 import '../data/voucher_repository.dart';
 
@@ -125,14 +126,18 @@ class VoucherNotifier extends Notifier<VoucherState> {
     state = state.copyWith(isSubmitting: true);
     try {
       await _repository.createVoucher(payload);
+      if (!ref.mounted) return true;
       await loadVouchers();
+      if (!ref.mounted) return true;
       state = state.copyWith(isSubmitting: false);
       return true;
     } catch (e) {
-      state = state.copyWith(
-        isSubmitting: false,
-        error: e.toString().replaceAll('Exception: ', ''),
-      );
+      if (ref.mounted) {
+        state = state.copyWith(
+          isSubmitting: false,
+          error: ApiClient.extractErrorMessage(e),
+        );
+      }
       rethrow;
     }
   }
@@ -141,14 +146,18 @@ class VoucherNotifier extends Notifier<VoucherState> {
     state = state.copyWith(isSubmitting: true);
     try {
       await _repository.updateVoucher(id, payload);
+      if (!ref.mounted) return true;
       await loadVouchers();
+      if (!ref.mounted) return true;
       state = state.copyWith(isSubmitting: false);
       return true;
     } catch (e) {
-      state = state.copyWith(
-        isSubmitting: false,
-        error: e.toString().replaceAll('Exception: ', ''),
-      );
+      if (ref.mounted) {
+        state = state.copyWith(
+          isSubmitting: false,
+          error: ApiClient.extractErrorMessage(e),
+        );
+      }
       rethrow;
     }
   }
@@ -156,12 +165,15 @@ class VoucherNotifier extends Notifier<VoucherState> {
   Future<bool> toggleStatus(int id) async {
     try {
       await _repository.toggleVoucherStatus(id);
+      if (!ref.mounted) return true;
       await loadVouchers();
       return true;
     } catch (e) {
-      state = state.copyWith(
-        error: e.toString().replaceAll('Exception: ', ''),
-      );
+      if (ref.mounted) {
+        state = state.copyWith(
+          error: ApiClient.extractErrorMessage(e),
+        );
+      }
       rethrow;
     }
   }
@@ -169,12 +181,15 @@ class VoucherNotifier extends Notifier<VoucherState> {
   Future<bool> deleteVoucher(int id) async {
     try {
       await _repository.deleteVoucher(id);
+      if (!ref.mounted) return true;
       await loadVouchers();
       return true;
     } catch (e) {
-      state = state.copyWith(
-        error: e.toString().replaceAll('Exception: ', ''),
-      );
+      if (ref.mounted) {
+        state = state.copyWith(
+          error: ApiClient.extractErrorMessage(e),
+        );
+      }
       rethrow;
     }
   }

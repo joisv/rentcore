@@ -76,9 +76,12 @@ class AppConfigNotifier extends Notifier<AppConfigState> {
     if (!ref.mounted) return;
 
     if (config == null) {
-      // Fail-open on network/timeout errors so cashiers are never locked out
+      // Fail-open only on initial cold boot (no prior config); keep active locks offline.
+      final nextGate = state.config == null
+          ? AppGateStatus.ok
+          : state.gateStatus;
       state = state.copyWith(
-        gateStatus: AppGateStatus.ok,
+        gateStatus: nextGate,
         installedVersion: installedVersion,
         isChecking: false,
       );

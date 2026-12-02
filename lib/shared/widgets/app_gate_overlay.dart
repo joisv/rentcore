@@ -96,18 +96,21 @@ class _AppConfigGateObserverState extends ConsumerState<AppConfigGateObserver>
   }
 
   Future<void> _openPlayStore(BuildContext context, String rawUrl) async {
-    final uri = Uri.tryParse(rawUrl);
-    if (uri == null) return;
+    final uri = Uri.tryParse(rawUrl.trim());
+    final scheme = uri?.scheme.toLowerCase();
+    final isAllowedScheme = scheme == 'https' || scheme == 'market';
 
     bool launched = false;
-    try {
-      if (widget.onLaunchStoreUrl != null) {
-        launched = await widget.onLaunchStoreUrl!(uri);
-      } else {
-        launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (uri != null && isAllowedScheme) {
+      try {
+        if (widget.onLaunchStoreUrl != null) {
+          launched = await widget.onLaunchStoreUrl!(uri);
+        } else {
+          launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
+        }
+      } catch (_) {
+        launched = false;
       }
-    } catch (_) {
-      launched = false;
     }
 
     if (!launched && context.mounted) {

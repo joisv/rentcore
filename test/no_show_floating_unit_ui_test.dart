@@ -166,6 +166,8 @@ class _FakeBookingRepository extends BookingRepository {
     double? collateralDepositAmount,
     bool startNow = false,
     bool keepOriginalEndAt = false,
+    String? idempotencyKey,
+    int? branchId,
   }) async {
     lastCheckedInBookingId = (bookingId as num).toInt();
     lastCheckedInAssetUnitId = assetUnitId;
@@ -180,6 +182,8 @@ class _FakeBookingRepository extends BookingRepository {
   Future<Map<String, dynamic>> markNoShow(
     dynamic bookingId, {
     String? reason,
+    String? idempotencyKey,
+    int? branchId,
   }) async {
     lastNoShowBookingId = (bookingId as num).toInt();
     return {'id': bookingId, 'status': 'no_show'};

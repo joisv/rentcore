@@ -2,13 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/network/api_client.dart';
 import '../../../../core/utils/collateral_helper.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/date_formatter.dart';
 import '../../../../shared/widgets/collateral_picker_section.dart';
 import '../../../auth/providers/business_provider.dart';
 import '../../providers/booking_provider.dart';
-import '../rental_queue_actions.dart';
+import '../../utils/duration_adjustment_calculator.dart';
 
 class CheckInHandoverSheet extends ConsumerStatefulWidget {
   final Map<String, dynamic> booking;
@@ -131,7 +132,7 @@ class _CheckInHandoverSheetState extends ConsumerState<CheckInHandoverSheet> {
       if (!mounted) return;
       setState(() {
         _isLoadingUnits = false;
-        _unitsError = RentalQueueActions.extractReadableError(e);
+        _unitsError = ApiClient.extractErrorMessage(e);
       });
     }
   }
@@ -153,24 +154,7 @@ class _CheckInHandoverSheetState extends ConsumerState<CheckInHandoverSheet> {
         booking['remaining_balance'],
       ).clamp(0.0, double.infinity);
     } else {
-      final payments = (booking['payments'] as List?) ?? [];
-      double paid = 0.0;
-      for (final p in payments) {
-        if (p is Map) {
-          if (p['status']?.toString().toLowerCase() == 'void') continue;
-          final pt = p['type']?.toString().toLowerCase();
-          if (pt == 'settlement' ||
-              pt == 'dp' ||
-              pt == 'extension' ||
-              pt == 'rental' ||
-              pt == 'exchange') {
-            paid += CurrencyFormatter.parse(p['amount']);
-          }
-        }
-      }
-      if (paid <= 0 && booking['paid_amount'] != null) {
-        paid = CurrencyFormatter.parse(booking['paid_amount']);
-      }
+      final paid = calculateNetRentalPaid(booking, fallbackToPaidAmount: true);
       final paymentStatus =
           (booking['payment_status'] ?? '').toString().toLowerCase();
       baseRemaining = (paid <= 0 && paymentStatus == 'paid')
@@ -218,18 +202,27 @@ class _CheckInHandoverSheetState extends ConsumerState<CheckInHandoverSheet> {
     final tiers = (modelMap['pricing_tiers'] as List?) ?? [];
     double? newPrimarySub;
     double hourlyRate = baseHours > 0 ? (primarySub / baseHours) : 15000.0;
+    double? matchedBaseTierRate;
+    double? fallbackExtRate;
 
     for (final t in tiers) {
       if (t is Map) {
         final tHours = (t['duration_hours'] as num?)?.toInt();
         final extRate = CurrencyFormatter.parse(t['extension_hourly_rate'] ?? 0);
-        if (extRate > 0) hourlyRate = extRate;
+        if (extRate > 0) {
+          if (tHours == baseHours) {
+            matchedBaseTierRate = extRate;
+          } else {
+            fallbackExtRate ??= extRate;
+          }
+        }
         if (tHours == newHours) {
           newPrimarySub = CurrencyFormatter.parse(t['price']);
           break;
         }
       }
     }
+    hourlyRate = matchedBaseTierRate ?? fallbackExtRate ?? hourlyRate;
     newPrimarySub ??= primarySub + (extraHours * hourlyRate);
     final extraFee = (newPrimarySub - primarySub).clamp(0.0, double.infinity);
 
@@ -405,7 +398,7 @@ class _CheckInHandoverSheetState extends ConsumerState<CheckInHandoverSheet> {
       );
     } catch (e) {
       if (!mounted) return;
-      final readable = RentalQueueActions.extractReadableError(e);
+      final readable = ApiClient.extractErrorMessage(e);
       setState(() {
         _isSubmitting = false;
         _submitError = readable;

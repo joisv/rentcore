@@ -343,45 +343,24 @@ class ScreenTourManager {
   static int _tourGenerationId = 0;
   static int? _activeTabIndex;
   static String? _activeScreenKey;
-  static bool _frameCallbackRegistered = false;
+  static bool _visibilityNotifyQueued = false;
   static final Set<VoidCallback> _visibilityListeners = <VoidCallback>{};
 
-  static void _ensureFrameObserverRegistered() {
-    if (_frameCallbackRegistered) return;
-    _frameCallbackRegistered = true;
-    WidgetsBinding.instance.addPersistentFrameCallback(_onFrameEnd);
-  }
-
-  static bool _postFrameCheckQueued = false;
-
-  static void _onFrameEnd(Duration _) {
-    if (_postFrameCheckQueued) return;
-    _postFrameCheckQueued = true;
+  static void _notifyVisibilityListeners() {
+    if (_visibilityListeners.isEmpty || _visibilityNotifyQueued) return;
+    _visibilityNotifyQueued = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _postFrameCheckQueued = false;
-      // 1. Immediately dismiss any active spotlight overlay whose host became invisible
-      //    (e.g. IndexedStack tab switched away or ModalRoute no longer current).
-      if (controller.isActive) {
-        final host = controller.hostContext;
-        if (host == null ||
-            !isContextVisible(host, screenKey: _activeScreenKey)) {
-          dismissActiveTour();
-        }
-      }
-
-      // 2. Notify screens observing tab/route visibility transitions.
-      if (_visibilityListeners.isNotEmpty) {
-        final snapshot = List<VoidCallback>.from(_visibilityListeners);
-        for (final listener in snapshot) {
-          listener();
-        }
+      _visibilityNotifyQueued = false;
+      if (_visibilityListeners.isEmpty) return;
+      final snapshot = List<VoidCallback>.from(_visibilityListeners);
+      for (final listener in snapshot) {
+        listener();
       }
     });
   }
 
-  /// Registers a lightweight post-frame visibility observer for screens inside an [IndexedStack].
+  /// Registers an event-driven visibility observer for screens inside an [IndexedStack].
   static void addVisibilityListener(VoidCallback listener) {
-    _ensureFrameObserverRegistered();
     _visibilityListeners.add(listener);
   }
 
@@ -418,6 +397,7 @@ class ScreenTourManager {
     ++_tourGenerationId;
     _activeScreenKey = null;
     controller.dismiss();
+    _notifyVisibilityListeners();
   }
 
   /// Checks whether [screenKey] matches the active bottom navigation tab when inside [MainShellScreen].
@@ -628,7 +608,6 @@ class ScreenTourManager {
       return false;
     }
 
-    _ensureFrameObserverRegistered();
     _activeScreenKey = normalizeKey(screenKey);
     if (markSeenOnStart) {
       markTourSeen(screenKey);
@@ -928,9 +907,15 @@ class _SpotlightTourOverlayState extends State<SpotlightTourOverlay>
   }
 
   void _onControllerChanged() {
-    if (mounted) {
-      setState(() {});
+    if (!mounted) return;
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() {});
+      });
+      return;
     }
+    setState(() {});
   }
 
   RenderBox? _findRenderBoxByKey(BuildContext rootContext, Key targetKey) {

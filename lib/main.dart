@@ -54,6 +54,20 @@ class AuthRoutingGate extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final authState = ref.watch(authProvider);
 
+    // Stay on neutral splash until initial session check (including offline fallback) settles.
+    if (authState.isCheckingSession) {
+      return const Scaffold(
+        key: Key('auth_bootstrap_splash'),
+        backgroundColor: AppColors.background,
+        body: Center(
+          child: CircularProgressIndicator(
+            color: AppColors.obsidian,
+            strokeWidth: 2.5,
+          ),
+        ),
+      );
+    }
+
     if (!authState.isAuthenticated) {
       return const LoginScreen();
     }

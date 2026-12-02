@@ -66,7 +66,9 @@ class ProgressiveChecklistBanner extends ConsumerWidget {
     final onboardingState = ref.watch(onboardingProvider);
     final currentBiz = businessState.currentBusiness;
 
-    if (currentBiz == null || onboardingState.isChecklistDismissed) {
+    if (currentBiz == null ||
+        onboardingState.isChecklistDismissed ||
+        onboardingState.isChecklistCompleted) {
       return const SizedBox.shrink();
     }
 
@@ -88,8 +90,13 @@ class ProgressiveChecklistBanner extends ConsumerWidget {
       hasPaymentOrQris,
     ].where((c) => c).length;
 
-    // Automatically hide once all 3 onboarding steps are complete
+    // Automatically hide & persist completion once all 3 onboarding steps are complete
     if (completedCount >= 3) {
+      if (bizId != null && !onboardingState.isChecklistCompleted) {
+        Future.microtask(
+          () => ref.read(onboardingProvider.notifier).markChecklistCompleted(bizId),
+        );
+      }
       return const SizedBox.shrink();
     }
 

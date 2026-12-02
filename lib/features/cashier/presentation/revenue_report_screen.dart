@@ -295,8 +295,8 @@ class _RevenueReportViewState extends ConsumerState<RevenueReportView> {
       endDate: dateState.endDate,
     );
 
-    final cashTotal = _calcCashTotal(breakdown);
-    final nonCashTotal = _calcNonCashTotal(breakdown);
+    final cashTotal = calculateCashBreakdownTotal(breakdown);
+    final nonCashTotal = calculateNonCashBreakdownTotal(breakdown);
     final bool hasMultipleBranches = branches.length > 1;
 
     return Column(
@@ -778,31 +778,5 @@ class _RevenueReportViewState extends ConsumerState<RevenueReportView> {
         ),
       ],
     );
-  }
-
-  double _calcCashTotal(Map<String, dynamic> breakdown) {
-    double total = 0.0;
-    breakdown.forEach((k, v) {
-      final kStr = k.toString().toLowerCase();
-      if (kStr.contains('tunai') || kStr == 'cash') {
-        if (v is Map) {
-          total += CurrencyFormatter.parse(v['total'] ?? v['total_amount']);
-        }
-      }
-    });
-    return total;
-  }
-
-  double _calcNonCashTotal(Map<String, dynamic> breakdown) {
-    double total = 0.0;
-    breakdown.forEach((k, v) {
-      final kStr = k.toString().toLowerCase();
-      if (!kStr.contains('tunai') && kStr != 'cash') {
-        if (v is Map) {
-          total += CurrencyFormatter.parse(v['total'] ?? v['total_amount']);
-        }
-      }
-    });
-    return total;
   }
 }

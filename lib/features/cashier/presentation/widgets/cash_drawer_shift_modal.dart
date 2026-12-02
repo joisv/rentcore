@@ -16,6 +16,117 @@ import '../../../printer/providers/printer_provider.dart';
 import '../../data/cashier_repository.dart';
 import '../../providers/cashier_provider.dart';
 
+/// Shared ESC/POS closing-shift slip builder used by both post-close dialog
+/// and shift-history reprint so totals, refunds, variance, and paper width stay identical.
+Uint8List buildUnifiedClosingShiftSlipBytes({
+  required Map<String, dynamic> shiftData,
+  Map<String, dynamic>? fallbackShift,
+  Map<String, dynamic>? authUser,
+  BusinessState? bizState,
+  required ReceiptCustomizationSettings printerSettings,
+  String? dateOverride,
+}) {
+  final shiftNum =
+      (shiftData['shift_number'] ??
+              fallbackShift?['shift_number'] ??
+              (shiftData['id'] != null ? 'SHF-${shiftData['id']}' : 'SHF-CLOSING'))
+          .toString();
+  final openingFloat = CurrencyFormatter.parse(shiftData['opening_cash_float']);
+  final cashInflow = CurrencyFormatter.parse(
+    shiftData['cash_inflow'] ??
+        shiftData['net_cash_revenue'] ??
+        shiftData['total_sales'],
+  );
+  final cashOutflow = CurrencyFormatter.parse(
+    shiftData['cash_outflow'] ?? shiftData['cash_refund'],
+  );
+  final nonCashInflow = CurrencyFormatter.parse(shiftData['non_cash_inflow']);
+  final cashExpenses = CurrencyFormatter.parse(
+    shiftData['cash_expenses'] ?? shiftData['cash_drawer_expenses'],
+  );
+  final totalCashOut = cashOutflow + cashExpenses;
+  final actual = CurrencyFormatter.parse(shiftData['actual_cash_counted']);
+  final expected = CurrencyFormatter.parse(
+    shiftData['expected_cash_total'] ??
+        shiftData['expected_cash_at_close'] ??
+        shiftData['expected_cash'],
+  );
+  final diff = CurrencyFormatter.parse(
+    shiftData['cash_difference'] ?? shiftData['variance'] ?? (actual - expected),
+  );
+  final totalTx =
+      int.tryParse(shiftData['total_transactions']?.toString() ?? '') ?? 0;
+
+  final resolvedBranchName = (shiftData['branch_name'] ??
+          shiftData['affiliate']?['name'] ??
+          fallbackShift?['branch_name'] ??
+          bizState?.activeBranchName ??
+          authUser?['affiliate']?['name'] ??
+          'Cabang Utama')
+      .toString();
+  final resolvedCashierName = (shiftData['closed_by_name'] ??
+          shiftData['opened_by_name'] ??
+          shiftData['cashier_name'] ??
+          shiftData['cashier']?['name'] ??
+          fallbackShift?['opened_by_name'] ??
+          authUser?['name'] ??
+          'Kasir Bertugas')
+      .toString();
+  final shopName = bizState?.resolvedStoreName ?? '';
+  final branchAddress = (shiftData['affiliate']?['address']?.toString() ??
+          bizState?.resolvedBranchAddress ??
+          '')
+      .trim();
+  final branchPhone = (shiftData['affiliate']?['phone']?.toString() ??
+          bizState?.resolvedBranchPhone ??
+          '')
+      .trim();
+
+  String? fmtTime(dynamic raw) {
+    if (raw == null || raw.toString().trim().isEmpty) return null;
+    final s = raw.toString().trim();
+    if (s.endsWith('WIB')) return s;
+    final dt = raw is DateTime ? raw.toLocal() : DateTime.tryParse(s)?.toLocal();
+    if (dt == null) return s;
+    return '${DateFormatter.formatFull(dt)} WIB';
+  }
+
+  final openedAtFormatted = fmtTime(
+    shiftData['opened_at'] ?? fallbackShift?['opened_at'] ?? shiftData['created_at'],
+  );
+  final closedAtFormatted = fmtTime(
+    shiftData['closed_at'] ?? shiftData['updated_at'],
+  );
+  final breakdown = <String, double>{
+    'Tunai (Net)': cashInflow,
+    if (nonCashInflow > 0) 'Non-Tunai': nonCashInflow,
+  };
+
+  return ThermalPrinterService().buildClosingShiftSlipBytes(
+    branchName: resolvedBranchName,
+    cashierName: resolvedCashierName,
+    date: dateOverride ?? DateTime.now().toLocal().toString().substring(0, 16),
+    totalTransactions: totalTx,
+    totalRevenue: cashInflow + nonCashInflow,
+    paymentBreakdown: breakdown,
+    paperWidth: printerSettings.paperWidth,
+    openedAt: openedAtFormatted,
+    closedAt: closedAtFormatted,
+    openingCashFloat: openingFloat > 0 ? openingFloat : null,
+    netCashRevenue: cashInflow,
+    nonCashInflow: nonCashInflow > 0 ? nonCashInflow : null,
+    cashDrawerExpenses: totalCashOut > 0 ? totalCashOut : null,
+    expectedCashInDrawer: expected,
+    actualCashCounted: actual,
+    cashDifference: diff,
+    shiftNumber: shiftNum,
+    shopName: shopName.isNotEmpty ? shopName : null,
+    branchAddress: branchAddress.isNotEmpty ? branchAddress : null,
+    branchPhone: branchPhone.isNotEmpty ? branchPhone : null,
+    settings: printerSettings,
+  );
+}
+
 enum CashCountMode {
   denominations,
   directTotal,
@@ -235,6 +346,7 @@ class _CashDrawerShiftModalState extends ConsumerState<CashDrawerShiftModal> {
       if (!mounted) return;
 
       ref.invalidate(currentShiftProvider);
+      ref.invalidate(currentShiftByBranchProvider);
       ref.invalidate(closingSummaryProvider);
       ref.invalidate(shiftHistoryProvider);
       widget.onShiftUpdated?.call();
@@ -307,14 +419,32 @@ class _CashDrawerShiftModalState extends ConsumerState<CashDrawerShiftModal> {
       if (!mounted) return;
 
       ref.invalidate(currentShiftProvider);
+      if (widget.branchId != null) {
+        ref.invalidate(currentShiftByBranchProvider(widget.branchId));
+      }
       ref.invalidate(closingSummaryProvider);
       ref.invalidate(shiftHistoryProvider);
       widget.onShiftUpdated?.call();
 
-      Navigator.pop(context);
+      // Capture parent navigator & provider snapshots before popping this modal.
+      final navigator = Navigator.of(context);
+      final parentContext = navigator.context;
+      final authUser = ref.exists(authProvider) ? ref.read(authProvider).user : null;
+      final bizState = ref.exists(businessProvider) ? ref.read(businessProvider) : null;
+      final printerSettings = ref.read(printerProvider).settings;
+
+      navigator.pop();
 
       // Offer printing shift closing receipt with post-close system comparison
-      _showClosingPrintDialog(result);
+      if (parentContext.mounted) {
+        _showClosingPrintDialog(
+          parentContext,
+          result,
+          authUser: authUser,
+          bizState: bizState,
+          printerSettings: printerSettings,
+        );
+      }
     } catch (e) {
       if (!mounted) return;
       final requiresReason = _isDifferenceReasonError(e);
@@ -383,7 +513,14 @@ class _CashDrawerShiftModalState extends ConsumerState<CashDrawerShiftModal> {
     );
   }
 
-  void _showClosingPrintDialog(Map<String, dynamic> shiftData) {
+  void _showClosingPrintDialog(
+    BuildContext dialogContext,
+    Map<String, dynamic> shiftData, {
+    required Map<String, dynamic>? authUser,
+    required BusinessState? bizState,
+    required ReceiptCustomizationSettings printerSettings,
+  }) {
+    if (!dialogContext.mounted) return;
     final shiftNum = (shiftData['shift_number'] ?? widget.activeShift?['shift_number'] ?? 'SHF-CLOSING').toString();
     final openingFloat = CurrencyFormatter.parse(
       shiftData['opening_cash_float'],
@@ -392,7 +529,6 @@ class _CashDrawerShiftModalState extends ConsumerState<CashDrawerShiftModal> {
     final cashOutflow = CurrencyFormatter.parse(
       shiftData['cash_outflow'] ?? shiftData['cash_refund'],
     );
-    final nonCashInflow = CurrencyFormatter.parse(shiftData['non_cash_inflow']);
     final cashExpenses = CurrencyFormatter.parse(shiftData['cash_expenses']);
     final totalCashOut = cashOutflow + cashExpenses;
     final actual = CurrencyFormatter.parse(shiftData['actual_cash_counted']);
@@ -401,11 +537,6 @@ class _CashDrawerShiftModalState extends ConsumerState<CashDrawerShiftModal> {
     final String diffStatusLabel = diff == 0
         ? 'Pas'
         : (diff < 0 ? 'Kurang' : 'Lebih');
-    final totalTx = int.tryParse(shiftData['total_transactions']?.toString() ?? '') ?? 0;
-
-    final authUser = ref.exists(authProvider) ? ref.read(authProvider).user : null;
-    final bizState = ref.exists(businessProvider) ? ref.read(businessProvider) : null;
-    final printerSettings = ref.read(printerProvider).settings;
 
     final resolvedBranchName = (shiftData['branch_name'] ??
             widget.activeShift?['branch_name'] ??
@@ -413,52 +544,20 @@ class _CashDrawerShiftModalState extends ConsumerState<CashDrawerShiftModal> {
             authUser?['affiliate']?['name'] ??
             'Cabang Utama')
         .toString();
-    final resolvedCashierName = (shiftData['closed_by_name'] ??
-            shiftData['opened_by_name'] ??
-            widget.activeShift?['opened_by_name'] ??
-            authUser?['name'] ??
-            'Kasir Bertugas')
-        .toString();
-    final openedAtFormatted = _formatOpenedAt(
-      shiftData['opened_at'] ?? widget.activeShift?['opened_at'],
-    );
-    final closedAtFormatted = _formatOpenedAt(shiftData['closed_at']);
-
-    final printerService = ThermalPrinterService();
     final shopName = bizState?.resolvedStoreName ?? '';
     final branchAddress = bizState?.resolvedBranchAddress ?? '';
     final branchPhone = bizState?.resolvedBranchPhone ?? '';
-    final breakdown = <String, double>{
-      'Tunai (Net)': cashInflow,
-      if (nonCashInflow > 0) 'Non-Tunai': nonCashInflow,
-    };
 
-    final escposBytes = printerService.buildClosingShiftSlipBytes(
-      branchName: resolvedBranchName,
-      cashierName: resolvedCashierName,
-      date: DateTime.now().toLocal().toString().substring(0, 16),
-      totalTransactions: totalTx,
-      totalRevenue: cashInflow + nonCashInflow,
-      paymentBreakdown: breakdown,
-      paperWidth: printerSettings.paperWidth,
-      openedAt: openedAtFormatted == '-' ? null : openedAtFormatted,
-      closedAt: closedAtFormatted == '-' ? null : closedAtFormatted,
-      openingCashFloat: openingFloat > 0 ? openingFloat : null,
-      netCashRevenue: cashInflow,
-      nonCashInflow: nonCashInflow > 0 ? nonCashInflow : null,
-      cashDrawerExpenses: cashExpenses > 0 ? cashExpenses : null,
-      expectedCashInDrawer: expected,
-      actualCashCounted: actual,
-      cashDifference: diff,
-      shiftNumber: shiftNum,
-      shopName: shopName.isNotEmpty ? shopName : null,
-      branchAddress: branchAddress.isNotEmpty ? branchAddress : null,
-      branchPhone: branchPhone.isNotEmpty ? branchPhone : null,
-      settings: printerSettings,
+    final escposBytes = buildUnifiedClosingShiftSlipBytes(
+      shiftData: shiftData,
+      fallbackShift: widget.activeShift,
+      authUser: authUser,
+      bizState: bizState,
+      printerSettings: printerSettings,
     );
 
     showDialog(
-      context: context,
+      context: dialogContext,
       builder: (ctx) => ThermalReceiptPreviewDialog(
         title: 'Hasil Rekonsiliasi Tutup Shift',
         shopName: shopName.isNotEmpty ? shopName : null,

@@ -17,6 +17,7 @@ class _FakeFailingPinCashierRepository extends CashierRepository {
     required String reason,
     String? managerPin,
     String? idempotencyKey,
+    int? branchId,
   }) async {
     attempts++;
     throw Exception('PIN Manager salah atau otorisasi ditolak.');

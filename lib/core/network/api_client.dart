@@ -198,6 +198,11 @@ class IdempotentGetRetryInterceptor extends Interceptor {
       return false;
     }
 
+    // Respect explicit opt-out (e.g. fast connectivity probes)
+    if (options.extra['_no_retry'] == true) {
+      return false;
+    }
+
     // Never retry explicitly cancelled requests
     if (err.type == DioExceptionType.cancel ||
         (options.cancelToken?.isCancelled ?? false)) {
@@ -320,20 +325,32 @@ class ApiClient {
           final token = await SecureTokenStorage().getToken();
           if (token != null && token.isNotEmpty) {
             options.headers['Authorization'] = 'Bearer $token';
+          } else {
+            options.headers.remove('Authorization');
           }
           final prefs = await _getPrefs();
           final businessId = prefs.getInt('active_business_id');
           if (businessId != null && businessId > 0) {
             options.headers['X-Business-Id'] = businessId.toString();
+          } else {
+            options.headers.remove('X-Business-Id');
           }
-          if (!options.headers.containsKey('X-Branch-Id')) {
+          if (options.extra['_injected_branch_id'] == true) {
+            options.headers.remove('X-Branch-Id');
+            options.extra.remove('_injected_branch_id');
+          }
+          if (options.headers.containsKey('X-Branch-Id')) {
+            final branchHeader = options.headers['X-Branch-Id'];
+            if (branchHeader == '' || branchHeader == null) {
+              options.extra['_omit_branch_header'] = true;
+              options.headers.remove('X-Branch-Id');
+            }
+          } else if (options.extra['_omit_branch_header'] != true) {
             final branchId = prefs.getInt('active_branch_id');
             if (branchId != null && branchId > 0) {
               options.headers['X-Branch-Id'] = branchId.toString();
+              options.extra['_injected_branch_id'] = true;
             }
-          } else if (options.headers['X-Branch-Id'] == '' ||
-              options.headers['X-Branch-Id'] == null) {
-            options.headers.remove('X-Branch-Id');
           }
           return handler.next(options);
         },

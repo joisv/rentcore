@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/utils/string_formatter.dart';
 import '../../../bookings/presentation/direct_rental_screen.dart';
 import '../../providers/customer_provider.dart';
 
@@ -29,13 +30,6 @@ class _CustomerDetailSheetState extends ConsumerState<CustomerDetailSheet> {
   void initState() {
     super.initState();
     _customer = Map<String, dynamic>.from(widget.customer);
-  }
-
-  String _getInitials(String name) {
-    final parts = name.trim().split(RegExp(r'\s+'));
-    if (parts.isEmpty || parts[0].isEmpty) return '?';
-    if (parts.length == 1) return parts[0][0].toUpperCase();
-    return (parts[0][0] + parts[1][0]).toUpperCase();
   }
 
   Future<void> _handleBlacklistToggle(bool blacklist) async {
@@ -210,7 +204,7 @@ class _CustomerDetailSheetState extends ConsumerState<CustomerDetailSheet> {
                   ),
                   alignment: Alignment.center,
                   child: Text(
-                    _getInitials(name),
+                    StringFormatters.initials(name, fallback: '?'),
                     style: TextStyle(
                       color: isBlacklisted ? AppColors.danger : Colors.white,
                       fontSize: 20,

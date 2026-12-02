@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/debounced_search_controller.dart';
+import '../../../core/utils/string_formatter.dart';
 import '../../../core/widgets/skeleton_loading.dart';
 import '../../../shared/widgets/rentcore_app_bar.dart';
 import '../providers/customer_provider.dart';
@@ -54,13 +55,6 @@ class _CustomerDirectoryScreenState extends ConsumerState<CustomerDirectoryScree
       },
       immediate: isTestEnvironment,
     );
-  }
-
-  String _getInitials(String name) {
-    final parts = name.trim().split(RegExp(r'\s+'));
-    if (parts.isEmpty || parts[0].isEmpty) return '?';
-    if (parts.length == 1) return parts[0][0].toUpperCase();
-    return (parts[0][0] + parts[1][0]).toUpperCase();
   }
 
   @override
@@ -297,7 +291,7 @@ class _CustomerDirectoryScreenState extends ConsumerState<CustomerDirectoryScree
                     ),
                     alignment: Alignment.center,
                     child: Text(
-                      _getInitials(name),
+                      StringFormatters.initials(name, fallback: '?'),
                       style: TextStyle(
                         color: isBlacklisted ? AppColors.danger : AppColors.obsidian,
                         fontWeight: FontWeight.bold,

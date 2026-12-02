@@ -132,6 +132,8 @@ class _FakeCollateralBookingRepo extends BookingRepository {
     double? collateralDepositAmount,
     bool startNow = false,
     bool keepOriginalEndAt = false,
+    String? idempotencyKey,
+    int? branchId,
   }) async {
     checkInCalls++;
     lastCollateralType = collateralType;
@@ -146,6 +148,7 @@ class _FakeCollateralBookingRepo extends BookingRepository {
     int bookingId,
     Map<String, dynamic> payload, {
     String? idempotencyKey,
+    int? branchId,
   }) async => {
         'id': bookingId,
         'status': 'returned',

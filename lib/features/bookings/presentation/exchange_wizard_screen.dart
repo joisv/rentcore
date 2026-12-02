@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
@@ -5,6 +7,7 @@ import '../../../core/services/thermal_printer_service.dart';
 import '../../../shared/widgets/rentcore_app_bar.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/date_formatter.dart';
+import '../../../core/utils/idempotency_helper.dart';
 import '../../../shared/widgets/thermal_receipt_preview_dialog.dart';
 import '../../auth/providers/business_provider.dart';
 import '../../payments/models/payment_context.dart';
@@ -58,6 +61,8 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
   bool _isSubmitting = false;
   Map<String, dynamic>? _exchangeResult;
   PaymentResult? _lastPaymentResult;
+  String? _exchangeIdempotencyKey;
+  String? _exchangeAttemptSignature;
 
   final Map<String, String> _categoryLabels = {
     'function_performance': 'Fungsi / Performa',
@@ -1506,12 +1511,15 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
     final newUnitName = (newModel['name'] ?? _selectedCandidate?['model_name'] ?? 'Unit Pengganti').toString();
     final newAssetCode = (_selectedCandidate?['asset_code'] ?? _selectedCandidate?['code'] ?? '-').toString();
 
+    final basePayload = _buildBaseExchangePayload();
+    final attemptKey = _resolveExchangeIdempotencyKey(basePayload);
     final paymentContext = PaymentContext.exchange(
       booking: widget.booking,
       additionalCost: payable,
       oldUnitSummary: '$oldUnitName • $oldAssetCode',
       newUnitSummary: '$newUnitName • $newAssetCode',
-      exchangePayload: _buildBaseExchangePayload(),
+      exchangePayload: basePayload,
+      idempotencyKey: attemptKey,
     );
 
     final result = await Navigator.push<PaymentResult>(
@@ -1527,15 +1535,30 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
       return;
     }
 
+    _clearExchangeIdempotencyKey();
+    if (!mounted) return;
     RentalQueueActions.invalidatePostTransactionProviders(ref);
 
-    if (mounted) {
-      setState(() {
-        _lastPaymentResult = result;
-        _exchangeResult = result.responseData;
-        _currentStep = 3;
-      });
+    setState(() {
+      _lastPaymentResult = result;
+      _exchangeResult = result.responseData;
+      _currentStep = 3;
+    });
+  }
+
+  String _resolveExchangeIdempotencyKey(Map<String, dynamic> payload) {
+    final signature = jsonEncode(payload);
+    if (_exchangeIdempotencyKey == null ||
+        _exchangeAttemptSignature != signature) {
+      _exchangeAttemptSignature = signature;
+      _exchangeIdempotencyKey = IdempotencyHelper.generateUuidV4();
     }
+    return _exchangeIdempotencyKey!;
+  }
+
+  void _clearExchangeIdempotencyKey() {
+    _exchangeIdempotencyKey = null;
+    _exchangeAttemptSignature = null;
   }
 
   Future<void> _executeExchangeSubmission() async {
@@ -1552,8 +1575,14 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
       final repo = ref.read(bookingRepositoryProvider);
       final bookingId = widget.booking['id'] ?? widget.booking['booking_id'];
       final payload = _buildBaseExchangePayload();
+      final attemptKey = _resolveExchangeIdempotencyKey(payload);
 
-      final result = await repo.exchangeRentalUnit(bookingId, payload);
+      final result = await repo.exchangeRentalUnit(
+        bookingId,
+        payload,
+        idempotencyKey: attemptKey,
+      );
+      _clearExchangeIdempotencyKey();
       RentalQueueActions.invalidatePostTransactionProviders(ref);
 
       if (mounted) {
@@ -1596,8 +1625,14 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
     final exchangeReason = receiptData['reported_issue']?.toString();
     final newUnitName = (receiptData['new_asset_name'] ?? 'Unit Pengganti').toString();
     final newUnitSerial = (receiptData['new_asset_serial'] ?? receiptData['new_asset_code'])?.toString();
-    final cashReceived = (receiptData['cash_received'] as num?)?.toDouble() ?? diff;
-    final cashChange = (receiptData['cash_change'] as num?)?.toDouble() ?? 0.0;
+    final cashReceived =
+        (receiptData['cash_received'] as num?)?.toDouble() ??
+        ((_lastPaymentResult?.cashReceived ?? 0) > 0
+            ? _lastPaymentResult!.cashReceived
+            : diff);
+    final cashChange =
+        (receiptData['cash_change'] as num?)?.toDouble() ??
+        (_lastPaymentResult?.cashChange ?? 0.0);
 
     final receiptDoc = ReceiptDocumentData(
       storeName: shopName.isNotEmpty ? shopName : 'Toko Rental',
@@ -1631,7 +1666,10 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
       totalAmount: diff,
       paidAmount: cashReceived,
       changeAmount: cashChange,
-      paymentMethodLabel: (receiptData['payment_method'] ?? (diff > 0 ? 'Tunai' : 'Tanpa Biaya (Setara)')).toString(),
+      paymentMethodLabel: (receiptData['payment_method'] ??
+              _lastPaymentResult?.paymentMethodName ??
+              (diff > 0 ? 'Tunai' : 'Tanpa Biaya (Setara)'))
+          .toString(),
       qrData: bookingCode ?? receiptNumber,
     ).applySettings(settings, business: bizState);
 

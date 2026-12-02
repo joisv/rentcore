@@ -40,6 +40,7 @@ class _FakeBookingRepositoryForPolish extends BookingRepository {
     String? reason,
     String? notes,
     String? idempotencyKey,
+    int? branchId,
   }) async {
     return {
       'success': true,

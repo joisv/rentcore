@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../../core/network/api_client.dart';
 import '../../../core/utils/collateral_helper.dart';
 import '../../notifications/providers/notification_provider.dart';
 import '../../onboarding/providers/onboarding_provider.dart';
@@ -202,11 +203,6 @@ class BusinessState {
   List<CollateralTypeOption> get activeCollateralTypes =>
       collateralTypes.where((t) => t.isActive).toList();
 
-  bool isCategoryRelevant(String categoryKey) {
-    if (activeBusinessCategories.isEmpty) return true;
-    return activeBusinessCategories.contains(categoryKey);
-  }
-
   BusinessState copyWith({
     bool? isLoading,
     int? activeBusinessId,
@@ -360,7 +356,7 @@ class BusinessNotifier extends Notifier<BusinessState> {
       if (state.activeBusinessId != null && state.businesses.isNotEmpty) {
         state = state.copyWith(
           isLoading: false,
-          error: e.toString().replaceAll('Exception: ', ''),
+          error: ApiClient.extractErrorMessage(e),
         );
       } else {
         state = state.copyWith(
@@ -369,7 +365,7 @@ class BusinessNotifier extends Notifier<BusinessState> {
           activeBusinessName: null,
           activeBranchId: null,
           activeBranchName: null,
-          error: e.toString().replaceAll('Exception: ', ''),
+          error: ApiClient.extractErrorMessage(e),
         );
       }
     }
@@ -409,6 +405,7 @@ class BusinessNotifier extends Notifier<BusinessState> {
     await _repository.setActiveContext(
       businessId: bizId,
       businessName: bizName,
+      businessRole: business['role']?.toString(),
       branchId: branchId,
       branchName: branchName,
     );
@@ -450,7 +447,7 @@ class BusinessNotifier extends Notifier<BusinessState> {
       try { ref.invalidate(notificationProvider); } catch (_) {}
     }
     if (ref.exists(onboardingProvider)) {
-      try { ref.invalidate(onboardingProvider); } catch (_) {}
+      try { ref.read(onboardingProvider.notifier).checkStatus(); } catch (_) {}
     }
   }
 
@@ -525,7 +522,10 @@ class BusinessNotifier extends Notifier<BusinessState> {
       return true;
     } catch (e) {
       if (!ref.mounted) return false;
-      state = state.copyWith(isLoading: false, error: e.toString().replaceAll('Exception: ', ''));
+      state = state.copyWith(
+        isLoading: false,
+        error: ApiClient.extractErrorMessage(e),
+      );
       return false;
     }
   }

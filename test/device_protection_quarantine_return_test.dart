@@ -26,7 +26,7 @@ class _FakeBookingRepo extends BookingRepository {
   Map<String, dynamic>? submittedPayload;
 
   @override
-  Future<Map<String, dynamic>> processReturn(int bookingId, Map<String, dynamic> returnData, {String? idempotencyKey}) async {
+  Future<Map<String, dynamic>> processReturn(int bookingId, Map<String, dynamic> returnData, {String? idempotencyKey, int? branchId}) async {
     submittedPayload = returnData;
     return {
       'id': 1,
