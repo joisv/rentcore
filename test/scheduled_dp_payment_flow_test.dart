@@ -127,6 +127,7 @@ class _FakeBookingRepository extends BookingRepository {
     int? branchId,
     int? categoryId,
     String? search,
+    int? turnaroundBufferMinutes,
     CancelToken? cancelToken,
   }) async => [
     {
@@ -425,7 +426,7 @@ void main() {
 
         expect(find.text('RC-DP-QUEUE-1'), findsOneWidget);
         expect(find.text('DP'), findsOneWidget);
-        expect(find.text('Sisa: Rp 200.000'), findsOneWidget);
+        expect(find.text('Sisa Tagihan: Rp 200.000'), findsOneWidget);
       },
     );
   });

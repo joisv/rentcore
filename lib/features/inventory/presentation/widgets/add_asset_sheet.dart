@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/network/api_client.dart';
+import '../../../../shared/widgets/branch_target_dropdown.dart';
 import '../../../auth/providers/business_provider.dart';
 import '../../../home/providers/dashboard_provider.dart';
 import '../../providers/asset_provider.dart';
@@ -21,6 +22,7 @@ class AddAssetSheet extends ConsumerStatefulWidget {
 
 class _AddAssetSheetState extends ConsumerState<AddAssetSheet> {
   final _formKey = GlobalKey<FormState>();
+  int? _selectedBranchId;
   int? _selectedModelId;
   final _assetCodeController = TextEditingController();
   final _serialNumberController = TextEditingController();
@@ -29,6 +31,7 @@ class _AddAssetSheetState extends ConsumerState<AddAssetSheet> {
   final _notesController = TextEditingController();
   String _grade = 'A';
   bool _isLoading = false;
+  String? _errorMessage;
 
   @override
   void initState() {
@@ -52,6 +55,8 @@ class _AddAssetSheetState extends ConsumerState<AddAssetSheet> {
   Widget build(BuildContext context) {
     final modelsAsync = ref.watch(allCatalogModelsProvider);
     final bizState = ref.watch(businessProvider);
+    final branches = bizState.activeBranches;
+    final needsBranchPicker = bizState.isConsolidated && branches.isNotEmpty;
     final models = modelsAsync.asData?.value ?? [];
     final selectedModel = models
         .where((m) => m['id'] == _selectedModelId)
@@ -85,6 +90,59 @@ class _AddAssetSheetState extends ConsumerState<AddAssetSheet> {
                 title: 'Registrasi Unit Baru',
               ),
               const SizedBox(height: 16),
+              if (_errorMessage != null) ...[
+                Container(
+                  key: const Key('add_asset_error_banner'),
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppColors.dangerLight,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: AppColors.danger.withValues(alpha: 0.3),
+                    ),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(
+                        Icons.error_outline_rounded,
+                        size: 16,
+                        color: AppColors.danger,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          _errorMessage!,
+                          style: const TextStyle(
+                            color: AppColors.danger,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
+              if (needsBranchPicker) ...[
+                BranchTargetDropdown(
+                  dropdownKey: const Key('add_asset_branch_dropdown'),
+                  label: 'Cabang Tujuan *',
+                  hintText: 'Pilih Cabang Tujuan...',
+                  branches: branches,
+                  selectedBranchId: _selectedBranchId,
+                  onChanged: (val) => setState(() {
+                    _selectedBranchId = val;
+                    _errorMessage = null;
+                  }),
+                  validator: (val) => val == null
+                      ? 'Pilih cabang tujuan terlebih dahulu.'
+                      : null,
+                ),
+                const SizedBox(height: 14),
+              ],
               // Searchable Model Selector
               const Text(
                 'Jenis / Model Barang',
@@ -438,7 +496,10 @@ class _AddAssetSheetState extends ConsumerState<AddAssetSheet> {
                       ? null
                       : () async {
                           if (!_formKey.currentState!.validate()) return;
-                          setState(() => _isLoading = true);
+                          setState(() {
+                            _isLoading = true;
+                            _errorMessage = null;
+                          });
                           final messenger = ScaffoldMessenger.of(context);
                           final nav = Navigator.of(context);
 
@@ -452,6 +513,20 @@ class _AddAssetSheetState extends ConsumerState<AddAssetSheet> {
                             final imei = _imei1Controller.text.trim();
                             final bh = _batteryHealthController.text.trim();
 
+                            final effectiveBranchId = needsBranchPicker
+                                ? _selectedBranchId
+                                : bizState.activeBranchId;
+
+                            if (bizState.isConsolidated &&
+                                effectiveBranchId == null) {
+                              setState(() {
+                                _isLoading = false;
+                                _errorMessage =
+                                    'Pilih cabang tujuan terlebih dahulu.';
+                              });
+                              return;
+                            }
+
                             final payload = <String, dynamic>{
                               'model_id': _selectedModelId,
                               'asset_code': _assetCodeController.text.trim(),
@@ -463,8 +538,10 @@ class _AddAssetSheetState extends ConsumerState<AddAssetSheet> {
                                 'battery_health': int.tryParse(bh),
                               if (_notesController.text.trim().isNotEmpty)
                                 'notes': _notesController.text.trim(),
-                              if (bizState.activeBranchId != null)
-                                'affiliate_id': bizState.activeBranchId,
+                              if (effectiveBranchId != null) ...{
+                                'branch_id': effectiveBranchId,
+                                'affiliate_id': effectiveBranchId,
+                              },
                             };
 
                             final created = await repo.createAsset(payload);
@@ -488,15 +565,17 @@ class _AddAssetSheetState extends ConsumerState<AddAssetSheet> {
                             );
                           } catch (e) {
                             if (mounted) {
-                              setState(() => _isLoading = false);
+                              final msg = ApiClient.extractErrorMessage(
+                                e,
+                                fallback: 'Gagal mendaftar unit.',
+                              );
+                              setState(() {
+                                _isLoading = false;
+                                _errorMessage = msg;
+                              });
                               messenger.showSnackBar(
                                 SnackBar(
-                                  content: Text(
-                                    ApiClient.extractErrorMessage(
-                                      e,
-                                      fallback: 'Gagal mendaftar unit.',
-                                    ),
-                                  ),
+                                  content: Text(msg),
                                   backgroundColor: AppColors.danger,
                                 ),
                               );

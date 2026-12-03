@@ -217,6 +217,10 @@ void main() {
         await tester.ensureVisible(submitFinder);
         await tester.tap(submitFinder);
         await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const Key('confirm_pay_later_extension_button')),
+        );
+        await tester.pumpAndSettle();
 
         expect(fakeRepo.lastBookingId, 501);
         expect(fakeRepo.lastBookingItemId, 8801);
@@ -243,7 +247,9 @@ void main() {
           '1x',
         );
 
-        // Increment to 3x on 6 Jam chip
+        // Select 6 Jam chip and increment to 3x
+        await tester.tap(find.textContaining('6 Jam'));
+        await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('duration_multiplier_increment')));
         await tester.tap(find.byKey(const Key('duration_multiplier_increment')));
         await tester.pumpAndSettle();

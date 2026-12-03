@@ -9,6 +9,7 @@ import '../../../../core/services/thermal_printer_service.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/date_formatter.dart';
 import '../../../../core/utils/idempotency_helper.dart';
+import '../../../../shared/widgets/branch_target_dropdown.dart';
 import '../../../../shared/widgets/thermal_receipt_preview_dialog.dart';
 import '../../../auth/providers/auth_provider.dart';
 import '../../../auth/providers/business_provider.dart';
@@ -188,6 +189,7 @@ class _CashDrawerShiftModalState extends ConsumerState<CashDrawerShiftModal> {
 
   bool _isLoading = false;
   bool _serverRequiresReason = false;
+  int? _selectedBranchId;
   String? _errorMessage;
   String? _closeShiftIdempotencyKey;
 
@@ -322,6 +324,26 @@ class _CashDrawerShiftModalState extends ConsumerState<CashDrawerShiftModal> {
   Future<void> _submitOpenShift() async {
     if (!_formKey.currentState!.validate()) return;
 
+    final bizState = ref.exists(businessProvider)
+        ? ref.read(businessProvider)
+        : null;
+    final branches = bizState?.activeBranches ?? const <Map<String, dynamic>>[];
+    final needsBranchPicker =
+        widget.branchId == null &&
+        (bizState?.isConsolidated ?? false) &&
+        branches.isNotEmpty;
+    final effectiveBranchId =
+        widget.branchId ??
+        (needsBranchPicker ? _selectedBranchId : bizState?.activeBranchId);
+
+    if (needsBranchPicker && effectiveBranchId == null) {
+      setState(() {
+        _errorMessage =
+            'Pilih cabang tujuan terlebih dahulu sebelum membuka shift.';
+      });
+      return;
+    }
+
     setState(() {
       _isLoading = true;
       _errorMessage = null;
@@ -337,7 +359,7 @@ class _CashDrawerShiftModalState extends ConsumerState<CashDrawerShiftModal> {
 
       await repo.openShift(
         openingCashFloat: rawFloat,
-        branchId: widget.branchId,
+        branchId: effectiveBranchId,
         notes: _openNotesController.text.trim().isEmpty
             ? null
             : _openNotesController.text.trim(),
@@ -347,6 +369,16 @@ class _CashDrawerShiftModalState extends ConsumerState<CashDrawerShiftModal> {
 
       ref.invalidate(currentShiftProvider);
       ref.invalidate(currentShiftByBranchProvider);
+      if (effectiveBranchId != null) {
+        final curPosFilter = ref.read(posFilterBranchIdProvider);
+        if ((bizState?.isConsolidated ?? false) &&
+            (curPosFilter == null || curPosFilter == -1)) {
+          ref
+              .read(posFilterBranchIdProvider.notifier)
+              .setBranchId(effectiveBranchId);
+        }
+        ref.invalidate(currentShiftByBranchProvider(effectiveBranchId));
+      }
       ref.invalidate(closingSummaryProvider);
       ref.invalidate(shiftHistoryProvider);
       widget.onShiftUpdated?.call();
@@ -402,16 +434,34 @@ class _CashDrawerShiftModalState extends ConsumerState<CashDrawerShiftModal> {
 
     try {
       final repo = ref.read(cashierRepositoryProvider);
-      final shiftId = widget.activeShift?['id'];
+      final parsedShiftId = parseEntityIntId(widget.activeShift?['id']);
+      final shiftBranchId = parseEntityIntId(
+        widget.activeShift?['affiliate_id'] ?? widget.activeShift?['branch_id'],
+      );
+      final currentBizState = ref.exists(businessProvider)
+          ? ref.read(businessProvider)
+          : null;
+      final effectiveBranchId =
+          widget.branchId ?? shiftBranchId ?? currentBizState?.activeBranchId;
+
+      if (parsedShiftId == null && effectiveBranchId == null) {
+        setState(() {
+          _isLoading = false;
+          _errorMessage =
+              'ID shift atau cabang aktif tidak ditemukan untuk menutup shift.';
+        });
+        return;
+      }
+
       final reasonText = _reasonController.text.trim();
       final notesText = _closeNotesController.text.trim();
 
       final result = await repo.closeShift(
         actualCashCounted: _actualCountedTotal,
-        shiftId: shiftId is int ? shiftId : null,
+        shiftId: parsedShiftId,
         differenceReason: reasonText.isEmpty ? null : reasonText,
         closingNotes: notesText.isEmpty ? null : notesText,
-        branchId: widget.branchId,
+        branchId: effectiveBranchId,
         idempotencyKey: _closeShiftIdempotencyKey,
       );
       _closeShiftIdempotencyKey = null;
@@ -419,8 +469,15 @@ class _CashDrawerShiftModalState extends ConsumerState<CashDrawerShiftModal> {
       if (!mounted) return;
 
       ref.invalidate(currentShiftProvider);
-      if (widget.branchId != null) {
-        ref.invalidate(currentShiftByBranchProvider(widget.branchId));
+      if (effectiveBranchId != null) {
+        final curPosFilter = ref.read(posFilterBranchIdProvider);
+        if ((currentBizState?.isConsolidated ?? false) &&
+            (curPosFilter == null || curPosFilter == -1)) {
+          ref
+              .read(posFilterBranchIdProvider.notifier)
+              .setBranchId(effectiveBranchId);
+        }
+        ref.invalidate(currentShiftByBranchProvider(effectiveBranchId));
       }
       ref.invalidate(closingSummaryProvider);
       ref.invalidate(shiftHistoryProvider);
@@ -803,6 +860,13 @@ class _CashDrawerShiftModalState extends ConsumerState<CashDrawerShiftModal> {
   }
 
   Widget _buildOpenShiftContent() {
+    final bizState = ref.watch(businessProvider);
+    final branches = bizState.activeBranches;
+    final needsBranchPicker =
+        widget.branchId == null &&
+        bizState.isConsolidated &&
+        branches.isNotEmpty;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -830,6 +894,23 @@ class _CashDrawerShiftModalState extends ConsumerState<CashDrawerShiftModal> {
           ),
         ),
         const SizedBox(height: 16),
+
+        if (needsBranchPicker) ...[
+          BranchTargetDropdown(
+            dropdownKey: const Key('shift_open_branch_dropdown'),
+            label: 'Cabang Tujuan *',
+            hintText: 'Pilih Cabang untuk Buka Shift...',
+            branches: branches,
+            selectedBranchId: _selectedBranchId,
+            onChanged: (val) => setState(() {
+              _selectedBranchId = val;
+              _errorMessage = null;
+            }),
+            validator: (val) =>
+                val == null ? 'Pilih cabang tujuan terlebih dahulu.' : null,
+          ),
+          const SizedBox(height: 14),
+        ],
 
         const Text(
           'Modal Awal Kas Laci (Opening Float) *',

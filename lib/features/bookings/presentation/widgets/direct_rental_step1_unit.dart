@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../shared/widgets/branch_target_dropdown.dart';
 import '../../../../shared/widgets/unit_thumbnail.dart';
 import '../../../inventory/providers/asset_provider.dart';
 import 'direct_rental_chrome_widgets.dart';
@@ -13,6 +14,7 @@ class DirectRentalStep1UnitSection extends StatelessWidget {
   final bool showAllBranchesUnits;
   final List<Map<String, dynamic>> availableBranches;
   final VoidCallback onSwitchBranch;
+  final ValueChanged<int?>? onBranchSelected;
 
   final bool isScheduledBooking;
   final bool floatingAllowed;
@@ -45,6 +47,11 @@ class DirectRentalStep1UnitSection extends StatelessWidget {
   final bool showAllUnits;
   final int initialUnitCap;
   final VoidCallback onShowAllUnits;
+  final int? totalUnitsCount;
+  final bool hasMoreServerUnits;
+  final bool isLoadingServerUnits;
+  final bool isLoadingMoreServerUnits;
+  final VoidCallback? onLoadMoreUnits;
   final bool Function(int? assetId, int? modelId) isAssetAvailableForSchedule;
   final String? Function(int? assetId) getAssetConflictReason;
   final ValueChanged<Map<String, dynamic>> onAssetSelected;
@@ -78,6 +85,7 @@ class DirectRentalStep1UnitSection extends StatelessWidget {
     this.showAllBranchesUnits = false,
     required this.availableBranches,
     required this.onSwitchBranch,
+    this.onBranchSelected,
     required this.isScheduledBooking,
     required this.floatingAllowed,
     required this.showFloatingModels,
@@ -104,6 +112,11 @@ class DirectRentalStep1UnitSection extends StatelessWidget {
     required this.showAllUnits,
     required this.initialUnitCap,
     required this.onShowAllUnits,
+    this.totalUnitsCount,
+    this.hasMoreServerUnits = false,
+    this.isLoadingServerUnits = false,
+    this.isLoadingMoreServerUnits = false,
+    this.onLoadMoreUnits,
     required this.isAssetAvailableForSchedule,
     required this.getAssetConflictReason,
     required this.onAssetSelected,
@@ -168,45 +181,64 @@ class DirectRentalStep1UnitSection extends StatelessWidget {
             Container(
               key: const Key('consolidated_branch_fallback_banner'),
               margin: const EdgeInsets.only(bottom: 12),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: const Color(0xFFF3F4F6),
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: const Color(0xFFE5E7EB)),
               ),
-              child: Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Icon(
-                    Icons.storefront_rounded,
-                    size: 16,
-                    color: Color(0xFF374151),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Mode Semua Cabang aktif. Booking diarahkan ke ${targetBranchName ?? 'cabang terpilih'}.',
-                      style: const TextStyle(
-                        fontSize: 12,
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.storefront_rounded,
+                        size: 16,
                         color: Color(0xFF374151),
-                        fontWeight: FontWeight.w500,
                       ),
-                    ),
-                  ),
-                  if (availableBranches.length > 1)
-                    InkWell(
-                      onTap: onSwitchBranch,
-                      child: const Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      const SizedBox(width: 8),
+                      Expanded(
                         child: Text(
-                          'Ubah',
-                          style: TextStyle(
+                          'Mode Semua Cabang aktif. Booking diarahkan ke ${targetBranchName ?? 'cabang terpilih'}.',
+                          style: const TextStyle(
                             fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: Color(0xFF111111),
+                            color: Color(0xFF374151),
+                            fontWeight: FontWeight.w500,
                           ),
                         ),
                       ),
+                      if (availableBranches.length > 1)
+                        InkWell(
+                          onTap: onSwitchBranch,
+                          child: const Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            child: Text(
+                              'Ubah',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF111111),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  if (availableBranches.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    BranchTargetDropdown(
+                      dropdownKey: const Key('booking_target_branch_dropdown'),
+                      label: 'Cabang Tujuan *',
+                      hintText: 'Pilih Cabang Tujuan...',
+                      branches: availableBranches,
+                      selectedBranchId: targetBranchId,
+                      onChanged: (val) => onBranchSelected?.call(val),
                     ),
+                  ],
                 ],
               ),
             ),
@@ -775,9 +807,54 @@ class DirectRentalStep1UnitSection extends StatelessWidget {
         }
         final hasMoreUnits =
             filteredAssets.length > initialUnitCap && !showAllUnits;
+        final effectiveTotalUnits =
+            (totalUnitsCount != null && totalUnitsCount! > filteredAssets.length)
+            ? totalUnitsCount!
+            : filteredAssets.length;
+        final showTruncationBanner =
+            effectiveTotalUnits > displayedAssets.length;
 
         return Column(
           children: [
+            if (isLoadingServerUnits)
+              const Padding(
+                padding: EdgeInsets.only(bottom: 8),
+                child: LinearProgressIndicator(minHeight: 2),
+              ),
+            if (showTruncationBanner)
+              Container(
+                key: const Key('booking_units_truncation_banner'),
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.info_outline_rounded,
+                      size: 16,
+                      color: Color(0xFF475569),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Menampilkan ${displayedAssets.length} dari $effectiveTotalUnits unit. Ketik nama atau kode unit di pencarian untuk menemukan unit lainnya.',
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          color: Color(0xFF475569),
+                          height: 1.35,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             for (int i = 0; i < displayedAssets.length; i++) ...[
               Builder(
                 builder: (context) {
@@ -859,6 +936,41 @@ class DirectRentalStep1UnitSection extends StatelessWidget {
                     ),
                   ),
                 ),
+              ),
+            if (hasMoreServerUnits &&
+                onLoadMoreUnits != null &&
+                (!hasMoreUnits || showAllUnits))
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: isLoadingMoreServerUnits
+                    ? const SizedBox(
+                        height: 28,
+                        width: 28,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : OutlinedButton.icon(
+                        key: const Key('booking_load_more_units'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: const Color(0xFF0F172A),
+                          side: const BorderSide(color: Color(0xFFE2E8F0)),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 8,
+                          ),
+                        ),
+                        onPressed: onLoadMoreUnits,
+                        icon: const Icon(Icons.expand_more_rounded, size: 18),
+                        label: const Text(
+                          'Muat lebih banyak unit',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
               ),
           ],
         );

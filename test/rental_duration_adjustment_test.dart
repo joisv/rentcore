@@ -306,8 +306,12 @@ void main() {
       await tester.tap(find.ancestor(of: find.textContaining('12 Jam'), matching: find.byType(ChoiceChip)));
       await tester.pumpAndSettle();
 
-      // Tap 'Catat ke Tagihan (Bayar Nanti)'
+      // Tap 'Catat ke Tagihan (Bayar Nanti)' and confirm dialog
       await tester.tap(find.text('Catat ke Tagihan (Bayar Nanti)'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const Key('confirm_pay_later_extension_button')),
+      );
       await tester.pumpAndSettle();
 
       expect(fakeRepo.lastAdjustBookingId, 201);
@@ -339,7 +343,36 @@ void main() {
             'asset': {
               'id': 103,
               'asset_code': 'AST-IP15-02',
-              'model': {'id': 1, 'name': 'iPhone 15 Pro'},
+              'model': {
+                'id': 1,
+                'name': 'iPhone 15 Pro',
+                'pricing_tiers': [
+                  {
+                    'id': 10,
+                    'duration_unit': 'hour',
+                    'duration_value': 1,
+                    'duration_hours': 1,
+                    'price': 10000.0,
+                    'is_active': true,
+                  },
+                  {
+                    'id': 11,
+                    'duration_unit': 'hour',
+                    'duration_value': 6,
+                    'duration_hours': 6,
+                    'price': 50000.0,
+                    'is_active': true,
+                  },
+                  {
+                    'id': 12,
+                    'duration_unit': 'day',
+                    'duration_value': 1,
+                    'duration_hours': 24,
+                    'price': 150000.0,
+                    'is_active': true,
+                  },
+                ],
+              },
             },
           },
         ],

@@ -8,8 +8,17 @@ import '../../../core/utils/idempotency_helper.dart';
 
 class BookingRepository {
   final Dio _dio;
+  final bool _hasCustomDio;
 
-  BookingRepository({Dio? dio}) : _dio = dio ?? ApiClient().dio;
+  BookingRepository({Dio? dio})
+    : _dio = dio ?? ApiClient().dio,
+      _hasCustomDio = dio != null;
+
+  /// Whether this repository instance should execute live paginated ready-asset
+  /// queries. Subclasses in widget tests that only override [fetchReadyAssets]
+  /// inherit the default [Dio] (with no server) and return false unless they
+  /// explicitly override this getter or pass a custom [Dio].
+  bool get supportsPaginatedReadyAssets => _hasCustomDio;
 
   Options? _branchOverrideOptions({int? branchId, bool allBranches = false}) {
     if (allBranches) {
@@ -176,6 +185,7 @@ class BookingRepository {
     final queryParams = <String, dynamic>{
       'status': 'ready',
       'branch_id': branchId,
+      'per_page': 30,
     };
 
     final response = await _dio.get(
@@ -196,7 +206,11 @@ class BookingRepository {
   Future<List<Map<String, dynamic>>> fetchAllReadyAssets() async {
     final response = await _dio.get(
       ApiConstants.assets,
-      queryParameters: const {'status': 'ready', 'all_branches': '1'},
+      queryParameters: const {
+        'status': 'ready',
+        'all_branches': '1',
+        'per_page': 30,
+      },
       options: Options(headers: const {'X-Branch-Id': ''}),
     );
     final rawData = response.data['data'];
@@ -215,6 +229,98 @@ class BookingRepository {
     return [];
   }
 
+  /// Paginated + server-searchable fetch for ready physical units (used in Direct Rental
+  /// in both immediate and scheduled modes so 200+ units stay fast and searchable).
+  Future<PaginatedResult<Map<String, dynamic>>> fetchReadyAssetsPaginated({
+    int? branchId,
+    bool allBranches = false,
+    String? search,
+    int? categoryId,
+    DateTime? startAt,
+    DateTime? endAt,
+    int? turnaroundBufferMinutes,
+    int page = 1,
+    int perPage = 30,
+    CancelToken? cancelToken,
+  }) async {
+    if (!allBranches && branchId == null) {
+      return PaginatedResult.empty();
+    }
+    final cappedPerPage = perPage.clamp(1, 50);
+    final queryParams = <String, dynamic>{
+      'status': 'ready',
+      'page': page,
+      'per_page': cappedPerPage,
+    };
+    if (allBranches) {
+      queryParams['all_branches'] = '1';
+    } else if (branchId != null) {
+      queryParams['branch_id'] = branchId.toString();
+    }
+    if (search != null && search.trim().isNotEmpty) {
+      queryParams['search'] = search.trim();
+    }
+    if (categoryId != null) {
+      queryParams['category_id'] = categoryId.toString();
+    }
+    if (startAt != null) {
+      queryParams['start_at'] = DateFormatter.formatIsoWithOffset(startAt);
+    }
+    if (endAt != null) {
+      queryParams['end_at'] = DateFormatter.formatIsoWithOffset(endAt);
+    }
+    if (turnaroundBufferMinutes != null) {
+      queryParams['turnaround_buffer_minutes'] = turnaroundBufferMinutes;
+    }
+
+    final response = await _dio.get(
+      ApiConstants.assets,
+      queryParameters: queryParams,
+      options: _branchOverrideOptions(
+        branchId: branchId,
+        allBranches: allBranches,
+      ),
+      cancelToken: cancelToken,
+    );
+
+    final rawData = response.data is Map ? response.data['data'] : response.data;
+    if (rawData is Map) {
+      final items = (rawData['data'] as List?)
+              ?.whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList() ??
+          const <Map<String, dynamic>>[];
+      final currentPage = (rawData['current_page'] as num?)?.toInt() ?? page;
+      final lastPage = (rawData['last_page'] as num?)?.toInt() ?? 1;
+      final total = (rawData['total'] as num?)?.toInt() ?? items.length;
+      final actualPerPage =
+          (rawData['per_page'] as num?)?.toInt() ?? cappedPerPage;
+      return PaginatedResult(
+        items: items,
+        currentPage: currentPage,
+        lastPage: lastPage,
+        total: total,
+        perPage: actualPerPage,
+        hasMore: currentPage < lastPage,
+      );
+    }
+    if (rawData is List) {
+      final items = rawData
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+      return PaginatedResult(
+        items: items,
+        currentPage: 1,
+        lastPage: 1,
+        total: items.length,
+        perPage: items.length,
+        hasMore: false,
+      );
+    }
+    return PaginatedResult.empty();
+  }
+
   /// Fetch ready physical units enriched with interval-overlap availability
   /// (`is_available_for_window`, `conflict_reason`) for a specific [startAt, endAt) window.
   Future<List<Map<String, dynamic>>> fetchAssetsForWindow({
@@ -227,6 +333,7 @@ class BookingRepository {
       queryParameters: {
         'status': 'ready',
         'branch_id': branchId.toString(),
+        'per_page': 30,
         'start_at': DateFormatter.formatIsoWithOffset(startAt),
         'end_at': DateFormatter.formatIsoWithOffset(endAt),
       },
@@ -462,6 +569,7 @@ class BookingRepository {
     int? branchId,
     int? categoryId,
     String? search,
+    int? turnaroundBufferMinutes,
     CancelToken? cancelToken,
   }) async {
     if (branchId == null) {
@@ -471,10 +579,14 @@ class BookingRepository {
       'start_at': DateFormatter.formatIsoWithOffset(startAt),
       'end_at': DateFormatter.formatIsoWithOffset(endAt),
       'branch_id': branchId.toString(),
+      'per_page': 30,
     };
     if (categoryId != null) queryParams['category_id'] = categoryId.toString();
     if (search != null && search.trim().isNotEmpty) {
       queryParams['search'] = search.trim();
+    }
+    if (turnaroundBufferMinutes != null) {
+      queryParams['turnaround_buffer_minutes'] = turnaroundBufferMinutes;
     }
 
     final response = await _dio.get(
@@ -486,6 +598,12 @@ class BookingRepository {
     final rawData = response.data['data'];
     if (rawData is List) {
       return rawData
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+    }
+    if (rawData is Map && rawData['data'] is List) {
+      return (rawData['data'] as List)
           .whereType<Map>()
           .map((e) => Map<String, dynamic>.from(e))
           .toList();
@@ -645,6 +763,7 @@ class BookingRepository {
     String? reason,
     double? refundAmount,
     String? refundMethod,
+    String? managerPin,
     String? idempotencyKey,
     int? branchId,
   }) async {
@@ -654,6 +773,8 @@ class BookingRepository {
         'refund_amount': refundAmount,
         'refund_method': refundMethod ?? 'cash',
       },
+      if (managerPin != null && managerPin.trim().isNotEmpty)
+        'manager_pin': managerPin.trim(),
     };
     final effectiveKey =
         _resolveIdempotencyKey(idempotencyKey, payload) ??

@@ -6,6 +6,7 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/idempotency_helper.dart';
+import '../../../../shared/widgets/branch_target_dropdown.dart';
 import '../../../auth/providers/business_provider.dart';
 import '../../providers/cashier_provider.dart';
 
@@ -33,6 +34,7 @@ class _AddBranchExpenseModalState extends ConsumerState<AddBranchExpenseModal> {
 
   String _selectedCategory = 'operational';
   String _selectedPaymentSource = 'cash_drawer';
+  int? _selectedBranchId;
   bool _isLoading = false;
   String? _errorMessage;
   String? _expenseIdempotencyKey;
@@ -68,25 +70,55 @@ class _AddBranchExpenseModalState extends ConsumerState<AddBranchExpenseModal> {
         : 100000.0;
   }
 
-  bool get _requiresManagerPin => _currentAmount > _threshold;
+  bool get _requiresManagerPin =>
+      !ref.read(businessProvider).isCurrentUserOwner &&
+      _currentAmount > _threshold;
+
+  ({
+    int? presetBranchId,
+    bool needsBranchPicker,
+    List<Map<String, dynamic>> branches,
+  }) _resolveBranchSelection(BusinessState bizState, int? posBranchFilter) {
+    final branches = bizState.activeBranches;
+    final int? presetBranchId =
+        widget.branchId ??
+        (posBranchFilter != null && posBranchFilter != -1
+            ? posBranchFilter
+            : bizState.activeBranchId);
+    final bool needsBranchPicker =
+        presetBranchId == null &&
+        (bizState.isConsolidated || posBranchFilter == -1) &&
+        branches.isNotEmpty;
+    return (
+      presetBranchId: presetBranchId,
+      needsBranchPicker: needsBranchPicker,
+      branches: branches,
+    );
+  }
 
   Future<void> _submit() async {
     if (_isLoading) return;
     if (!_formKey.currentState!.validate()) return;
+
+    final bizState = ref.read(businessProvider);
+    final posBranchFilter = ref.read(posFilterBranchIdProvider);
+    final branchSel = _resolveBranchSelection(bizState, posBranchFilter);
+    final int? effectiveBranch = branchSel.needsBranchPicker
+        ? _selectedBranchId
+        : branchSel.presetBranchId;
+
+    if (branchSel.needsBranchPicker && effectiveBranch == null) {
+      setState(
+        () => _errorMessage = 'Pilih cabang tujuan pengeluaran terlebih dahulu.',
+      );
+      return;
+    }
 
     _expenseIdempotencyKey ??= IdempotencyHelper.generateUuidV4();
     setState(() {
       _isLoading = true;
       _errorMessage = null;
     });
-
-    final bizState = ref.read(businessProvider);
-    final posBranchFilter = ref.read(posFilterBranchIdProvider);
-    final int? effectiveBranch =
-        widget.branchId ??
-        (posBranchFilter != -1
-            ? (posBranchFilter ?? bizState.activeBranchId)
-            : bizState.activeBranchId);
 
     try {
       final repo = ref.read(cashierRepositoryProvider);
@@ -109,6 +141,9 @@ class _AddBranchExpenseModalState extends ConsumerState<AddBranchExpenseModal> {
       ref.invalidate(closingSummaryProvider);
       ref.invalidate(cashierExpensesProvider);
       ref.invalidate(currentShiftProvider);
+      if (effectiveBranch != null) {
+        ref.invalidate(currentShiftByBranchProvider(effectiveBranch));
+      }
 
       widget.onExpenseCreated?.call();
 
@@ -131,6 +166,10 @@ class _AddBranchExpenseModalState extends ConsumerState<AddBranchExpenseModal> {
 
   @override
   Widget build(BuildContext context) {
+    final bizState = ref.watch(businessProvider);
+    final posBranchFilter = ref.watch(posFilterBranchIdProvider);
+    final branchSel = _resolveBranchSelection(bizState, posBranchFilter);
+
     return Container(
       decoration: const BoxDecoration(
         color: AppColors.background,
@@ -213,6 +252,24 @@ class _AddBranchExpenseModalState extends ConsumerState<AddBranchExpenseModal> {
                   ),
                 ),
                 const SizedBox(height: 12),
+              ],
+
+              if (branchSel.needsBranchPicker) ...[
+                BranchTargetDropdown(
+                  dropdownKey: const Key('expense_branch_dropdown'),
+                  label: 'Cabang Tujuan *',
+                  hintText: 'Pilih Cabang Tujuan...',
+                  branches: branchSel.branches,
+                  selectedBranchId: _selectedBranchId,
+                  onChanged: (val) => setState(() {
+                    _selectedBranchId = val;
+                    _errorMessage = null;
+                  }),
+                  validator: (val) => val == null
+                      ? 'Pilih cabang tujuan terlebih dahulu.'
+                      : null,
+                ),
+                const SizedBox(height: 14),
               ],
 
               // Category Selector

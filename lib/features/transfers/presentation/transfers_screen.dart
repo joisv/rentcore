@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/network/api_client.dart';
 import '../../../core/utils/idempotency_helper.dart';
 import '../../../core/widgets/skeleton_loading.dart';
 import '../../../shared/widgets/rentcore_app_bar.dart';
@@ -847,7 +848,15 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
                       } catch (e) {
                         if (ctx.mounted) setDialogState(() => isSubmitting = false);
                         messenger.showSnackBar(
-                          SnackBar(content: Text('Gagal menyetujui mutasi: $e'), backgroundColor: AppColors.danger),
+                          SnackBar(
+                            content: Text(
+                              ApiClient.extractErrorMessage(
+                                e,
+                                fallback: 'Gagal menyetujui mutasi.',
+                              ),
+                            ),
+                            backgroundColor: AppColors.danger,
+                          ),
                         );
                       }
                     },
@@ -926,7 +935,15 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
                       } catch (e) {
                         if (ctx.mounted) setDialogState(() => isSubmitting = false);
                         messenger.showSnackBar(
-                          SnackBar(content: Text('Gagal menolak mutasi: $e'), backgroundColor: AppColors.danger),
+                          SnackBar(
+                            content: Text(
+                              ApiClient.extractErrorMessage(
+                                e,
+                                fallback: 'Gagal menolak mutasi.',
+                              ),
+                            ),
+                            backgroundColor: AppColors.danger,
+                          ),
                         );
                       }
                     },
@@ -981,7 +998,15 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
                       } catch (e) {
                         if (ctx.mounted) setDialogState(() => isSubmitting = false);
                         messenger.showSnackBar(
-                          SnackBar(content: Text('Gagal menerima unit: $e'), backgroundColor: AppColors.danger),
+                          SnackBar(
+                            content: Text(
+                              ApiClient.extractErrorMessage(
+                                e,
+                                fallback: 'Gagal menerima unit.',
+                              ),
+                            ),
+                            backgroundColor: AppColors.danger,
+                          ),
                         );
                       }
                     },
@@ -1036,7 +1061,15 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
                       } catch (e) {
                         if (ctx.mounted) setDialogState(() => isSubmitting = false);
                         messenger.showSnackBar(
-                          SnackBar(content: Text('Gagal membatalkan mutasi: $e'), backgroundColor: AppColors.danger),
+                          SnackBar(
+                            content: Text(
+                              ApiClient.extractErrorMessage(
+                                e,
+                                fallback: 'Gagal membatalkan mutasi.',
+                              ),
+                            ),
+                            backgroundColor: AppColors.danger,
+                          ),
                         );
                       }
                     },
@@ -1655,7 +1688,12 @@ class _InitiateTransferFormState extends ConsumerState<_InitiateTransferForm> {
                           setState(() => _isLoading = false);
                           messenger.showSnackBar(
                             SnackBar(
-                              content: Text('Gagal inisiasi mutasi: $e'),
+                              content: Text(
+                                ApiClient.extractErrorMessage(
+                                  e,
+                                  fallback: 'Gagal inisiasi mutasi.',
+                                ),
+                              ),
                               backgroundColor: AppColors.danger,
                             ),
                           );

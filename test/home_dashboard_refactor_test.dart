@@ -420,7 +420,14 @@ void main() {
         expect(find.textContaining('Terlambat '), findsOneWidget);
         expect(find.text('Jatuh Tempo'), findsOneWidget);
         expect(find.text('Booking'), findsNWidgets(2));
-        expect(find.textContaining('Sisa '), findsOneWidget);
+        expect(
+          find.byWidgetPredicate(
+            (w) =>
+                w is Text &&
+                RegExp(r'^Sisa \d+').hasMatch(w.data ?? ''),
+          ),
+          findsOneWidget,
+        );
         expect(find.text('SELESAI'), findsOneWidget);
         expect(find.text('Total Tagihan'), findsNWidgets(5));
         expect(find.textContaining('Kembali:'), findsNWidgets(4));

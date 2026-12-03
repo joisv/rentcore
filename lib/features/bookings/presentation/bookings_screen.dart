@@ -15,6 +15,7 @@ import '../../auth/providers/business_provider.dart';
 import '../../cashier/presentation/pos_transaction_detail_sheet.dart';
 import '../providers/booking_provider.dart';
 import '../utils/booking_priority.dart';
+import '../utils/duration_adjustment_calculator.dart';
 import 'direct_rental_screen.dart';
 import 'exchange_history_sheet.dart';
 import 'exchange_wizard_screen.dart';
@@ -1125,93 +1126,99 @@ class _BookingsScreenState extends ConsumerState<BookingsScreen> {
                             ],
 
                             // Pricing & Subtotal Summary Container
-                            Container(
-                              margin: const EdgeInsets.only(top: 10),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 10,
-                              ),
-                              decoration: BoxDecoration(
-                                color: AppColors.surfaceMuted,
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(
-                                  color: AppColors.borderSubtle,
-                                ),
-                              ),
-                              child: Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      (item['addon_subtotal'] != null &&
-                                              CurrencyFormatter.parse(
-                                                    item['addon_subtotal'],
-                                                  ) >
-                                                  0)
-                                          ? 'Utama: ${CurrencyFormatter.format(item['primary_subtotal'] ?? 0)} • Add-on: ${CurrencyFormatter.format(item['addon_subtotal'])}'
-                                          : 'Total Tagihan',
-                                      style: const TextStyle(
-                                        fontSize: 11,
-                                        color: AppColors.textSecondary,
-                                        fontWeight: FontWeight.w500,
-                                      ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
+                            Builder(
+                              builder: (_) {
+                                final totalBill = CurrencyFormatter.parse(
+                                  item['total_bill'] ??
+                                      item['total_amount'] ??
+                                      0,
+                                );
+                                final remBalance =
+                                    calculateBookingRemainingBalance(item);
+                                final returnInspection =
+                                    item['return_inspection'] as Map? ??
+                                    item['returnInspection'] as Map? ??
+                                    {};
+                                final penaltyDue = CurrencyFormatter.parse(
+                                  returnInspection['total_penalty'],
+                                );
+                                final effectiveTotal = totalBill + penaltyDue;
+                                final showRemainingBadge =
+                                    !isNoShow && remBalance > 0;
+                                return Container(
+                                  margin: const EdgeInsets.only(top: 10),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 10,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.surfaceMuted,
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(
+                                      color: AppColors.borderSubtle,
                                     ),
                                   ),
-                                  const SizedBox(width: 8),
-                                  Builder(
-                                    builder: (_) {
-                                      final totalBill = CurrencyFormatter.parse(
-                                        item['total_bill'] ??
-                                            item['total_amount'] ??
-                                            0,
-                                      );
-                                      final paidAmt = CurrencyFormatter.parse(
-                                        item['paid_amount'] ?? 0,
-                                      );
-                                      final remBalance = item['remaining_balance'] != null
-                                          ? CurrencyFormatter.parse(item['remaining_balance'])
-                                          : (totalBill - paidAmt).clamp(0.0, double.infinity);
-                                      final returnInspection =
-                                          item['return_inspection'] as Map? ??
-                                          item['returnInspection'] as Map? ??
-                                          {};
-                                      final penaltyDue =
-                                          CurrencyFormatter.parse(
-                                            returnInspection['total_penalty'],
-                                          );
-                                      final effectiveTotal =
-                                          totalBill + penaltyDue;
-                                      if (isBookedStatus && paymentStatus == 'partial') {
-                                        return Column(
-                                          crossAxisAlignment: CrossAxisAlignment.end,
-                                          children: [
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.spaceBetween,
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              (item['addon_subtotal'] != null &&
+                                                      CurrencyFormatter.parse(
+                                                            item['addon_subtotal'],
+                                                          ) >
+                                                          0)
+                                                  ? 'Utama: ${CurrencyFormatter.format(item['primary_subtotal'] ?? 0)} • Add-on: ${CurrencyFormatter.format(item['addon_subtotal'])}'
+                                                  : 'Total Tagihan',
+                                              style: const TextStyle(
+                                                fontSize: 11,
+                                                color: AppColors.textSecondary,
+                                                fontWeight: FontWeight.w500,
+                                              ),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          if (isBookedStatus &&
+                                              paymentStatus == 'partial')
                                             Row(
                                               mainAxisSize: MainAxisSize.min,
                                               children: [
                                                 Container(
-                                                  padding: const EdgeInsets.symmetric(
-                                                    horizontal: 6,
-                                                    vertical: 2,
-                                                  ),
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                        horizontal: 6,
+                                                        vertical: 2,
+                                                      ),
                                                   decoration: BoxDecoration(
-                                                    color: AppColors.warningLight,
-                                                    borderRadius: BorderRadius.circular(6),
+                                                    color:
+                                                        AppColors.warningLight,
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          6,
+                                                        ),
                                                   ),
                                                   child: const Text(
                                                     'DP',
                                                     style: TextStyle(
                                                       fontSize: 10,
-                                                      fontWeight: FontWeight.w800,
+                                                      fontWeight:
+                                                          FontWeight.w800,
                                                       color: AppColors.warning,
                                                     ),
                                                   ),
                                                 ),
                                                 const SizedBox(width: 6),
                                                 Text(
-                                                  CurrencyFormatter.format(totalBill),
+                                                  CurrencyFormatter.format(
+                                                    totalBill,
+                                                  ),
                                                   style: const TextStyle(
                                                     fontSize: 13,
                                                     fontWeight: FontWeight.w800,
@@ -1220,34 +1227,73 @@ class _BookingsScreenState extends ConsumerState<BookingsScreen> {
                                                   ),
                                                 ),
                                               ],
-                                            ),
-                                            const SizedBox(height: 2),
+                                            )
+                                          else
                                             Text(
-                                              'Sisa: ${CurrencyFormatter.format(remBalance)}',
+                                              penaltyDue > 0
+                                                  ? 'Total: ${CurrencyFormatter.format(effectiveTotal)} (+ Denda)'
+                                                  : 'Total: ${CurrencyFormatter.format(totalBill)}',
                                               style: const TextStyle(
-                                                fontSize: 10.5,
-                                                fontWeight: FontWeight.w600,
-                                                color: AppColors.textSecondary,
+                                                fontSize: 13,
+                                                fontWeight: FontWeight.w800,
+                                                color: AppColors.obsidian,
+                                                letterSpacing: -0.2,
                                               ),
                                             ),
-                                          ],
-                                        );
-                                      }
-                                      return Text(
-                                        penaltyDue > 0
-                                            ? 'Total: ${CurrencyFormatter.format(effectiveTotal)} (+ Denda)'
-                                            : 'Total: ${CurrencyFormatter.format(totalBill)}',
-                                        style: const TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w800,
-                                          color: AppColors.obsidian,
-                                          letterSpacing: -0.2,
+                                        ],
+                                      ),
+                                      if (showRemainingBadge) ...[
+                                        const SizedBox(height: 8),
+                                        Container(
+                                          key: Key(
+                                            'booking_remaining_balance_${item['id']}',
+                                          ),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                            vertical: 6,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFFFEF2F2),
+                                            borderRadius:
+                                                BorderRadius.circular(8),
+                                            border: Border.all(
+                                              color: const Color(0xFFFECACA),
+                                            ),
+                                          ),
+                                          child: Row(
+                                            children: [
+                                              const Icon(
+                                                Icons
+                                                    .account_balance_wallet_outlined,
+                                                size: 14,
+                                                color: Color(0xFFDC2626),
+                                              ),
+                                              const SizedBox(width: 6),
+                                              Expanded(
+                                                child: Text(
+                                                  'Sisa Tagihan: ${CurrencyFormatter.format(remBalance)}',
+                                                  style: const TextStyle(
+                                                    fontSize: 12,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: Color(0xFFDC2626),
+                                                    fontFeatures: [
+                                                      FontFeature
+                                                          .tabularFigures(),
+                                                    ],
+                                                  ),
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
                                         ),
-                                      );
-                                    },
+                                      ],
+                                    ],
                                   ),
-                                ],
-                              ),
+                                );
+                              },
                             ),
 
                             const SizedBox(height: 14),

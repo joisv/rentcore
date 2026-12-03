@@ -16,6 +16,7 @@ import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/idempotency_helper.dart';
 import '../../../core/utils/inventory_file_parser.dart';
 import '../../../core/utils/inventory_text_parser.dart';
+import '../../../shared/widgets/branch_target_dropdown.dart';
 import '../../auth/providers/business_provider.dart';
 import '../../home/providers/dashboard_provider.dart';
 import '../data/asset_repository.dart';
@@ -71,6 +72,8 @@ class _BulkInventoryImportScreenState
   bool _isParsingFile = false;
   bool _isDownloadingTemplate = false;
   bool _isSubmitting = false;
+  int? _selectedBranchId;
+  String? _branchValidationError;
   int _groupSeed = 0;
   String? _bulkImportIdempotencyKey;
   String? _bulkImportSignature;
@@ -558,6 +561,26 @@ class _BulkInventoryImportScreenState
   Future<void> _submitBulkImport() async {
     if (_draftRows.isEmpty || _isSubmitting) return;
 
+    final bizState = ref.read(businessProvider);
+    final needsBranchPicker =
+        bizState.isConsolidated && bizState.activeBranches.isNotEmpty;
+    final effectiveBranchId = needsBranchPicker
+        ? _selectedBranchId
+        : bizState.activeBranchId;
+
+    if (needsBranchPicker && effectiveBranchId == null) {
+      setState(
+        () => _branchValidationError = 'Pilih cabang tujuan impor terlebih dahulu.',
+      );
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Pilih cabang tujuan impor terlebih dahulu.'),
+          backgroundColor: AppColors.danger,
+        ),
+      );
+      return;
+    }
+
     final hasEmptyModel = _draftRows.any(
       (r) => r.item.modelName.trim().isEmpty,
     );
@@ -571,12 +594,14 @@ class _BulkInventoryImportScreenState
       return;
     }
 
-    setState(() => _isSubmitting = true);
+    setState(() {
+      _isSubmitting = true;
+      _branchValidationError = null;
+    });
     final messenger = ScaffoldMessenger.of(context);
     final nav = Navigator.of(context);
 
     try {
-      final bizState = ref.read(businessProvider);
       final repo = ref.read(assetRepositoryProvider);
       final seenPhotoGroups = <String>{};
       final payloadItems = _draftRows.map((r) {
@@ -596,7 +621,8 @@ class _BulkInventoryImportScreenState
         return json;
       }).toList();
 
-      final payloadSignature = jsonEncode(payloadItems);
+      final payloadSignature =
+          '${effectiveBranchId ?? ''}|${jsonEncode(payloadItems)}';
       if (_bulkImportIdempotencyKey == null ||
           _bulkImportSignature != payloadSignature) {
         _bulkImportSignature = payloadSignature;
@@ -605,7 +631,7 @@ class _BulkInventoryImportScreenState
       final container = ProviderScope.containerOf(context, listen: false);
       final res = await repo.bulkImportInventory(
         items: payloadItems,
-        branchId: bizState.activeBranchId,
+        branchId: effectiveBranchId,
         idempotencyKey: _bulkImportIdempotencyKey,
       );
       _bulkImportIdempotencyKey = null;
@@ -1220,6 +1246,10 @@ class _BulkInventoryImportScreenState
     final hasPreview = orderedGroupKeys.isNotEmpty;
     final itemCount = 1 + (hasPreview ? 1 + orderedGroupKeys.length : 0);
 
+    final bizState = ref.watch(businessProvider);
+    final branches = bizState.activeBranches;
+    final needsBranchPicker = bizState.isConsolidated && branches.isNotEmpty;
+
     return ListView.builder(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
       itemCount: itemCount,
@@ -1228,6 +1258,21 @@ class _BulkInventoryImportScreenState
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (needsBranchPicker) ...[
+                BranchTargetDropdown(
+                  dropdownKey: const Key('bulk_import_branch_dropdown'),
+                  label: 'Cabang Tujuan Impor *',
+                  hintText: 'Pilih Cabang Tujuan Impor...',
+                  branches: branches,
+                  selectedBranchId: _selectedBranchId,
+                  errorText: _branchValidationError,
+                  onChanged: (val) => setState(() {
+                    _selectedBranchId = val;
+                    _branchValidationError = null;
+                  }),
+                ),
+                const SizedBox(height: 14),
+              ],
               _buildSegmentedTabSwitcher(),
               const SizedBox(height: 16),
               if (_activeTabIndex == 0)

@@ -187,3 +187,112 @@ String formatPrimaryUnitRateLabel(List<RentalTierOption> tiers) {
 }
 
 String formatDirectRentalBranchTitle(String raw) => formatTitleCase(raw);
+
+const Set<String> inactiveTurnaroundBookingStatuses = {
+  'cancelled',
+  'canceled',
+  'completed',
+  'returned',
+  'no_show',
+  'expired',
+};
+
+/// Evaluates whether [requestedStart, requestedEnd) overlaps or violates
+/// the branch's [bufferMinutes] turnaround gap against existing bookings
+/// embedded in [availabilityInfo]. Returns a clear Indonesian conflict
+/// warning string when blocked, or null when clear.
+String? checkTurnaroundBufferConflict({
+  required DateTime requestedStart,
+  required DateTime requestedEnd,
+  required int bufferMinutes,
+  required Map<String, dynamic> availabilityInfo,
+}) {
+  final explicitTurnaround =
+      availabilityInfo['turnaround_conflict_reason']?.toString().trim();
+  if (explicitTurnaround != null && explicitTurnaround.isNotEmpty) {
+    return explicitTurnaround;
+  }
+
+  final rawGap =
+      availabilityInfo['turnaround_gap_minutes'] ??
+      availabilityInfo['gap_minutes'];
+  final parsedGap = rawGap is num
+      ? rawGap.toInt()
+      : int.tryParse(rawGap?.toString().trim() ?? '');
+  if (bufferMinutes > 0 && parsedGap != null && parsedGap < bufferMinutes) {
+    return 'Jeda antar-booking kurang dari $bufferMinutes menit (butuh jeda minimal $bufferMinutes menit untuk persiapan unit).';
+  }
+
+  final candidates = <Map<String, dynamic>>[];
+  for (final key in const [
+    'overlapping_bookings',
+    'conflicting_bookings',
+    'upcoming_bookings',
+    'bookings',
+  ]) {
+    final list = availabilityInfo[key];
+    if (list is List) {
+      for (final item in list) {
+        if (item is Map) {
+          candidates.add(Map<String, dynamic>.from(item));
+        }
+      }
+    }
+  }
+  for (final key in const [
+    'conflicting_booking',
+    'active_booking',
+    'next_booking',
+    'previous_booking',
+  ]) {
+    final single = availabilityInfo[key];
+    if (single is Map) {
+      candidates.add(Map<String, dynamic>.from(single));
+    }
+  }
+
+  DateTime? parseDt(dynamic raw) {
+    if (raw == null) return null;
+    if (raw is DateTime) return raw.toLocal();
+    final str = raw.toString().trim();
+    if (str.isEmpty) return null;
+    return DateTime.tryParse(str)?.toLocal();
+  }
+
+  final reqStart = requestedStart.toLocal();
+  final reqEnd = requestedEnd.toLocal();
+
+  for (final b in candidates) {
+    final status = b['status']?.toString().trim().toLowerCase();
+    if (status != null &&
+        status.isNotEmpty &&
+        inactiveTurnaroundBookingStatuses.contains(status)) {
+      continue;
+    }
+    final existingStart =
+        parseDt(b['start_at']) ?? parseDt(b['scheduled_start_at']);
+    final existingEnd =
+        parseDt(b['end_at']) ??
+        parseDt(b['expected_return_at']) ??
+        parseDt(b['scheduled_end_at']);
+    if (existingStart == null || existingEnd == null) continue;
+
+    if (reqStart.isBefore(existingEnd) && reqEnd.isAfter(existingStart)) {
+      final serverReason = availabilityInfo['conflict_reason']?.toString().trim();
+      if (serverReason != null && serverReason.isNotEmpty) return serverReason;
+      return 'Unit sudah dipesan pada jadwal tersebut.';
+    }
+
+    if (bufferMinutes > 0) {
+      final bufferedStart = existingStart.subtract(
+        Duration(minutes: bufferMinutes),
+      );
+      final bufferedEnd = existingEnd.add(Duration(minutes: bufferMinutes));
+      if (reqStart.isBefore(bufferedEnd) && reqEnd.isAfter(bufferedStart)) {
+        return 'Konflik jeda antar-booking: dibutuhkan jeda minimal $bufferMinutes menit antar booking untuk persiapan unit.';
+      }
+    }
+  }
+
+  return null;
+}

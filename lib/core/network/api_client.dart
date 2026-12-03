@@ -13,6 +13,8 @@ class ApiException implements Exception {
       'Sesi login Anda telah berakhir. Silakan masuk kembali.';
   static const String forbiddenMessage =
       'Anda tidak memiliki izin untuk melakukan tindakan ini.';
+  static const String branchAccessDeniedMessage =
+      'Akses cabang ditolak. Anda tidak memiliki izin untuk mengakses cabang ini.';
   static const String notFoundMessage =
       'Data yang diminta tidak ditemukan atau sudah diperbarui.';
   static const String rateLimitedMessage =
@@ -28,6 +30,7 @@ class ApiException implements Exception {
 
   final String message;
   final int? statusCode;
+  final String? errorCode;
   final DioExceptionType? type;
   final Map<String, dynamic>? validationErrors;
   final Object? originalError;
@@ -35,10 +38,17 @@ class ApiException implements Exception {
   const ApiException({
     required this.message,
     this.statusCode,
+    this.errorCode,
     this.type,
     this.validationErrors,
     this.originalError,
   });
+
+  static String? _extractErrorCode(Map<String, dynamic>? payloadMap) {
+    final raw = payloadMap?['error_code'] ?? payloadMap?['code'];
+    final code = raw?.toString().trim();
+    return (code != null && code.isNotEmpty) ? code.toUpperCase() : null;
+  }
 
   factory ApiException.fromDioException(DioException error) {
     if (error.error is ApiException) {
@@ -86,15 +96,20 @@ class ApiException implements Exception {
           originalError: error,
         );
       case 403:
+        final errorCode = _extractErrorCode(payloadMap);
+        final isBranchAccessDenied = errorCode == 'BRANCH_ACCESS_DENIED';
+        final fallbackMsg =
+            isBranchAccessDenied ? branchAccessDeniedMessage : forbiddenMessage;
         final msg = payloadMap != null
             ? ApiClient.extractMessageFromResponseData(
                 payloadMap,
-                fallback: forbiddenMessage,
+                fallback: fallbackMsg,
               )
-            : forbiddenMessage;
+            : fallbackMsg;
         return ApiException(
           message: msg,
           statusCode: 403,
+          errorCode: errorCode,
           type: error.type,
           validationErrors: errorsMap,
           originalError: error,
@@ -103,6 +118,7 @@ class ApiException implements Exception {
         return ApiException(
           message: notFoundMessage,
           statusCode: 404,
+          errorCode: _extractErrorCode(payloadMap),
           type: error.type,
           originalError: error,
         );
@@ -116,6 +132,7 @@ class ApiException implements Exception {
         return ApiException(
           message: validationMsg,
           statusCode: 422,
+          errorCode: _extractErrorCode(payloadMap),
           type: error.type,
           validationErrors: errorsMap,
           originalError: error,
@@ -491,12 +508,20 @@ class ApiClient {
       }
     }
 
-    if (rawMessage.isNotEmpty &&
-        rawMessage.toLowerCase() != 'the given data was invalid.') {
+    final normalized = rawMessage.toLowerCase();
+    const genericEnglishMessages = {
+      'the given data was invalid.',
+      'forbidden',
+      'forbidden.',
+      'access denied',
+      'access denied.',
+      'this action is unauthorized.',
+    };
+    if (rawMessage.isNotEmpty && !genericEnglishMessages.contains(normalized)) {
       return rawMessage;
     }
 
-    return rawMessage.isNotEmpty ? rawMessage : fallback;
+    return fallback;
   }
 
   /// Extract a clean error message from any thrown error, unwrapping [ApiException]

@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../auth/providers/business_provider.dart';
+import '../providers/cashier_provider.dart';
 import 'widgets/cashier_shift_view.dart';
 import 'widgets/report_shared_widgets.dart';
 import 'widgets/shift_history_view.dart';
@@ -8,16 +11,16 @@ export 'widgets/cashier_shift_view.dart';
 export 'widgets/shift_history_view.dart';
 
 /// Standalone Cashier & Shift screen with flat top-level `Kasir` | `Riwayat Shift` tabs.
-class CashierScreen extends StatefulWidget {
+class CashierScreen extends ConsumerStatefulWidget {
   final int initialTabIndex;
 
   const CashierScreen({super.key, this.initialTabIndex = 0});
 
   @override
-  State<CashierScreen> createState() => _CashierScreenState();
+  ConsumerState<CashierScreen> createState() => _CashierScreenState();
 }
 
-class _CashierScreenState extends State<CashierScreen>
+class _CashierScreenState extends ConsumerState<CashierScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
 
@@ -29,6 +32,21 @@ class _CashierScreenState extends State<CashierScreen>
       vsync: this,
       initialIndex: widget.initialTabIndex.clamp(0, 1),
     );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _ensureConsolidatedCashierBranch();
+    });
+  }
+
+  void _ensureConsolidatedCashierBranch() {
+    if (!mounted) return;
+    final bizState = ref.read(businessProvider);
+    final posFilter = ref.read(posFilterBranchIdProvider);
+    if (bizState.isConsolidated && (posFilter == null || posFilter == -1)) {
+      final firstId = resolveEffectiveCashierBranchId(bizState, posFilter);
+      if (firstId != null) {
+        ref.read(posFilterBranchIdProvider.notifier).setBranchId(firstId);
+      }
+    }
   }
 
   @override
@@ -39,6 +57,16 @@ class _CashierScreenState extends State<CashierScreen>
 
   @override
   Widget build(BuildContext context) {
+    final bizState = ref.watch(businessProvider);
+    final posFilter = ref.watch(posFilterBranchIdProvider);
+    if (bizState.isConsolidated &&
+        (posFilter == null || posFilter == -1) &&
+        bizState.activeBranches.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _ensureConsolidatedCashierBranch();
+      });
+    }
+
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
@@ -62,7 +90,7 @@ class _CashierScreenState extends State<CashierScreen>
             Expanded(
               child: Align(
                 alignment: Alignment.centerRight,
-                child: ReportBranchScopePill(),
+                child: ReportBranchScopePill(allowConsolidated: false),
               ),
             ),
           ],
@@ -119,11 +147,56 @@ class _CashierScreenState extends State<CashierScreen>
           ),
         ),
       ),
-      body: TabBarView(
-        controller: _tabController,
-        children: const [
-          CashierShiftView(embedded: false),
-          ShiftHistoryView(embedded: false),
+      body: Column(
+        children: [
+          if (bizState.isConsolidated && bizState.activeBranches.isNotEmpty)
+            Container(
+              key: const Key('cashier_consolidated_branch_bar'),
+              width: double.infinity,
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+              decoration: const BoxDecoration(
+                color: Color(0xFFF8FAFC),
+                border: Border(
+                  bottom: BorderSide(color: Color(0xFFE2E8F0), width: 1),
+                ),
+              ),
+              child: const Row(
+                children: [
+                  Icon(
+                    Icons.storefront_outlined,
+                    size: 16,
+                    color: Color(0xFF475569),
+                  ),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Cabang Operasional Kasir',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF475569),
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  SizedBox(width: 8),
+                  ReportBranchScopePill(
+                    allowConsolidated: false,
+                    pillKey: Key('cashier_branch_selector_pill'),
+                  ),
+                ],
+              ),
+            ),
+          Expanded(
+            child: TabBarView(
+              controller: _tabController,
+              children: const [
+                CashierShiftView(embedded: false),
+                ShiftHistoryView(embedded: false),
+              ],
+            ),
+          ),
         ],
       ),
     );

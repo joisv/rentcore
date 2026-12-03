@@ -36,14 +36,19 @@ class PosDateRangeState {
 }
 
 class PosDateRangeNotifier extends Notifier<PosDateRangeState> {
-  @override
-  PosDateRangeState build() {
+  PosDateRangeState _defaultRange() {
     final nowStr = DateTime.now().toIso8601String().substring(0, 10);
     return PosDateRangeState(
       label: 'Hari Ini',
       startDate: nowStr,
       endDate: nowStr,
     );
+  }
+
+  @override
+  PosDateRangeState build() {
+    ref.watch(businessProvider.select((s) => s.activeBusinessId));
+    return _defaultRange();
   }
 
   void setDateRange({
@@ -57,6 +62,28 @@ class PosDateRangeNotifier extends Notifier<PosDateRangeState> {
       endDate: endDate,
     );
   }
+
+  void reset() => state = _defaultRange();
+}
+
+/// Resolves a concrete branch ID for branch-scoped cashier/shift operations.
+/// In consolidated mode (`activeBranchId == null`) with no explicit branch chosen yet,
+/// falls back to the first active branch instead of sending `null`.
+int? resolveEffectiveCashierBranchId(
+  BusinessState bizState,
+  int? posBranchFilter,
+) {
+  if (posBranchFilter != null && posBranchFilter > 0) {
+    return posBranchFilter;
+  }
+  if (bizState.activeBranchId != null) {
+    return bizState.activeBranchId;
+  }
+  final branches = bizState.activeBranches;
+  if (branches.isNotEmpty) {
+    return parseEntityIntId(branches.first['id']);
+  }
+  return null;
 }
 
 final posDateRangeProvider =
@@ -165,12 +192,10 @@ final currentShiftProvider = FutureProvider.autoDispose<Map<String, dynamic>>((
   final posBranchFilter = ref.watch(posFilterBranchIdProvider);
   final repo = ref.watch(cashierRepositoryProvider);
 
-  final bool isConsolidated =
-      posBranchFilter == -1 ||
-      (posBranchFilter == null && bizState.activeBranchId == null);
-  final int? effectiveBranchId = isConsolidated
-      ? null
-      : (posBranchFilter ?? bizState.activeBranchId);
+  final int? effectiveBranchId = resolveEffectiveCashierBranchId(
+    bizState,
+    posBranchFilter,
+  );
 
   return repo.fetchCurrentShift(branchId: effectiveBranchId);
 });
@@ -208,8 +233,7 @@ class ShiftHistoryDateRangeState {
 
 class ShiftHistoryDateRangeNotifier
     extends Notifier<ShiftHistoryDateRangeState> {
-  @override
-  ShiftHistoryDateRangeState build() {
+  ShiftHistoryDateRangeState _defaultRange() {
     final now = DateTime.now();
     final sevenDaysAgo = now.subtract(const Duration(days: 6));
     final startStr = sevenDaysAgo.toIso8601String().substring(0, 10);
@@ -219,6 +243,12 @@ class ShiftHistoryDateRangeNotifier
       startDate: startStr,
       endDate: endStr,
     );
+  }
+
+  @override
+  ShiftHistoryDateRangeState build() {
+    ref.watch(businessProvider.select((s) => s.activeBusinessId));
+    return _defaultRange();
   }
 
   void setDateRange({
@@ -232,6 +262,8 @@ class ShiftHistoryDateRangeNotifier
       endDate: endDate,
     );
   }
+
+  void reset() => state = _defaultRange();
 }
 
 final shiftHistoryDateRangeProvider =

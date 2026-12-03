@@ -61,7 +61,14 @@ String formatReportBranchName(String raw) {
 /// Follows the Airy Minimalist design system (`#F8FAFC` surface, `1px` `#E2E8F0` border,
 /// `borderRadius: 20`) and opens the branch scope selector when the user has multi-branch access.
 class ReportBranchScopePill extends ConsumerWidget {
-  const ReportBranchScopePill({super.key});
+  final bool allowConsolidated;
+  final Key? pillKey;
+
+  const ReportBranchScopePill({
+    super.key,
+    this.allowConsolidated = true,
+    this.pillKey,
+  });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -74,6 +81,7 @@ class ReportBranchScopePill extends ConsumerWidget {
         .firstOrNull;
     final role =
         (activeBiz?['membership']?['role'] ??
+                activeBiz?['role'] ??
                 authState.user?['role'] ??
                 'staff')
             .toString()
@@ -93,16 +101,23 @@ class ReportBranchScopePill extends ConsumerWidget {
           (b) => b['id'] == bizState.activeBranchId && b['is_central'] == true,
         );
 
-    final bool isConsolidated =
-        posBranchFilter == -1 ||
-        (posBranchFilter == null && bizState.activeBranchId == null);
+    final bool isConsolidated = allowConsolidated &&
+        (posBranchFilter == -1 ||
+            (posBranchFilter == null && bizState.activeBranchId == null));
+
+    final int? effectiveId = isConsolidated
+        ? null
+        : (allowConsolidated
+              ? (posBranchFilter ?? bizState.activeBranchId)
+              : resolveEffectiveCashierBranchId(bizState, posBranchFilter));
 
     final String branchLabel;
     if (isConsolidated) {
       branchLabel = 'Semua Cabang';
     } else {
-      final effectiveId = posBranchFilter ?? bizState.activeBranchId;
-      final match = branches.where((b) => b['id'] == effectiveId).firstOrNull;
+      final match = branches
+          .where((b) => parseEntityIntId(b['id']) == effectiveId)
+          .firstOrNull;
       final rawName =
           (match?['name'] ??
                   (bizState.resolvedBranchName.isNotEmpty
@@ -115,7 +130,7 @@ class ReportBranchScopePill extends ConsumerWidget {
     final switchable = isCentralUser && branches.length > 1;
 
     final pill = Container(
-      key: const Key('report_branch_scope_pill'),
+      key: pillKey ?? const Key('report_branch_scope_pill'),
       constraints: const BoxConstraints(maxWidth: 196),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
@@ -165,7 +180,7 @@ class ReportBranchScopePill extends ConsumerWidget {
           ref: ref,
           branches: branches,
           isCurrentlyConsolidated: isConsolidated,
-          currentPosFilter: posBranchFilter,
+          currentEffectiveBranchId: effectiveId,
         ),
         borderRadius: BorderRadius.circular(20),
         child: pill,
@@ -178,10 +193,8 @@ class ReportBranchScopePill extends ConsumerWidget {
     required WidgetRef ref,
     required List<Map<String, dynamic>> branches,
     required bool isCurrentlyConsolidated,
-    required int? currentPosFilter,
+    required int? currentEffectiveBranchId,
   }) {
-    final activeBranchId = ref.read(businessProvider).activeBranchId;
-
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
@@ -210,69 +223,73 @@ class ReportBranchScopePill extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(height: 16),
-                  const Text(
-                    'Pilih Cakupan Cabang',
-                    style: TextStyle(
+                  Text(
+                    allowConsolidated
+                        ? 'Pilih Cakupan Cabang'
+                        : 'Pilih Cabang Kasir',
+                    style: const TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w700,
                       color: Color(0xFF0F172A),
                     ),
                   ),
                   const SizedBox(height: 12),
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF8FAFC),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                  if (allowConsolidated) ...[
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF8FAFC),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                        ),
+                        child: const Icon(
+                          Icons.hub_outlined,
+                          color: Color(0xFF0F172A),
+                          size: 20,
+                        ),
                       ),
-                      child: const Icon(
-                        Icons.hub_outlined,
-                        color: Color(0xFF0F172A),
-                        size: 20,
+                      title: const Text(
+                        'Semua Cabang (Konsolidasi)',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13.5,
+                          color: Color(0xFF0F172A),
+                        ),
                       ),
-                    ),
-                    title: const Text(
-                      'Semua Cabang (Konsolidasi)',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 13.5,
-                        color: Color(0xFF0F172A),
+                      subtitle: const Text(
+                        'Gabungkan total pendapatan dari seluruh cabang',
+                        style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
                       ),
+                      trailing: isCurrentlyConsolidated
+                          ? const Icon(
+                              Icons.check_circle_rounded,
+                              color: Color(0xFF0F172A),
+                            )
+                          : null,
+                      onTap: () {
+                        ref
+                            .read(posFilterBranchIdProvider.notifier)
+                            .setBranchId(-1);
+                        ref.invalidate(closingSummaryProvider);
+                        ref.invalidate(currentShiftProvider);
+                        ref.invalidate(shiftHistoryProvider);
+                        Navigator.pop(ctx);
+                      },
                     ),
-                    subtitle: const Text(
-                      'Gabungkan total pendapatan dari seluruh cabang',
-                      style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
-                    ),
-                    trailing: isCurrentlyConsolidated
-                        ? const Icon(
-                            Icons.check_circle_rounded,
-                            color: Color(0xFF0F172A),
-                          )
-                        : null,
-                    onTap: () {
-                      ref
-                          .read(posFilterBranchIdProvider.notifier)
-                          .setBranchId(-1);
-                      ref.invalidate(closingSummaryProvider);
-                      ref.invalidate(currentShiftProvider);
-                      ref.invalidate(shiftHistoryProvider);
-                      Navigator.pop(ctx);
-                    },
-                  ),
-                  const Divider(height: 1, color: Color(0xFFF1F5F9)),
+                    const Divider(height: 1, color: Color(0xFFF1F5F9)),
+                  ],
                   ...branches.map((b) {
-                    final bId = b['id'] as int?;
+                    final bId = parseEntityIntId(b['id']);
                     final bName = formatReportBranchName(
                       (b['name'] ?? 'Cabang').toString(),
                     );
                     final isCent = b['is_central'] == true;
                     final bool isSelected =
                         !isCurrentlyConsolidated &&
-                        ((currentPosFilter != null && currentPosFilter == bId) ||
-                            (currentPosFilter == null && activeBranchId == bId));
+                        bId != null &&
+                        currentEffectiveBranchId == bId;
 
                     return ListTile(
                       contentPadding: EdgeInsets.zero,

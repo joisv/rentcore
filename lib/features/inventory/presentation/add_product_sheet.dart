@@ -7,6 +7,7 @@ import '../../../core/constants/api_constants.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/utils/currency_formatter.dart';
+import '../../../shared/widgets/branch_target_dropdown.dart';
 import '../../auth/providers/business_provider.dart';
 import '../providers/asset_provider.dart';
 
@@ -47,6 +48,7 @@ class _AddProductSheetState extends ConsumerState<AddProductSheet> {
 
   bool get _isEditing => widget.initialProduct != null;
 
+  int? _selectedBranchId;
   int? _selectedCategoryId;
   final _brandController = TextEditingController();
   final _nameController = TextEditingController();
@@ -427,6 +429,18 @@ class _AddProductSheetState extends ConsumerState<AddProductSheet> {
 
   Future<void> _submitProduct() async {
     if (!_formKey.currentState!.validate()) return;
+    final bizState = ref.read(businessProvider);
+    final needsBranchPicker =
+        !_isEditing &&
+        bizState.isConsolidated &&
+        bizState.activeBranches.isNotEmpty;
+    final effectiveBranchId = needsBranchPicker
+        ? _selectedBranchId
+        : bizState.activeBranchId;
+    if (needsBranchPicker && effectiveBranchId == null) {
+      setState(() => _submitError = 'Pilih cabang tujuan terlebih dahulu!');
+      return;
+    }
     if (_selectedCategoryId == null) {
       setState(() => _submitError = 'Pilih kategori produk terlebih dahulu!');
       return;
@@ -484,6 +498,7 @@ class _AddProductSheetState extends ConsumerState<AddProductSheet> {
             ? CurrencyFormatter.parse(rawModelLateFee)
             : null;
         final formMap = <String, dynamic>{
+          'branch_id': ?effectiveBranchId,
           'category_id': _selectedCategoryId,
           'brand': _brandController.text.trim(),
           'name': _nameController.text.trim(),
@@ -534,6 +549,7 @@ class _AddProductSheetState extends ConsumerState<AddProductSheet> {
             ? CurrencyFormatter.parse(rawModelLateFee)
             : null;
         final payload = <String, dynamic>{
+          'branch_id': ?effectiveBranchId,
           'category_id': _selectedCategoryId,
           'brand': _brandController.text.trim(),
           'name': _nameController.text.trim(),
@@ -867,6 +883,10 @@ class _AddProductSheetState extends ConsumerState<AddProductSheet> {
   @override
   Widget build(BuildContext context) {
     final categoriesAsync = ref.watch(categoriesProvider);
+    final bizState = ref.watch(businessProvider);
+    final branches = bizState.activeBranches;
+    final needsBranchPicker =
+        !_isEditing && bizState.isConsolidated && branches.isNotEmpty;
     final cats = categoriesAsync.asData?.value ?? const [];
     final isStorageApplicable = _isStorageRelevant(cats);
     final isFrpApplicable = _isFrpRelevant(cats);
@@ -997,6 +1017,24 @@ class _AddProductSheetState extends ConsumerState<AddProductSheet> {
                         ],
                       ),
                       const SizedBox(height: 12),
+
+                      if (needsBranchPicker) ...[
+                        BranchTargetDropdown(
+                          dropdownKey: const Key('add_product_branch_dropdown'),
+                          label: 'Cabang Tujuan *',
+                          hintText: 'Pilih Cabang Tujuan...',
+                          branches: branches,
+                          selectedBranchId: _selectedBranchId,
+                          onChanged: (val) => setState(() {
+                            _selectedBranchId = val;
+                            _submitError = null;
+                          }),
+                          validator: (val) => val == null
+                              ? 'Pilih cabang tujuan terlebih dahulu.'
+                              : null,
+                        ),
+                        const SizedBox(height: 12),
+                      ],
 
                       // Kategori Perangkat
                       Row(

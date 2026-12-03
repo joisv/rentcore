@@ -116,6 +116,35 @@ double calculateNetRentalPaid(
   return netPaid < 0 ? 0.0 : netPaid;
 }
 
+/// Computes remaining unpaid rental balance for a booking queue card or exchange flow.
+double calculateBookingRemainingBalance(Map<String, dynamic> booking) {
+  final rawExplicit =
+      booking['remaining_balance'] ?? booking['unpaid_balance'];
+  if (rawExplicit != null) {
+    final parsed = CurrencyFormatter.parse(rawExplicit);
+    return parsed > 0 ? parsed : 0.0;
+  }
+
+  final totalBill = CurrencyFormatter.parse(
+    booking['total_bill'] ?? booking['total_price'] ?? 0,
+  );
+  if (totalBill <= 0) return 0.0;
+
+  final payments = (booking['payments'] as List?) ?? const [];
+  final hasPaymentDetails =
+      payments.isNotEmpty || booking['paid_amount'] != null;
+  final payStatus =
+      booking['payment_status']?.toString().trim().toLowerCase() ?? '';
+  if (!hasPaymentDetails &&
+      (payStatus.isEmpty || payStatus == 'paid' || payStatus == 'lunas')) {
+    return 0.0;
+  }
+
+  final netPaid = calculateNetRentalPaid(booking, fallbackToPaidAmount: true);
+  final remaining = totalBill - netPaid;
+  return remaining > 0 ? remaining : 0.0;
+}
+
 /// Pure pricing, proration, voucher, boundary, and refund calculator for rental duration adjustments.
 class DurationAdjustmentCalculator {
   const DurationAdjustmentCalculator._();
@@ -303,21 +332,14 @@ class DurationAdjustmentCalculator {
 
     tierOptions.sort((a, b) => a.hours.compareTo(b.hours));
 
+    if (tierOptions.isNotEmpty) {
+      return tierOptions;
+    }
+
     double? baseHourlyRate;
     final rawTierHourly = model?['tier']?['hourly_rate'] ?? model?['hourly_rate'];
     if (rawTierHourly is num && rawTierHourly > 0) {
       baseHourlyRate = rawTierHourly.toDouble();
-    }
-    if (baseHourlyRate == null && tierOptions.isNotEmpty) {
-      final dayTier = tierOptions.where((o) => o.hours == 24).firstOrNull;
-      if (dayTier != null && dayTier.price > 0) {
-        baseHourlyRate = dayTier.price / 24.0;
-      } else {
-        final firstTier = tierOptions.first;
-        if (firstTier.hours > 0 && firstTier.price > 0) {
-          baseHourlyRate = firstTier.price / firstTier.hours;
-        }
-      }
     }
     if (baseHourlyRate == null &&
         fallbackCurrentPrice != null &&
@@ -328,37 +350,14 @@ class DurationAdjustmentCalculator {
     }
     baseHourlyRate ??= 15000.0;
 
-    final combined = <DurationOption>[...tierOptions];
-    const quickHours = [1, 3, 6, 12];
-    for (final h in quickHours) {
-      if (!combined.any((o) => o.hours == h)) {
-        final proratedPrice = ((baseHourlyRate * h) / 500).round() * 500.0;
-        combined.add(
-          DurationOption(
-            hours: h,
-            price: proratedPrice > 0
-                ? proratedPrice
-                : (baseHourlyRate * h).roundToDouble(),
-            label: '$h Jam',
-            isQuickHour: true,
-          ),
-        );
-      }
-    }
-
-    if (tierOptions.isEmpty && !combined.any((o) => o.hours == 24)) {
-      combined.add(
-        DurationOption(
-          hours: 24,
-          price: (baseHourlyRate * 24).roundToDouble(),
-          label: '1 Hari (24 Jam)',
-          isQuickHour: false,
-        ),
-      );
-    }
-
-    combined.sort((a, b) => a.hours.compareTo(b.hours));
-    return combined;
+    return [
+      DurationOption(
+        hours: 24,
+        price: (baseHourlyRate * 24).roundToDouble(),
+        label: '1 Hari (24 Jam)',
+        isQuickHour: false,
+      ),
+    ];
   }
 
   static double calculateAlreadyPaidNet(Map<String, dynamic> booking) {

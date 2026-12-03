@@ -18,9 +18,11 @@ class BookingRulesSettingsScreen extends ConsumerStatefulWidget {
 class _BookingRulesSettingsScreenState
     extends ConsumerState<BookingRulesSettingsScreen> {
   static const List<int> _gracePeriodOptions = [15, 30, 60, 120];
+  static const List<int> _turnaroundBufferOptions = [0, 30, 60, 90, 120];
 
   int? _selectedBranchId;
   int _gracePeriodMinutes = 60;
+  int _turnaroundBufferMinutes = 60;
   bool _autoNoShow = true;
   bool _allowFloatingUnit = true;
   bool _isLoading = true;
@@ -74,6 +76,12 @@ class _BookingRulesSettingsScreenState
       setState(() {
         _gracePeriodMinutes =
             (data['booking_grace_period_minutes'] as num?)?.toInt() ?? 60;
+        final rawBuffer =
+            (data['turnaround_buffer_minutes'] as num?)?.toInt();
+        _turnaroundBufferMinutes =
+            (rawBuffer != null && _turnaroundBufferOptions.contains(rawBuffer))
+            ? rawBuffer
+            : 60;
         _autoNoShow = data['booking_auto_noshow'] != false;
         _allowFloatingUnit = data['allow_floating_unit_booking'] != false;
         _isLoading = false;
@@ -97,6 +105,7 @@ class _BookingRulesSettingsScreenState
     try {
       await ref.read(authRepositoryProvider).updateBranchBookingRules(branchId, {
         'booking_grace_period_minutes': _gracePeriodMinutes,
+        'turnaround_buffer_minutes': _turnaroundBufferMinutes,
         'booking_auto_noshow': _autoNoShow,
         'allow_floating_unit_booking': _allowFloatingUnit,
       });
@@ -320,6 +329,73 @@ class _BookingRulesSettingsScreenState
                             ),
                             onSelected: isOwnerOrAdmin
                                 ? (_) => setState(() => _gracePeriodMinutes = mins)
+                                : null,
+                          );
+                        }).toList(),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+
+                // Turnaround Buffer Section
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'JEDA ANTAR-BOOKING (MENIT)',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.textSecondary,
+                          letterSpacing: 0.7,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      const Text(
+                        'Jeda minimum antara pengembalian dan jadwal sewa berikutnya untuk pembersihan dan pengecekan unit.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: AppColors.textSecondary,
+                          height: 1.4,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: _turnaroundBufferOptions.map((mins) {
+                          final isSelected = _turnaroundBufferMinutes == mins;
+                          return ChoiceChip(
+                            key: Key('turnaround_buffer_chip_$mins'),
+                            label: Text('$mins menit'),
+                            selected: isSelected,
+                            showCheckmark: false,
+                            selectedColor: AppColors.obsidian,
+                            backgroundColor: AppColors.surfaceMuted,
+                            side: BorderSide(
+                              color: isSelected
+                                  ? AppColors.obsidian
+                                  : AppColors.border,
+                            ),
+                            labelStyle: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: isSelected
+                                  ? Colors.white
+                                  : AppColors.obsidian,
+                            ),
+                            onSelected: isOwnerOrAdmin
+                                ? (_) => setState(
+                                      () => _turnaroundBufferMinutes = mins,
+                                    )
                                 : null,
                           );
                         }).toList(),

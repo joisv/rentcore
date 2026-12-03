@@ -232,6 +232,38 @@ void main() {
                 'name': 'Kamera Sony A7 III',
                 'pricing_tiers': [
                   {
+                    'id': 96,
+                    'duration_unit': 'hour',
+                    'duration_value': 1,
+                    'duration_hours': 1,
+                    'price': (totalBill / 24.0).roundToDouble(),
+                    'is_active': true,
+                  },
+                  {
+                    'id': 97,
+                    'duration_unit': 'hour',
+                    'duration_value': 3,
+                    'duration_hours': 3,
+                    'price': (totalBill / 8.0).roundToDouble(),
+                    'is_active': true,
+                  },
+                  {
+                    'id': 98,
+                    'duration_unit': 'hour',
+                    'duration_value': 6,
+                    'duration_hours': 6,
+                    'price': (totalBill / 4.0).roundToDouble(),
+                    'is_active': true,
+                  },
+                  {
+                    'id': 99,
+                    'duration_unit': 'hour',
+                    'duration_value': 12,
+                    'duration_hours': 12,
+                    'price': (totalBill / 2.0).roundToDouble(),
+                    'is_active': true,
+                  },
+                  {
                     'id': 100,
                     'duration_unit': 'day',
                     'duration_value': 1,
@@ -342,11 +374,11 @@ void main() {
         await tester.tap(find.widgetWithText(OutlinedButton, 'Tambah Jam'));
         await tester.pumpAndSettle();
 
-        // In Perpanjang (+), quick-hour chips (+1 Jam, +3 Jam, +6 Jam, +12 Jam) and 1 Hari (24 Jam) are available
-        expect(find.textContaining('+1 Jam'), findsOneWidget);
-        expect(find.textContaining('+3 Jam'), findsOneWidget);
-        expect(find.textContaining('+6 Jam'), findsOneWidget);
-        expect(find.textContaining('+12 Jam'), findsOneWidget);
+        // In Perpanjang (+), model-configured tiers (1 Jam, 3 Jam, 6 Jam, 12 Jam, 1 Hari (24 Jam)) are available
+        expect(find.textContaining('1 Jam •'), findsOneWidget);
+        expect(find.textContaining('3 Jam •'), findsOneWidget);
+        expect(find.textContaining('6 Jam •'), findsOneWidget);
+        expect(find.textContaining('12 Jam •'), findsOneWidget);
         expect(find.textContaining('1 Hari (24 Jam)'), findsOneWidget);
 
         // Switch to Kurangi (-)
@@ -572,8 +604,8 @@ void main() {
         expect(find.text('+ Rp 360.000'), findsOneWidget);
         expect(find.text('Rp 600.000'), findsOneWidget);
 
-        // Switch to +3 Jam • Rp 30.000 (below min_transaction = Rp 100.000) -> auto-revalidates & clears voucher discount
-        await tester.tap(find.textContaining('+3 Jam'));
+        // Switch to 3 Jam • Rp 30.000 (below min_transaction = Rp 100.000) -> auto-revalidates & clears voucher discount
+        await tester.tap(find.textContaining('3 Jam •'));
         await tester.pumpAndSettle();
 
         expect(fakeVoucherRepo.lastSubtotal, 30000.0);

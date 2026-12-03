@@ -235,9 +235,17 @@ class _CashierShiftViewState extends ConsumerState<CashierShiftView> {
     final authState = ref.watch(authProvider);
     final bizState = ref.watch(businessProvider);
     final posBranchFilter = ref.watch(posFilterBranchIdProvider);
-    final int? effBranch = posBranchFilter != -1
-        ? (posBranchFilter ?? bizState.activeBranchId)
-        : bizState.activeBranchId;
+    final int? effBranch = resolveEffectiveCashierBranchId(
+      bizState,
+      posBranchFilter,
+    );
+    final selectedBranchMap = effBranch != null
+        ? bizState.activeBranches
+            .where((b) => parseEntityIntId(b['id']) == effBranch)
+            .firstOrNull
+        : null;
+    final selectedBranchDisplayName =
+        selectedBranchMap?['name']?.toString().trim() ?? '';
 
     _maybeScheduleCashierSpotlightTour(hasData: closingAsync.hasValue);
 
@@ -259,6 +267,51 @@ class _CashierShiftViewState extends ConsumerState<CashierShiftView> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (widget.embedded &&
+                  bizState.isConsolidated &&
+                  bizState.activeBranches.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                  child: Container(
+                    key: const Key('cashier_consolidated_branch_bar'),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF8FAFC),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                    ),
+                    child: const Row(
+                      children: [
+                        Icon(
+                          Icons.storefront_outlined,
+                          size: 16,
+                          color: Color(0xFF475569),
+                        ),
+                        SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Cabang Kasir',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF475569),
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        SizedBox(width: 8),
+                        ReportBranchScopePill(
+                          allowConsolidated: false,
+                          pillKey: Key('cashier_branch_selector_pill'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               closingAsync.when(
                 loading: () => const Padding(
                   padding: EdgeInsets.symmetric(horizontal: 16),
@@ -358,9 +411,11 @@ class _CashierShiftViewState extends ConsumerState<CashierShiftView> {
                       'Kasir Bertugas';
                   final rawBranchName = (effectiveShift?['branch_name'] ??
                           effectiveShift?['affiliate']?['name'] ??
-                          (bizState.resolvedBranchName.isNotEmpty
-                              ? bizState.resolvedBranchName
-                              : 'Cabang'))
+                          (selectedBranchDisplayName.isNotEmpty
+                              ? selectedBranchDisplayName
+                              : (bizState.resolvedBranchName.isNotEmpty
+                                    ? bizState.resolvedBranchName
+                                    : 'Cabang')))
                       .toString();
                   final branchName = formatReportBranchName(rawBranchName);
                   final openedAt = effectiveShift?['opened_at'] ??

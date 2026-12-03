@@ -78,6 +78,7 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
   String _selectedSafeSlot = 'Brankas A, Slot 05';
   String _selectedCollateralTypeId = 'ektp';
   static const int _initialUnitCap = 5;
+  static const int _serverUnitsPerPage = 30;
   static const int _maxDurationMultiplier = 30;
 
   final _slotController = TextEditingController(text: 'Brankas A, Slot 05');
@@ -114,6 +115,15 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
   Map<int, Map<String, dynamic>> _immediateWindowAvailabilityByAssetId = {};
   int? _immediateWindowBranchId;
   int? _immediateWindowDurationHours;
+
+  // Paginated & server-searchable unit list state (Immediate & Scheduled physical unit modes)
+  List<Map<String, dynamic>> _serverUnits = [];
+  int _serverUnitsPage = 1;
+  int _serverUnitsTotal = 0;
+  bool _serverUnitsHasMore = false;
+  bool _isLoadingServerUnits = false;
+  bool _isLoadingMoreServerUnits = false;
+  bool _hasServerUnitsLoaded = false;
 
   Map<String, dynamic>? _selectedAsset;
   int? _selectedAssetId;
@@ -311,6 +321,7 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && !_isScheduledBooking) {
         _loadImmediateWindowAvailability();
+        _loadServerUnitsPage(reset: true);
       }
     });
   }
@@ -417,6 +428,34 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
     return (branch?['booking_grace_period_minutes'] as num?)?.toInt() ?? 60;
   }
 
+  int _turnaroundBufferMinutesForActiveBranch(
+    BusinessState bizState, {
+    int? resolvedBranchId,
+  }) {
+    final branch = _findResolvedBranchMap(
+      bizState,
+      resolvedBranchId: resolvedBranchId,
+    );
+    final raw =
+        branch?['turnaround_buffer_minutes'] ??
+        bizState.currentBusiness?['turnaround_buffer_minutes'] ??
+        (bizState.currentBusiness?['rental_rules'] is Map
+            ? (bizState.currentBusiness!['rental_rules'] as Map)['turnaround_buffer_minutes']
+            : null);
+    final parsed = raw is num
+        ? raw.toInt()
+        : int.tryParse(raw?.toString().trim() ?? '');
+    return parsed ?? 60;
+  }
+
+  ({DateTime start, DateTime end}) _currentRequestedWindow() {
+    final durationHours = _selectedDuration ?? 24;
+    final start = (_isScheduledBooking && _scheduledStartAt != null)
+        ? _scheduledStartAt!.toLocal()
+        : DateTime.now().toLocal();
+    return (start: start, end: start.add(Duration(hours: durationHours)));
+  }
+
   int? _parseId(dynamic raw) => parseDirectRentalId(raw);
 
   Map<String, dynamic>? _findSelectedModelInAvailability() {
@@ -469,12 +508,28 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
     return false;
   }
 
+  String? _evaluateTurnaroundConflict(int? assetId) {
+    if (assetId == null) return null;
+    final info = _immediateWindowAvailabilityByAssetId[assetId];
+    if (info == null || _isInactiveConflictInfo(info)) return null;
+    final bizState = ref.read(businessProvider);
+    final bufferMinutes = _turnaroundBufferMinutesForActiveBranch(bizState);
+    final win = _currentRequestedWindow();
+    return checkTurnaroundBufferConflict(
+      requestedStart: win.start,
+      requestedEnd: win.end,
+      bufferMinutes: bufferMinutes,
+      availabilityInfo: info,
+    );
+  }
+
   bool _isAssetAvailableForSchedule(int? assetId, int? modelId) {
     if (!_isScheduledBooking) {
       if (assetId == null) return true;
       final info = _immediateWindowAvailabilityByAssetId[assetId];
       if (info == null) return true;
       if (_isInactiveConflictInfo(info)) return true;
+      if (_evaluateTurnaroundConflict(assetId) != null) return false;
       if (info.containsKey('is_available_for_window')) {
         return info['is_available_for_window'] != false;
       }
@@ -482,6 +537,20 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
         return info['is_available_for_schedule'] != false;
       }
       return true;
+    }
+    if (assetId != null) {
+      final info = _immediateWindowAvailabilityByAssetId[assetId];
+      if (info != null && !_isInactiveConflictInfo(info)) {
+        if (_evaluateTurnaroundConflict(assetId) != null) return false;
+        if (info.containsKey('is_available_for_window') &&
+            info['is_available_for_window'] == false) {
+          return false;
+        }
+        if (info.containsKey('is_available_for_schedule') &&
+            info['is_available_for_schedule'] == false) {
+          return false;
+        }
+      }
     }
     if (_modelAvailabilityList.isEmpty || _isLoadingModelAvailability) {
       return true;
@@ -511,7 +580,7 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
     if (reason != null && reason.isNotEmpty) {
       return reason;
     }
-    return null;
+    return _evaluateTurnaroundConflict(assetId);
   }
 
   bool _isSelectedUnavailableForSchedule(BusinessState bizState) {
@@ -646,6 +715,11 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
             : 'ektp');
     _modelAvailabilityList = [];
     _modelAvailabilityError = null;
+    _serverUnits = [];
+    _serverUnitsPage = 1;
+    _serverUnitsTotal = 0;
+    _serverUnitsHasMore = false;
+    _hasServerUnitsLoaded = false;
     _assetValidationError = null;
     _durationValidationError = null;
     if (_currentStep > 0) {
@@ -662,6 +736,28 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
     ref.invalidate(currentShiftProvider);
   }
 
+  void _selectTargetBranch(int? picked) {
+    if (picked == null || !mounted) return;
+    final currentBranchId = _resolveTargetBranch(
+      ref.read(businessProvider),
+      ref.read(authProvider),
+    ).branchId;
+    if (picked == currentBranchId && _manualBranchOverrideId == picked) return;
+    setState(() {
+      _manualBranchOverrideId = picked;
+      _resetBranchScopedSelections();
+    });
+    _refreshBranchProviders(picked);
+    if (_isScheduledBooking && _scheduledStartAt != null) {
+      _loadModelAvailability(branchIdOverride: picked);
+      _loadServerUnitsPage(reset: true, branchIdOverride: picked);
+    } else {
+      _loadImmediateWindowAvailability(branchIdOverride: picked, force: true);
+      _loadServerUnitsPage(reset: true, branchIdOverride: picked);
+    }
+    _syncUnsavedInputState();
+  }
+
   Future<void> _showTargetBranchPickerSheet(
     List<Map<String, dynamic>> branches,
     int? currentBranchId,
@@ -672,15 +768,7 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
       currentBranchId: currentBranchId,
     );
     if (picked == null || picked == currentBranchId || !mounted) return;
-    setState(() {
-      _manualBranchOverrideId = picked;
-      _resetBranchScopedSelections();
-    });
-    _refreshBranchProviders(picked);
-    if (_isScheduledBooking && _scheduledStartAt != null) {
-      _loadModelAvailability(branchIdOverride: picked);
-    }
-    _syncUnsavedInputState();
+    _selectTargetBranch(picked);
   }
 
   bool _isPrimarySelectionReady(BusinessState bizState, {int? resolvedBranchId}) {
@@ -746,11 +834,16 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
 
     try {
       final bookingRepo = ref.read(bookingRepositoryProvider);
+      final bufferMinutes = _turnaroundBufferMinutesForActiveBranch(
+        bizState,
+        resolvedBranchId: activeBranchId,
+      );
       final list = await bookingRepo.fetchModelAvailability(
             startAt: startAt,
             endAt: _effectiveScheduledEndAt,
             branchId: activeBranchId,
             search: effectiveSearch.isEmpty ? null : effectiveSearch,
+            turnaroundBufferMinutes: bufferMinutes,
             cancelToken: effectiveToken,
           );
       if (!mounted || effectiveToken.isCancelled) return;
@@ -890,6 +983,139 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
     }
   }
 
+  Future<void> _loadServerUnitsPage({
+    required bool reset,
+    int? branchIdOverride,
+    String? searchOverride,
+    int? categoryIdOverride,
+    bool hasCategoryOverride = false,
+    CancelToken? cancelToken,
+  }) async {
+    final repo = ref.read(bookingRepositoryProvider);
+    final isWidgetTest =
+        WidgetsBinding.instance.runtimeType.toString().contains('Test');
+    if (isWidgetTest && !repo.supportsPaginatedReadyAssets) {
+      return;
+    }
+
+    final bizState = ref.read(businessProvider);
+    if (bizState.activeBusinessId == null) return;
+    final authState = ref.read(authProvider);
+    final targetBranch = _resolveTargetBranch(bizState, authState);
+    final useAllBranches =
+        _useConsolidatedAllBranchesUnits(bizState) &&
+        branchIdOverride == null &&
+        targetBranch.availableBranches.isNotEmpty;
+    final activeBranchId =
+        useAllBranches ? null : (branchIdOverride ?? targetBranch.branchId);
+    if (!useAllBranches && activeBranchId == null) return;
+
+    if (!reset && (_isLoadingMoreServerUnits || !_serverUnitsHasMore)) {
+      return;
+    }
+
+    final nextPage = reset ? 1 : (_serverUnitsPage + 1);
+    final effectiveSearch = (searchOverride ?? _unitSearchQuery).trim();
+    final effectiveCategoryId = hasCategoryOverride
+        ? categoryIdOverride
+        : _selectedAssetCategoryId;
+    final win = _currentRequestedWindow();
+    final bufferMinutes = _turnaroundBufferMinutesForActiveBranch(
+      bizState,
+      resolvedBranchId: activeBranchId ?? targetBranch.branchId,
+    );
+    final effectiveToken =
+        cancelToken ??
+        (reset
+            ? _unitSearchDebouncer.nextCancelToken('Unit list fetch superseded')
+            : null);
+
+    setState(() {
+      if (reset) {
+        _isLoadingServerUnits = true;
+      } else {
+        _isLoadingMoreServerUnits = true;
+      }
+    });
+
+    try {
+      final result = await repo.fetchReadyAssetsPaginated(
+        branchId: activeBranchId,
+        allBranches: useAllBranches,
+        search: effectiveSearch.isEmpty ? null : effectiveSearch,
+        categoryId: effectiveCategoryId,
+        startAt: win.start,
+        endAt: win.end,
+        turnaroundBufferMinutes: bufferMinutes,
+        page: nextPage,
+        perPage: _serverUnitsPerPage,
+        cancelToken: effectiveToken,
+      );
+      if (!mounted || (effectiveToken?.isCancelled ?? false)) return;
+
+      final mergedMap = Map<int, Map<String, dynamic>>.from(
+        _immediateWindowAvailabilityByAssetId,
+      );
+      for (final item in result.items) {
+        final id = _parseId(item['id']);
+        if (id != null &&
+            (item.containsKey('is_available_for_window') ||
+                item.containsKey('is_available_for_schedule') ||
+                item.containsKey('conflict_reason') ||
+                item.containsKey('turnaround_conflict_reason') ||
+                item.containsKey('overlapping_bookings') ||
+                item.containsKey('conflicting_booking') ||
+                item.containsKey('next_booking') ||
+                item.containsKey('previous_booking') ||
+                item.containsKey('bookings') ||
+                item.containsKey('turnaround_gap_minutes') ||
+                item.containsKey('gap_minutes'))) {
+          mergedMap[id] = item;
+        }
+      }
+
+      setState(() {
+        if (reset) {
+          _serverUnits = List<Map<String, dynamic>>.from(result.items);
+          _isLoadingServerUnits = false;
+        } else {
+          final seenIds = <dynamic>{
+            for (final u in _serverUnits)
+              if (u['id'] != null) u['id'],
+          };
+          for (final item in result.items) {
+            final id = item['id'];
+            if (id == null || seenIds.add(id)) {
+              _serverUnits.add(item);
+            }
+          }
+          _isLoadingMoreServerUnits = false;
+        }
+        _serverUnitsPage = result.currentPage;
+        _serverUnitsTotal = result.total;
+        _serverUnitsHasMore = result.hasMore;
+        _hasServerUnitsLoaded = true;
+        _immediateWindowAvailabilityByAssetId = mergedMap;
+        if (_selectedAssetId != null) {
+          final reason = _getAssetConflictReason(_selectedAssetId);
+          if (!_isAssetAvailableForSchedule(_selectedAssetId, _selectedModelId)) {
+            _assetValidationError =
+                reason ??
+                'Unit/model yang dipilih tidak tersedia pada jadwal ini.';
+          } else {
+            _assetValidationError = null;
+          }
+        }
+      });
+    } catch (e) {
+      if (DebouncedSearchController.isCancelError(e) || !mounted) return;
+      setState(() {
+        _isLoadingServerUnits = false;
+        _isLoadingMoreServerUnits = false;
+      });
+    }
+  }
+
   void _resetToImmediateRental() {
     final bizState = ref.read(businessProvider);
     final targetBranch = _resolveTargetBranch(bizState, ref.read(authProvider));
@@ -939,6 +1165,7 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
     });
     _syncUnsavedInputState();
     _loadImmediateWindowAvailability(force: true);
+    _loadServerUnitsPage(reset: true);
   }
 
   Future<void> _pickScheduledDateTime() async {
@@ -1033,6 +1260,9 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
     });
     _syncUnsavedInputState();
     _loadModelAvailability();
+    if (!floatingAllowed || _pinSpecificUnit) {
+      _loadServerUnitsPage(reset: true);
+    }
   }
 
   void _onModelSelected(Map<String, dynamic> model) {
@@ -1142,8 +1372,13 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
 
     if (_isScheduledBooking) {
       _loadModelAvailability();
+      if (_pinSpecificUnit ||
+          !_isFloatingAllowedForActiveBranch(ref.read(businessProvider))) {
+        _loadServerUnitsPage(reset: true);
+      }
     } else {
       _loadImmediateWindowAvailability(force: true);
+      _loadServerUnitsPage(reset: true);
     }
   }
 
@@ -1157,8 +1392,13 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
     });
     if (_isScheduledBooking) {
       _loadModelAvailability();
+      if (_pinSpecificUnit ||
+          !_isFloatingAllowedForActiveBranch(ref.read(businessProvider))) {
+        _loadServerUnitsPage(reset: true);
+      }
     } else {
       _loadImmediateWindowAvailability(force: true);
+      _loadServerUnitsPage(reset: true);
     }
   }
 
@@ -1863,6 +2103,7 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
         if (_isScheduledBooking && _scheduledStartAt != null && resolvedNextBranchId != null) {
           _loadModelAvailability(branchIdOverride: resolvedNextBranchId);
         }
+        _loadServerUnitsPage(reset: true, branchIdOverride: resolvedNextBranchId);
         _syncUnsavedInputState();
       },
     );
@@ -2008,6 +2249,7 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
         targetBranch.availableBranches,
         targetBranch.branchId,
       ),
+      onBranchSelected: _selectTargetBranch,
       isScheduledBooking: _isScheduledBooking,
       floatingAllowed: floatingAllowed,
       showFloatingModels: showFloatingModels,
@@ -2017,10 +2259,12 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
           _pinSpecificUnit = v;
           _selectedAsset = null;
           _selectedAssetId = null;
-          if (!v) {
-            _loadModelAvailability();
-          }
         });
+        if (!v) {
+          _loadModelAvailability();
+        } else {
+          _loadServerUnitsPage(reset: true);
+        }
       },
       unitSearchController: _unitSearchController,
       unitSearchQuery: _unitSearchQuery,
@@ -2029,21 +2273,27 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
           _unitSearchQuery = value.trim();
           _showAllUnits = false;
         });
-        if (showFloatingModels) {
-          final isTestEnvironment =
-              WidgetsBinding.instance.runtimeType.toString().contains('Test');
-          _unitSearchDebouncer.run(
-            value,
-            (trimmed, cancelToken) {
-              if (!mounted) return;
+        final isTestEnvironment =
+            WidgetsBinding.instance.runtimeType.toString().contains('Test');
+        _unitSearchDebouncer.run(
+          value,
+          (trimmed, cancelToken) {
+            if (!mounted) return;
+            if (showFloatingModels) {
               _loadModelAvailability(
                 search: trimmed,
                 cancelToken: cancelToken,
               );
-            },
-            immediate: isTestEnvironment,
-          );
-        }
+            } else {
+              _loadServerUnitsPage(
+                reset: true,
+                searchOverride: trimmed,
+                cancelToken: cancelToken,
+              );
+            }
+          },
+          immediate: isTestEnvironment,
+        );
       },
       onUnitSearchCleared: () {
         _unitSearchController.clear();
@@ -2054,9 +2304,13 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
         });
         if (showFloatingModels) {
           _loadModelAvailability(search: '');
+        } else {
+          _loadServerUnitsPage(reset: true, searchOverride: '');
         }
       },
-      readyAssetsAsync: readyAssetsAsync,
+      readyAssetsAsync: _hasServerUnitsLoaded
+          ? AsyncValue.data(_serverUnits)
+          : readyAssetsAsync,
       categoriesAsync: categoriesAsync,
       selectedAssetCategoryId: _selectedAssetCategoryId,
       onAssetCategorySelected: (catId) {
@@ -2066,6 +2320,12 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
         });
         if (showFloatingModels) {
           _loadModelAvailability();
+        } else {
+          _loadServerUnitsPage(
+            reset: true,
+            categoryIdOverride: catId,
+            hasCategoryOverride: true,
+          );
         }
       },
       assetValidationError: _assetValidationError,
@@ -2081,6 +2341,11 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
       showAllUnits: _showAllUnits,
       initialUnitCap: _initialUnitCap,
       onShowAllUnits: () => setState(() => _showAllUnits = true),
+      totalUnitsCount: _hasServerUnitsLoaded ? _serverUnitsTotal : null,
+      hasMoreServerUnits: _hasServerUnitsLoaded && _serverUnitsHasMore,
+      isLoadingServerUnits: _isLoadingServerUnits,
+      isLoadingMoreServerUnits: _isLoadingMoreServerUnits,
+      onLoadMoreUnits: () => _loadServerUnitsPage(reset: false),
       isAssetAvailableForSchedule: _isAssetAvailableForSchedule,
       getAssetConflictReason: _getAssetConflictReason,
       onAssetSelected: _onAssetSelected,

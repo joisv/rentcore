@@ -490,8 +490,16 @@ void main() {
         // Attempt 1 fails -> keeps key
         await tester.tap(payLaterBtn);
         await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const Key('confirm_pay_later_extension_button')),
+        );
+        await tester.pumpAndSettle();
         // Attempt 2 retries with same inputs -> reuses exact same key
         await tester.tap(payLaterBtn);
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const Key('confirm_pay_later_extension_button')),
+        );
         await tester.pumpAndSettle();
 
         expect(fakeRepo.adjustKeys.length, 2);

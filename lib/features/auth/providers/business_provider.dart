@@ -86,6 +86,16 @@ class BusinessState {
   bool get isCentralBranch => currentBranch?['is_central'] == true;
   bool get isConsolidated => activeBusinessId != null && activeBranchId == null;
 
+  List<Map<String, dynamic>> get activeBranches {
+    final raw = currentBusiness?['branches'] as List<dynamic>?;
+    if (raw == null || raw.isEmpty) return const <Map<String, dynamic>>[];
+    return raw
+        .whereType<Map>()
+        .map((b) => Map<String, dynamic>.from(b))
+        .where((b) => b['is_active'] != false)
+        .toList();
+  }
+
   String get currentUserRole {
     final raw = currentBusiness?['role'] ??
         (currentBusiness?['membership'] is Map

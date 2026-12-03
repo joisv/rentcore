@@ -78,6 +78,7 @@ class ApiConstants {
   static const String categories = '/categories';
   static const String products = '/products';
   static String updateProduct(dynamic id) => '/products/$id';
+  static String deleteProduct(dynamic id) => '/products/$id';
   static String productRates(dynamic id) => '/products/$id/rates';
   static const String calculatePrice = '/pricing/calculate';
   static String assetAvailability(dynamic id) => '/assets/$id/availability';

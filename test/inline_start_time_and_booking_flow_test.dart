@@ -84,6 +84,7 @@ class _FakeBookingRepository extends BookingRepository {
     int? branchId,
     int? categoryId,
     String? search,
+    int? turnaroundBufferMinutes,
     CancelToken? cancelToken,
   }) async {
     availabilityCalls++;

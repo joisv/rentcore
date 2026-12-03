@@ -11,6 +11,7 @@ import '../../../../shared/widgets/unit_thumbnail.dart';
 import '../../../auth/providers/business_provider.dart';
 import '../../../bookings/presentation/rental_queue_actions.dart';
 import '../../../bookings/utils/booking_priority.dart';
+import '../../../bookings/utils/duration_adjustment_calculator.dart';
 import '../../providers/dashboard_provider.dart';
 
 class HomeActiveQueueSection extends ConsumerWidget {
@@ -798,61 +799,113 @@ class HomeActiveQueueSection extends ConsumerWidget {
 
           const Divider(height: 24, thickness: 1, color: Color(0xFFF1F5F9)),
 
-          // 4. Flat Total Row
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text(
-                'Total Tagihan',
-                style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
-              ),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerRight,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (isBookedStatus && paymentStatus == 'partial') ...[
-                          Container(
-                            margin: const EdgeInsets.only(right: 6),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 2,
+          // 4. Flat Total Row + Prominent Sisa Tagihan Pill (when unpaid balance > 0)
+          Builder(
+            builder: (_) {
+              final remainingBalance = calculateBookingRemainingBalance(booking);
+              final showRemainingBadge = !isNoShow && remainingBalance > 0;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'Total Tagihan',
+                        style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Align(
+                          alignment: Alignment.centerRight,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerRight,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (isBookedStatus &&
+                                    paymentStatus == 'partial') ...[
+                                  Container(
+                                    margin: const EdgeInsets.only(right: 6),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFFFFBEB),
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: const Text(
+                                      'DP',
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w700,
+                                        color: Color(0xFFB45309),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                                Text(
+                                  totalBillText,
+                                  style: const TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
+                                    color: Color(0xFF0F172A),
+                                    letterSpacing: -0.2,
+                                    fontFeatures: [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                              ],
                             ),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFFFFBEB),
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: const Text(
-                              'DP',
-                              style: TextStyle(
-                                fontSize: 10,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (showRemainingBadge) ...[
+                    const SizedBox(height: 8),
+                    Container(
+                      key: Key('home_queue_remaining_balance_$bookingId'),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFEF2F2),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: const Color(0xFFFECACA)),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.account_balance_wallet_outlined,
+                            size: 14,
+                            color: Color(0xFFDC2626),
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              'Sisa Tagihan: ${CurrencyFormatter.format(remainingBalance)}',
+                              style: const TextStyle(
+                                fontSize: 12,
                                 fontWeight: FontWeight.w700,
-                                color: Color(0xFFB45309),
+                                color: Color(0xFFDC2626),
+                                fontFeatures: [FontFeature.tabularFigures()],
                               ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
                         ],
-                        Text(
-                          totalBillText,
-                          style: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                            color: Color(0xFF0F172A),
-                            letterSpacing: -0.2,
-                            fontFeatures: [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
-                  ),
-                ),
-              ),
-            ],
+                  ],
+                ],
+              );
+            },
           ),
 
           if (addonSummaries.isNotEmpty) ...[

@@ -1398,11 +1398,23 @@ class _CancelBookingDialog extends StatefulWidget {
 
 class _CancelBookingDialogState extends State<_CancelBookingDialog> {
   final _reasonController = TextEditingController();
+  final _pinController = TextEditingController();
   late final TextEditingController _refundAmountController;
   late bool _refundCash;
   bool _isSubmitting = false;
   String? _refundError;
+  String? _pinError;
   String? _attemptKey;
+
+  bool get _isOwner =>
+      widget.container.read(businessProvider).isCurrentUserOwner;
+
+  double get _parsedRefundAmount {
+    if (widget.alreadyPaid <= 0 || !_refundCash) return 0.0;
+    return CurrencyFormatter.parse(_refundAmountController.text);
+  }
+
+  bool get _requiresManagerPin => !_isOwner && _parsedRefundAmount > 0;
 
   @override
   void initState() {
@@ -1416,12 +1428,14 @@ class _CancelBookingDialogState extends State<_CancelBookingDialog> {
   @override
   void dispose() {
     _reasonController.dispose();
+    _pinController.dispose();
     _refundAmountController.dispose();
     super.dispose();
   }
 
   Future<void> _submit() async {
     double? refundAmount;
+    String? managerPin;
     if (widget.alreadyPaid > 0 && _refundCash) {
       final parsed = CurrencyFormatter.parse(_refundAmountController.text);
       if (parsed <= 0 || parsed > widget.alreadyPaid) {
@@ -1432,11 +1446,24 @@ class _CancelBookingDialogState extends State<_CancelBookingDialog> {
         return;
       }
       refundAmount = parsed;
+
+      if (!_isOwner) {
+        final pin = _pinController.text.trim();
+        if (!RegExp(r'^\d{6}$').hasMatch(pin)) {
+          setState(() {
+            _pinError =
+                'Masukkan 6 digit PIN Manager untuk menyetujui refund tunai.';
+          });
+          return;
+        }
+        managerPin = pin;
+      }
     }
 
     setState(() {
       _isSubmitting = true;
       _refundError = null;
+      _pinError = null;
     });
     _attemptKey ??= IdempotencyHelper.generateUuidV4();
     try {
@@ -1445,6 +1472,7 @@ class _CancelBookingDialogState extends State<_CancelBookingDialog> {
             reason: _reasonController.text.trim(),
             refundAmount: refundAmount,
             refundMethod: refundAmount != null ? 'cash' : null,
+            managerPin: managerPin,
             idempotencyKey: _attemptKey,
             branchId: widget.branchId,
           );
@@ -1555,6 +1583,7 @@ class _CancelBookingDialogState extends State<_CancelBookingDialog> {
                               : (val) => setState(() {
                                     _refundCash = val;
                                     _refundError = null;
+                                    _pinError = null;
                                   }),
                         ),
                       ],
@@ -1567,9 +1596,9 @@ class _CancelBookingDialogState extends State<_CancelBookingDialog> {
                         enabled: !_isSubmitting,
                         keyboardType: TextInputType.number,
                         onChanged: (_) {
-                          if (_refundError != null) {
-                            setState(() => _refundError = null);
-                          }
+                          setState(() {
+                            _refundError = null;
+                          });
                         },
                         decoration: InputDecoration(
                           labelText: 'Nominal Refund Tunai',
@@ -1595,6 +1624,52 @@ class _CancelBookingDialogState extends State<_CancelBookingDialog> {
                             fontWeight: FontWeight.w600,
                           ),
                         ),
+                      ],
+                      if (_requiresManagerPin) ...[
+                        const SizedBox(height: 10),
+                        TextField(
+                          key: const Key('cancel_booking_manager_pin_field'),
+                          controller: _pinController,
+                          enabled: !_isSubmitting,
+                          obscureText: true,
+                          keyboardType: TextInputType.number,
+                          maxLength: 6,
+                          onChanged: (_) {
+                            if (_pinError != null) {
+                              setState(() => _pinError = null);
+                            }
+                          },
+                          decoration: InputDecoration(
+                            labelText: 'PIN Manager',
+                            hintText: '6 digit PIN Manager',
+                            prefixIcon: const Icon(
+                              Icons.lock_outline_rounded,
+                              size: 18,
+                            ),
+                            counterText: '',
+                            isDense: true,
+                            filled: true,
+                            fillColor: Colors.white,
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide: const BorderSide(
+                                color: AppColors.border,
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (_pinError != null) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            _pinError!,
+                            key: const Key('cancel_booking_manager_pin_error'),
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              color: AppColors.danger,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
                       ],
                     ],
                   ],

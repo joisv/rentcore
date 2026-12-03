@@ -14,6 +14,7 @@ import '../../payments/models/payment_context.dart';
 import '../../payments/presentation/payment_page.dart';
 import '../../printer/providers/printer_provider.dart';
 import '../providers/booking_provider.dart';
+import '../utils/duration_adjustment_calculator.dart';
 import 'rental_queue_actions.dart';
 
 class ExchangeWizardScreen extends ConsumerStatefulWidget {
@@ -1007,6 +1008,7 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
     final replacementRate = (_selectedCandidate?['calculated_rate'] as num?)?.toDouble() ?? 0.0;
     final diff = _calculatedDifferential;
     final payable = _payableDifferential;
+    final carriedUnpaidBalance = calculateBookingRemainingBalance(widget.booking);
 
     final oldUnitName = _resolveOldUnitName();
     final oldAssetCode = _resolveOldAssetCode();
@@ -1122,6 +1124,40 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
                 isBold: true,
                 textColor: payable > 0 ? _kPrimaryInk : AppColors.success,
               ),
+              if (carriedUnpaidBalance > 0) ...[
+                const SizedBox(height: 10),
+                Container(
+                  key: const Key('exchange_carried_balance_row'),
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFFBEB),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: const Color(0xFFFDE68A)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _buildBillingRow(
+                        'Sisa Tagihan Awal (Dibawa)',
+                        CurrencyFormatter.format(carriedUnpaidBalance),
+                        isBold: true,
+                        textColor: const Color(0xFFB45309),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        payable > 0
+                            ? 'Sisa tagihan awal tetap terbawa; saat ini hanya selisih upgrade ${CurrencyFormatter.format(payable)} yang ditagihkan.'
+                            : 'Sisa tagihan awal tetap terbawa pada booking ini dan tidak ada tambahan biaya untuk tukar unit setara/lebih murah.',
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          color: Color(0xFF92400E),
+                          height: 1.35,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ],
           ),
         ),

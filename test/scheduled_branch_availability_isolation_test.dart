@@ -133,6 +133,7 @@ class _BranchScopedBookingRepo extends BookingRepository {
     int? branchId,
     int? categoryId,
     String? search,
+    int? turnaroundBufferMinutes,
     CancelToken? cancelToken,
   }) async {
     availabilityBranchCalls.add(branchId);

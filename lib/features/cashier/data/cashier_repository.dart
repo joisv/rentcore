@@ -498,6 +498,7 @@ class CashierRepository {
       'idempotency_key': effectiveKey,
     };
     if (shiftId != null) payload['shift_id'] = shiftId;
+    if (branchId != null) payload['branch_id'] = branchId;
     if (differenceReason != null && differenceReason.isNotEmpty) {
       payload['difference_reason'] = differenceReason;
     }

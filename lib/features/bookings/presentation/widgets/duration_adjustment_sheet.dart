@@ -230,11 +230,16 @@ class _DurationAdjustmentSheetBodyState
         final explicitTiers = allDurationOptions
             .where((o) => !o.isQuickHour)
             .toList();
-        _selectedHours = explicitTiers.isNotEmpty
-            ? explicitTiers.first.hours
-            : (allDurationOptions.isNotEmpty
-                  ? allDurationOptions.first.hours
-                  : 6);
+        final dayTier = explicitTiers
+            .where((o) => o.hours == 24)
+            .firstOrNull;
+        _selectedHours = dayTier != null
+            ? dayTier.hours
+            : (explicitTiers.isNotEmpty
+                  ? explicitTiers.first.hours
+                  : (allDurationOptions.isNotEmpty
+                        ? allDurationOptions.first.hours
+                        : 6));
       }
     } else if (validReductionOptions.isNotEmpty) {
       final currentIsValid =
@@ -855,9 +860,11 @@ class _DurationAdjustmentSheetBodyState
                       fontWeight: FontWeight.w400,
                       color: Color(0xFF94A3B8),
                     ),
-                    isDense: true,
                     border: InputBorder.none,
-                    contentPadding: EdgeInsets.symmetric(vertical: 6),
+                    contentPadding: EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
                   ),
                 ),
               ),
@@ -1360,7 +1367,10 @@ class _DurationAdjustmentSheetBodyState
                     ),
                     onPressed: _isSubmitting
                         ? null
-                        : () => _submitPayLaterExtension(activeTarget, summary),
+                        : () => _confirmAndSubmitPayLaterExtension(
+                            activeTarget,
+                            summary,
+                          ),
                     icon: _isSubmitting
                         ? const SizedBox(
                             height: 16,
@@ -1568,6 +1578,73 @@ class _DurationAdjustmentSheetBodyState
         backgroundColor: AppColors.success,
       );
     }
+  }
+
+  Future<void> _confirmAndSubmitPayLaterExtension(
+    DurationAdjustmentTarget activeTarget,
+    DurationAdjustmentSummary summary,
+  ) async {
+    final amountText = CurrencyFormatter.format(summary.netExtensionAmount);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        title: const Row(
+          children: [
+            Icon(
+              Icons.receipt_long_outlined,
+              size: 20,
+              color: Color(0xFF0F172A),
+            ),
+            SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Konfirmasi Catat ke Tagihan',
+                style: TextStyle(
+                  fontSize: 15.5,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF0F172A),
+                ),
+              ),
+            ),
+          ],
+        ),
+        content: Text(
+          'Durasi sewa akan ditambahkan dan selisih biaya sebesar $amountText akan dicatat sebagai sisa tagihan (pembayaran belum tercatat masuk ke kas). Lanjutkan?',
+          style: const TextStyle(
+            fontSize: 13,
+            color: Color(0xFF475569),
+            height: 1.45,
+          ),
+        ),
+        actions: [
+          TextButton(
+            key: const Key('cancel_pay_later_extension_button'),
+            onPressed: () => Navigator.pop(dialogCtx, false),
+            child: const Text(
+              'Batal',
+              style: TextStyle(color: Color(0xFF64748B)),
+            ),
+          ),
+          ElevatedButton(
+            key: const Key('confirm_pay_later_extension_button'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF0F172A),
+              foregroundColor: Colors.white,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
+            ),
+            onPressed: () => Navigator.pop(dialogCtx, true),
+            child: const Text('Lanjutkan'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    await _submitPayLaterExtension(activeTarget, summary);
   }
 
   Future<void> _submitPayLaterExtension(

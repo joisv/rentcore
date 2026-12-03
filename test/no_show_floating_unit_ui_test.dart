@@ -127,6 +127,7 @@ class _FakeBookingRepository extends BookingRepository {
     int? branchId,
     int? categoryId,
     String? search,
+    int? turnaroundBufferMinutes,
     CancelToken? cancelToken,
   }) async {
     return modelAvailability;
@@ -256,10 +257,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(BookingRulesSettingsScreen), findsOneWidget);
-    expect(find.text('15 menit'), findsOneWidget);
-    expect(find.text('30 menit'), findsOneWidget);
-    expect(find.text('60 menit'), findsOneWidget);
-    expect(find.text('120 menit'), findsOneWidget);
+    expect(find.byKey(const Key('grace_period_chip_15')), findsOneWidget);
+    expect(find.byKey(const Key('grace_period_chip_30')), findsOneWidget);
+    expect(find.byKey(const Key('grace_period_chip_60')), findsOneWidget);
+    expect(find.byKey(const Key('grace_period_chip_120')), findsOneWidget);
+    expect(find.byKey(const Key('turnaround_buffer_chip_60')), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('grace_period_chip_30')));
     await tester.tap(find.byKey(const Key('toggle_auto_noshow')));

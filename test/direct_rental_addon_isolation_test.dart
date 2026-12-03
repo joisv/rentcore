@@ -29,6 +29,7 @@ class _FakeIsolationBookingRepository extends BookingRepository {
     int? branchId,
     int? categoryId,
     String? search,
+    int? turnaroundBufferMinutes,
     CancelToken? cancelToken,
   }) async => mockModels;
 }

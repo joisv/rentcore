@@ -1038,6 +1038,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
               }
             }),
             onEditProduct: (p) => _openEditProductSheet(context, p),
+            onDeleteProduct: (p) => _confirmDeleteProduct(context, p),
             onAddUnit: (modelId) =>
                 _openAddAssetSheet(context, initialModelId: modelId),
             onEditUnit: (u) => _openEditAssetSheet(context, u),
@@ -1280,6 +1281,104 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (ctx) => EditAssetSheet(asset: asset, onSuccess: _refreshAll),
+    );
+  }
+
+  void _confirmDeleteProduct(
+    BuildContext context,
+    Map<String, dynamic> product,
+  ) {
+    final modelId = int.tryParse(product['id']?.toString() ?? '');
+    if (modelId == null) return;
+    final modelName = product['name']?.toString() ?? 'Model ini';
+
+    showDialog(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Row(
+          children: [
+            Icon(
+              Icons.warning_amber_rounded,
+              color: Color(0xFFDC2626),
+              size: 24,
+            ),
+            SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Hapus Model',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF0F172A),
+                ),
+              ),
+            ),
+          ],
+        ),
+        content: Text(
+          'Apakah Anda yakin ingin menghapus model "$modelName"?\n\n'
+          'Model yang masih memiliki unit aktif atau sedang disewa tidak dapat dihapus. Pastikan seluruh unit terkait sudah selesai disewa dan dihapus/diarsipkan terlebih dahulu.',
+          style: const TextStyle(
+            fontSize: 13,
+            height: 1.4,
+            color: Color(0xFF475569),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogCtx),
+            child: const Text(
+              'Batal',
+              style: TextStyle(color: Color(0xFF64748B)),
+            ),
+          ),
+          ElevatedButton(
+            key: const Key('confirm_delete_model_button'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFDC2626),
+              foregroundColor: Colors.white,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
+            ),
+            onPressed: () async {
+              Navigator.pop(dialogCtx);
+              final messenger = ScaffoldMessenger.of(context);
+              try {
+                final repo = ref.read(assetRepositoryProvider);
+                final res = await repo.deleteProduct(modelId);
+                _refreshAll();
+                if (!mounted) return;
+                final msg =
+                    res['message']?.toString() ?? 'Model berhasil dihapus.';
+                messenger.showSnackBar(
+                  SnackBar(
+                    content: Text(msg),
+                    backgroundColor: AppColors.obsidian,
+                  ),
+                );
+              } catch (e) {
+                if (!mounted) return;
+                messenger.showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      ApiClient.extractErrorMessage(
+                        e,
+                        fallback: 'Gagal menghapus model.',
+                      ),
+                    ),
+                    backgroundColor: const Color(0xFFDC2626),
+                  ),
+                );
+              }
+            },
+            child: const Text('Hapus Model'),
+          ),
+        ],
+      ),
     );
   }
 

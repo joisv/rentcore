@@ -71,6 +71,7 @@ class AuthNotifier extends Notifier<AuthState> {
 
   Future<void> checkCurrentSession() async {
     if (!ref.mounted) return;
+    final previousUserId = normalizeEntityId(state.user?['id']);
     state = state.copyWith(isLoading: true, isCheckingSession: true);
     final sessionData = await _repository.checkSession();
     if (!ref.mounted) return;
@@ -78,6 +79,10 @@ class AuthNotifier extends Notifier<AuthState> {
       final user = (sessionData.containsKey('user') && sessionData['user'] is Map<String, dynamic>)
           ? sessionData['user'] as Map<String, dynamic>
           : sessionData;
+      final nextUserId = normalizeEntityId(user['id']);
+      if (previousUserId != null && nextUserId != null && previousUserId != nextUserId) {
+        _invalidateTenantAndUserData();
+      }
       final businesses = sessionData['businesses'] is List ? sessionData['businesses'] as List : null;
       try {
         await ref.read(businessProvider.notifier).loadInitialContext(
@@ -334,15 +339,19 @@ class AuthNotifier extends Notifier<AuthState> {
     if (ref.exists(selectedAssetStatusFilterProvider)) {
       try { ref.read(selectedAssetStatusFilterProvider.notifier).setFilter(null); } catch (_) {}
     }
+    ref.invalidate(selectedAssetStatusFilterProvider);
     if (ref.exists(selectedAssetCategoryFilterProvider)) {
       try { ref.read(selectedAssetCategoryFilterProvider.notifier).setFilter(null); } catch (_) {}
     }
+    ref.invalidate(selectedAssetCategoryFilterProvider);
     if (ref.exists(assetSearchQueryProvider)) {
       try { ref.read(assetSearchQueryProvider.notifier).setSearch(''); } catch (_) {}
     }
+    ref.invalidate(assetSearchQueryProvider);
     if (ref.exists(catalogSearchQueryProvider)) {
       try { ref.read(catalogSearchQueryProvider.notifier).setSearch(''); } catch (_) {}
     }
+    ref.invalidate(catalogSearchQueryProvider);
 
     // 4. Dashboard Summary & KPI
     ref.invalidate(dashboardRepositoryProvider);
@@ -357,6 +366,9 @@ class AuthNotifier extends Notifier<AuthState> {
     ref.invalidate(cashierBookingsProvider);
     ref.invalidate(bookingDetailProvider);
     ref.invalidate(cashierExpensesProvider);
+    if (ref.exists(shiftHistoryDateRangeProvider)) {
+      try { ref.read(shiftHistoryDateRangeProvider.notifier).reset(); } catch (_) {}
+    }
     ref.invalidate(shiftHistoryDateRangeProvider);
     ref.invalidate(shiftHistoryProvider);
     ref.invalidate(shiftScheduleProvider);
@@ -366,20 +378,26 @@ class AuthNotifier extends Notifier<AuthState> {
     if (ref.exists(posFilterBranchIdProvider)) {
       try { ref.read(posFilterBranchIdProvider.notifier).setBranchId(null); } catch (_) {}
     }
+    ref.invalidate(posFilterBranchIdProvider);
     if (ref.exists(posDateRangeProvider)) {
-      try { ref.read(posDateRangeProvider.notifier).setDateRange(label: 'Hari Ini'); } catch (_) {}
+      try { ref.read(posDateRangeProvider.notifier).reset(); } catch (_) {}
     }
+    ref.invalidate(posDateRangeProvider);
 
     // 6. Bookings
     ref.invalidate(bookingRepositoryProvider);
     ref.invalidate(bookingsListProvider);
     ref.invalidate(readyAssetsProvider);
+    ref.invalidate(readyAssetsByBranchProvider);
+    ref.invalidate(readyAssetsAllBranchesProvider);
     if (ref.exists(bookingFilterStatusProvider)) {
       try { ref.read(bookingFilterStatusProvider.notifier).setFilter('rented'); } catch (_) {}
     }
+    ref.invalidate(bookingFilterStatusProvider);
     if (ref.exists(bookingSearchQueryProvider)) {
       try { ref.read(bookingSearchQueryProvider.notifier).setQuery(''); } catch (_) {}
     }
+    ref.invalidate(bookingSearchQueryProvider);
 
     // 7. Customers
     ref.invalidate(customerRepositoryProvider);
@@ -408,9 +426,11 @@ class AuthNotifier extends Notifier<AuthState> {
     if (ref.exists(selectedTransferDirectionProvider)) {
       try { ref.read(selectedTransferDirectionProvider.notifier).setDirection('all'); } catch (_) {}
     }
+    ref.invalidate(selectedTransferDirectionProvider);
     if (ref.exists(selectedTransferStatusProvider)) {
       try { ref.read(selectedTransferStatusProvider.notifier).setStatus(null); } catch (_) {}
     }
+    ref.invalidate(selectedTransferStatusProvider);
 
     // 11. Notifications
     // Note: printerProvider observes authProvider & businessProvider downstream via

@@ -68,6 +68,7 @@ class TransferRepository {
       data: {
         'asset_id': assetId,
         if (fromBranchId != null) ...{
+          'branch_id': fromBranchId,
           'from_affiliate_id': fromBranchId,
           'from_branch_id': fromBranchId,
         },

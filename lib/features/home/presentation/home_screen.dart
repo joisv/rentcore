@@ -329,10 +329,33 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<String?>(
+      authProvider.select((s) => normalizeEntityId(s.user?['id'])),
+      (previous, next) {
+        if (previous != next && mounted) {
+          _searchController.clear();
+          _searchDebouncer.cancelPending();
+          setState(() {
+            _searchQuery = '';
+            _selectedQueueFilter = 'Semua';
+            _selectedDateRange = null;
+          });
+        }
+      },
+    );
     ref.listen<BusinessState>(businessProvider, (previous, next) {
       if (previous?.activeBusinessId != next.activeBusinessId ||
           previous?.activeBranchId != next.activeBranchId) {
         ref.read(notificationProvider.notifier).fetchUnreadCountOnly();
+      }
+      if (previous?.activeBusinessId != next.activeBusinessId && mounted) {
+        _searchController.clear();
+        _searchDebouncer.cancelPending();
+        setState(() {
+          _searchQuery = '';
+          _selectedQueueFilter = 'Semua';
+          _selectedDateRange = null;
+        });
       }
       if (next.activeBusinessId != null || next.businesses.isNotEmpty) {
         _maybeScheduleSpotlightTour();

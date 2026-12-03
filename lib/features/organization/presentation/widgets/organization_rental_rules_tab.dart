@@ -27,13 +27,26 @@ class OrganizationRentalRulesTab extends ConsumerStatefulWidget {
 
 class _OrganizationRentalRulesTabState
     extends ConsumerState<OrganizationRentalRulesTab> {
+  static const List<int> _turnaroundBufferOptions = [0, 30, 60, 90, 120];
+
   late bool _idLimitEnabled;
   late TextEditingController _maxPrimaryController;
   late bool _addonsEnabled;
   late bool _unlimitedAddons;
   late TextEditingController _maxAddonsController;
   late String _branchUnitRegistrationPolicy;
+  late int _turnaroundBufferMinutes;
   bool _isSaving = false;
+
+  static int _normalizeTurnaroundBuffer(dynamic raw) {
+    final parsed = raw is num
+        ? raw.toInt()
+        : int.tryParse(raw?.toString().trim() ?? '');
+    if (parsed != null && _turnaroundBufferOptions.contains(parsed)) {
+      return parsed;
+    }
+    return 60;
+  }
 
   static String _normalizeUnitRegistrationPolicy(dynamic raw) {
     final val = (raw?.toString() ?? '').trim().toLowerCase();
@@ -61,6 +74,9 @@ class _OrganizationRentalRulesTabState
     _branchUnitRegistrationPolicy = _normalizeUnitRegistrationPolicy(
       rules['branch_unit_registration_policy'],
     );
+    _turnaroundBufferMinutes = _normalizeTurnaroundBuffer(
+      rules['turnaround_buffer_minutes'],
+    );
   }
 
   @override
@@ -79,6 +95,9 @@ class _OrganizationRentalRulesTabState
             (rules['max_addons_per_rental'] ?? 5).toString();
         _branchUnitRegistrationPolicy = _normalizeUnitRegistrationPolicy(
           rules['branch_unit_registration_policy'],
+        );
+        _turnaroundBufferMinutes = _normalizeTurnaroundBuffer(
+          rules['turnaround_buffer_minutes'],
         );
       });
     }
@@ -103,6 +122,7 @@ class _OrganizationRentalRulesTabState
       'max_primary_devices_per_id': maxPrimary,
       'addons_enabled': _addonsEnabled,
       'allow_unlimited_addons': _unlimitedAddons,
+      'turnaround_buffer_minutes': _turnaroundBufferMinutes,
       if (!_unlimitedAddons) 'max_addons_per_rental': maxAddons,
       if (widget.isOwner)
         'branch_unit_registration_policy': _branchUnitRegistrationPolicy,
@@ -527,6 +547,73 @@ class _OrganizationRentalRulesTabState
                         title: 'Hanya Owner',
                         subtitle:
                             'Cabang tidak dapat membuat atau mendaftarkan unit baru.',
+                      ),
+                    ],
+                  ),
+                ),
+
+                const Divider(
+                  height: 1,
+                  thickness: 1,
+                  color: Color(0xFFF1F5F9),
+                ),
+
+                // Section 4: Turnaround Buffer Between Bookings
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Jeda Antar-Booking (Menit)',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF0F172A),
+                          letterSpacing: -0.2,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      const Text(
+                        'Waktu jeda minimum antara pengembalian dan jadwal sewa berikutnya untuk pembersihan, pengecekan, atau pengisian daya unit.',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: Color(0xFF64748B),
+                          height: 1.4,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: _turnaroundBufferOptions.map((mins) {
+                          final isSelected = _turnaroundBufferMinutes == mins;
+                          return ChoiceChip(
+                            key: Key('turnaround_buffer_chip_$mins'),
+                            label: Text('$mins menit'),
+                            selected: isSelected,
+                            showCheckmark: false,
+                            selectedColor: AirySettingsColors.obsidian,
+                            backgroundColor: AirySettingsColors.surfaceSubtle,
+                            side: BorderSide(
+                              color: isSelected
+                                  ? AirySettingsColors.obsidian
+                                  : AirySettingsColors.border,
+                            ),
+                            labelStyle: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: isSelected
+                                  ? Colors.white
+                                  : AirySettingsColors.obsidian,
+                            ),
+                            onSelected: widget.isOwnerOrAdmin
+                                ? (_) => setState(
+                                      () => _turnaroundBufferMinutes = mins,
+                                    )
+                                : null,
+                          );
+                        }).toList(),
                       ),
                     ],
                   ),

@@ -48,8 +48,7 @@ app.*.map.json
 .widget_preview/
 
 # Graphify Local Cache
-graphify-out/2026-*/
-graphify-out/cache/
+graphify-out/
 
 # Temporary screenshots and test APKs
 *.png

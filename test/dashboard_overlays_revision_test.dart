@@ -89,6 +89,7 @@ class _FakeOverlayBookingRepo extends BookingRepository {
     String? reason,
     double? refundAmount,
     String? refundMethod,
+    String? managerPin,
     String? idempotencyKey,
     int? branchId,
   }) async {

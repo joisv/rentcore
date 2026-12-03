@@ -265,10 +265,29 @@ class AssetRepository {
     return response.data['data'];
   }
 
+  int? _extractBranchIdFromPayload(dynamic payload) {
+    if (payload is Map) {
+      final raw = payload['branch_id'] ?? payload['affiliate_id'];
+      if (raw is num) return raw.toInt();
+      return int.tryParse(raw?.toString().trim() ?? '');
+    }
+    if (payload is FormData) {
+      for (final entry in payload.fields) {
+        if (entry.key == 'branch_id' || entry.key == 'affiliate_id') {
+          final parsed = int.tryParse(entry.value.trim());
+          if (parsed != null) return parsed;
+        }
+      }
+    }
+    return null;
+  }
+
   Future<Map<String, dynamic>> createAsset(Map<String, dynamic> payload) async {
+    final branchId = _extractBranchIdFromPayload(payload);
     final response = await _dio.post(
       ApiConstants.assets,
       data: payload,
+      options: _branchOverrideOptions(branchId: branchId),
     );
     return response.data['data'];
   }
@@ -316,33 +335,41 @@ class AssetRepository {
   }
 
   Future<Map<String, dynamic>> createProduct(Map<String, dynamic> payload) async {
+    final branchId = _extractBranchIdFromPayload(payload);
     final response = await _dio.post(
       ApiConstants.products,
       data: payload,
+      options: _branchOverrideOptions(branchId: branchId),
     );
     return response.data['data'];
   }
 
   Future<Map<String, dynamic>> createProductMultipart(FormData payload) async {
+    final branchId = _extractBranchIdFromPayload(payload);
     final response = await _dio.post(
       ApiConstants.products,
       data: payload,
+      options: _branchOverrideOptions(branchId: branchId),
     );
     return response.data['data'];
   }
 
   Future<Map<String, dynamic>> updateProduct(int id, Map<String, dynamic> payload) async {
+    final branchId = _extractBranchIdFromPayload(payload);
     final response = await _dio.put(
       ApiConstants.updateProduct(id),
       data: payload,
+      options: _branchOverrideOptions(branchId: branchId),
     );
     return response.data['data'];
   }
 
   Future<Map<String, dynamic>> updateProductMultipart(int id, FormData payload) async {
+    final branchId = _extractBranchIdFromPayload(payload);
     final response = await _dio.post(
       ApiConstants.updateProduct(id),
       data: payload,
+      options: _branchOverrideOptions(branchId: branchId),
     );
     return response.data['data'];
   }
@@ -356,6 +383,11 @@ class AssetRepository {
       data: {'rates': rates},
     );
     return response.data['data'];
+  }
+
+  Future<Map<String, dynamic>> deleteProduct(int id) async {
+    final response = await _dio.delete(ApiConstants.deleteProduct(id));
+    return response.data is Map ? Map<String, dynamic>.from(response.data) : {};
   }
 
   Future<Map<String, dynamic>> bulkImportInventory({

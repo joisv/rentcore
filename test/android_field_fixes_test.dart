@@ -144,6 +144,7 @@ class _ZeroPayBookingRepo extends BookingRepository {
     String? reason,
     double? refundAmount,
     String? refundMethod,
+    String? managerPin,
     String? idempotencyKey,
     int? branchId,
   }) async {
@@ -794,7 +795,7 @@ void main() {
                     {
                       'id': 1,
                       'name': 'Toko',
-                      'role': 'owner',
+                      'role': 'cashier',
                       'expense_pin_threshold': 100000,
                     },
                   ],
@@ -851,6 +852,17 @@ void main() {
         ProviderScope(
           overrides: [
             bookingRepositoryProvider.overrideWithValue(bookingRepo),
+            businessProvider.overrideWith(
+              () => _StaticBusinessNotifier(
+                const BusinessState(
+                  activeBusinessId: 1,
+                  activeBranchId: 2,
+                  businesses: [
+                    {'id': 1, 'name': 'Toko', 'role': 'owner'},
+                  ],
+                ),
+              ),
+            ),
           ],
           child: MaterialApp(
             home: Scaffold(

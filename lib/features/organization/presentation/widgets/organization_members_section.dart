@@ -609,16 +609,36 @@ class OrganizationMembersTab extends ConsumerWidget {
     final user = (member['user'] as Map<String, dynamic>?) ?? {};
     final name = user['name'] ?? 'Staf';
     final branchMembers = (member['branch_members'] as List<dynamic>?) ?? [];
-    final assignedBranchId = branchMembers.isNotEmpty && branchMembers.first is Map
-        ? int.tryParse(
-            ((branchMembers.first as Map)['affiliate_id'] ??
-                    (branchMembers.first as Map)['branch_id'] ??
-                    '')
-                .toString(),
-          )
-        : null;
+    int? assignedBranchId;
+    for (final rawBm in branchMembers) {
+      if (rawBm is Map) {
+        final nestedBranch = rawBm['branch'] ?? rawBm['affiliate'];
+        final rawId =
+            rawBm['affiliate_id'] ??
+            rawBm['branch_id'] ??
+            (nestedBranch is Map ? nestedBranch['id'] : null);
+        final parsed = rawId is num
+            ? rawId.toInt()
+            : int.tryParse(rawId?.toString().trim() ?? '');
+        if (parsed != null) {
+          assignedBranchId = parsed;
+          break;
+        }
+      }
+    }
+    assignedBranchId ??= int.tryParse(
+      (member['affiliate_id'] ??
+              member['branch_id'] ??
+              user['affiliate_id'] ??
+              user['branch_id'] ??
+              '')
+          .toString()
+          .trim(),
+    );
+    // Prioritize the staff member's assigned branch so an Owner viewing another
+    // branch (e.g. Cabang Pusat) still configures the PIN under the staff's branch.
     final effectiveBranchId =
-        ref.read(businessProvider).activeBranchId ?? assignedBranchId;
+        assignedBranchId ?? ref.read(businessProvider).activeBranchId;
     var pinText = '';
     String? pinError;
 

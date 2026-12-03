@@ -29,6 +29,7 @@ class InventoryModelCard extends StatelessWidget {
   final bool forceExpandAll;
   final VoidCallback onToggleExpand;
   final ValueChanged<Map<String, dynamic>> onEditProduct;
+  final ValueChanged<Map<String, dynamic>>? onDeleteProduct;
   final ValueChanged<int?> onAddUnit;
   final ValueChanged<Map<String, dynamic>> onEditUnit;
   final ValueChanged<Map<String, dynamic>> onDeleteUnit;
@@ -43,6 +44,7 @@ class InventoryModelCard extends StatelessWidget {
     required this.forceExpandAll,
     required this.onToggleExpand,
     required this.onEditProduct,
+    this.onDeleteProduct,
     required this.onAddUnit,
     required this.onEditUnit,
     required this.onDeleteUnit,
@@ -561,7 +563,7 @@ class InventoryModelCard extends StatelessWidget {
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(10),
                               ),
-                              padding: const EdgeInsets.symmetric(horizontal: 10),
+                              padding: const EdgeInsets.symmetric(horizontal: 8),
                             ),
                             onPressed: () => onAddUnit(modelId),
                             child: const FittedBox(
@@ -578,6 +580,42 @@ class InventoryModelCard extends StatelessWidget {
                           ),
                         ),
                       ),
+                      if (onDeleteProduct != null && modelId != null) ...[
+                        const SizedBox(width: 8),
+                        SizedBox(
+                          height: 34,
+                          child: OutlinedButton(
+                            key: Key('delete_model_btn_$modelId'),
+                            style: OutlinedButton.styleFrom(
+                              backgroundColor: Colors.white,
+                              foregroundColor: const Color(0xFFDC2626),
+                              side: const BorderSide(
+                                color: Color(0xFFFECACA),
+                                width: 1,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              padding: const EdgeInsets.symmetric(horizontal: 10),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            onPressed: () => onDeleteProduct!(product),
+                            child: const FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                'Hapus Model',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xFFDC2626),
+                                ),
+                                maxLines: 1,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ],
                   ],
                 ),
