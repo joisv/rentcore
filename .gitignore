@@ -54,3 +54,4 @@ graphify-out/
 *.png
 *.apk
 test_dio*.dart
+opencode.json
