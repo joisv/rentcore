@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:sewakasir/core/models/paginated_result.dart';
 import 'package:sewakasir/core/utils/date_formatter.dart';
 import 'package:sewakasir/core/utils/inventory_file_parser.dart';
 import 'package:sewakasir/features/auth/data/auth_repository.dart';
@@ -86,8 +87,7 @@ class _ZeroPayBookingRepo extends BookingRepository {
   String? cancelledRefundMethod;
   int? cancelledBookingId;
 
-  @override
-  Future<List<Map<String, dynamic>>> fetchReadyAssets({int? branchId}) async => [
+  List<Map<String, dynamic>> _readyAssetsFor(int? branchId) => [
         {
           'id': 11,
           'affiliate_id': branchId ?? 1,
@@ -113,6 +113,34 @@ class _ZeroPayBookingRepo extends BookingRepository {
           },
         },
       ];
+
+  @override
+  Future<List<Map<String, dynamic>>> fetchReadyAssets({int? branchId}) async =>
+      _readyAssetsFor(branchId);
+
+  @override
+  Future<PaginatedResult<Map<String, dynamic>>> fetchReadyAssetsPaginated({
+    int? branchId,
+    bool allBranches = false,
+    String? search,
+    int? categoryId,
+    DateTime? startAt,
+    DateTime? endAt,
+    int? turnaroundBufferMinutes,
+    int page = 1,
+    int perPage = 30,
+    CancelToken? cancelToken,
+  }) async {
+    final items = _readyAssetsFor(branchId);
+    return PaginatedResult(
+      items: items,
+      currentPage: 1,
+      lastPage: 1,
+      total: items.length,
+      perPage: perPage,
+      hasMore: false,
+    );
+  }
 
   @override
   Future<List<Map<String, dynamic>>> fetchAssetsForWindow({
@@ -701,10 +729,10 @@ void main() {
       await tester.tap(find.text('Cabang Pusat (PST)').last);
       await tester.pumpAndSettle();
 
-      // Pick loaded unit
-      await tester.tap(find.byKey(const Key('transfer_asset_dropdown')));
+      // Pick loaded unit via searchable picker
+      await tester.tap(find.byKey(const Key('transfer_asset_picker_trigger')));
       await tester.pumpAndSettle();
-      await tester.tap(find.textContaining('AST-FREE-01').last);
+      await tester.tap(find.byKey(const Key('transfer_unit_option_11')));
       await tester.pumpAndSettle();
 
       // Pick destination Cabang Selatan (id: 2)

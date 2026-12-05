@@ -302,25 +302,29 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Verify headers and menu items
-        expect(find.text('AKUN & TOKO'), findsOneWidget);
-        expect(find.text('Profil Pengguna'), findsOneWidget);
+        // Verify the 4 reorganized sections and their menu items
+        expect(find.text('TOKO & OPERASIONAL'), findsOneWidget);
+        expect(find.text('Profil Pengguna'), findsNothing);
         expect(find.text('Profil Usaha & Cabang'), findsOneWidget);
-
-        expect(find.text('OPERASIONAL KASIR'), findsOneWidget);
         expect(find.text('Metode Pembayaran'), findsOneWidget);
         expect(find.text('Jam Operasional Shift'), findsOneWidget);
         expect(find.text('Kasir & Tutup Buku Shift'), findsNothing);
         expect(find.text('Voucher & Promo'), findsOneWidget);
-        expect(find.text('Printer Thermal'), findsOneWidget);
+        expect(find.text('Kelola Tim & Staf'), findsNothing);
 
-        expect(find.text('INVENTARIS & PELANGGAN'), findsOneWidget);
+        expect(find.text('PERANGKAT & DATA'), findsOneWidget);
+        expect(find.text('Printer Thermal'), findsOneWidget);
         expect(find.text('Direktori Pelanggan & Blacklist'), findsOneWidget);
         expect(find.text('Mutasi Unit'), findsOneWidget);
-        expect(find.text('Kelola Tim & Staf'), findsOneWidget);
 
+        expect(find.text('BANTUAN & LEGAL'), findsOneWidget);
+        expect(find.text('Panduan & Tur Aplikasi'), findsOneWidget);
+        expect(find.text('Kebijakan Privasi'), findsOneWidget);
+
+        expect(find.text('AKUN'), findsOneWidget);
         expect(find.text('Ganti Usaha / Cabang'), findsOneWidget);
         expect(find.text('Keluar Akun'), findsOneWidget);
+        expect(find.text('Hapus Akun'), findsOneWidget);
 
         // Tap Keluar Akun and verify confirmation dialog appears
         await tester.tap(find.text('Keluar Akun'));

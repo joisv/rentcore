@@ -343,7 +343,7 @@ void main() {
       expect(find.text('Penerimaan uang kertas dan koin fisik di laci kasir'), findsNothing);
     });
 
-    testWidgets('5. Overdue Alert Banner renders 1 Unit Terlambat • Lihat Semua without 17px overflow on 320px screen', (tester) async {
+    testWidgets('5. HomeScreen omits the top overdue alert banner while keeping the 4-metric grid on 320px screen', (tester) async {
       tester.view.physicalSize = const Size(320, 568); // Narrow 320px screen
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -378,10 +378,18 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Verify formatted overdue alert line
-      expect(find.text('1 Unit Terlambat'), findsOneWidget);
-      expect(find.textContaining('Detail'), findsOneWidget);
+      // Overdue units are surfaced in the Pengembalian card, not a top banner.
+      expect(find.text('1 Unit Terlambat'), findsNothing);
+      expect(find.textContaining('Alexander Maximillian'), findsNothing);
+      expect(find.textContaining('Detail'), findsNothing);
+      expect(find.text('1 terlambat • 1 hari ini'), findsOneWidget);
+      expect(find.text('Pendapatan'), findsOneWidget);
+      expect(find.text('Sewa Aktif'), findsOneWidget);
+      expect(find.text('Pengembalian'), findsOneWidget);
+      expect(find.text('Unit Tersedia'), findsOneWidget);
+      expect(find.text('Antrean Sewa Cabang'), findsOneWidget);
       expect(find.text('PERINGATAN KETERLAMBATAN (1 UNIT)'), findsNothing);
+      expect(tester.takeException(), isNull);
     });
   });
 }

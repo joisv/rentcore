@@ -85,16 +85,25 @@ class AuthRepository {
         await prefs.remove('active_business_role');
       }
       final branches = defaultBiz['branches'];
+      final affiliate = user['affiliate'];
+      final assignedBranchId = affiliate is Map
+          ? int.tryParse(affiliate['id']?.toString() ?? '')
+          : int.tryParse(user['affiliate_id']?.toString() ?? '');
+      final hasAssignedBranch = assignedBranchId != null && assignedBranchId > 0;
       if (branches is List && branches.isNotEmpty) {
-        final firstBranch = branches.first;
-        await prefs.setInt('active_branch_id', firstBranch['id'] ?? 0);
-        await prefs.setString('branch_name', firstBranch['name'] ?? '');
-        if (firstBranch['code'] != null) {
-          await prefs.setString('branch_code', firstBranch['code'].toString());
-        } else {
-          await prefs.remove('branch_code');
+        // Keep the staff member's assigned branch; fall back to the first
+        // business branch only when no affiliate branch was returned.
+        if (!hasAssignedBranch) {
+          final firstBranch = branches.first;
+          await prefs.setInt('active_branch_id', firstBranch['id'] ?? 0);
+          await prefs.setString('branch_name', firstBranch['name'] ?? '');
+          if (firstBranch['code'] != null) {
+            await prefs.setString('branch_code', firstBranch['code'].toString());
+          } else {
+            await prefs.remove('branch_code');
+          }
         }
-      } else {
+      } else if (!hasAssignedBranch) {
         await prefs.remove('active_branch_id');
         await prefs.remove('branch_name');
         await prefs.remove('branch_code');

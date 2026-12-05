@@ -73,7 +73,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('PRIVASI & LEGAL'), findsOneWidget);
+    expect(find.text('BANTUAN & LEGAL'), findsOneWidget);
     expect(find.text('Kebijakan Privasi'), findsOneWidget);
     expect(find.text('Hapus Akun'), findsOneWidget);
   });

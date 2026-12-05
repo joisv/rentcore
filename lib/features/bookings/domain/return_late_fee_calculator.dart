@@ -49,6 +49,34 @@ class ReturnLateFeeResult {
 class ReturnLateFeeCalculator {
   const ReturnLateFeeCalculator._();
 
+  /// Price of the model's one-day (24 hour) tier, if configured.
+  static double? resolveModelDailyPrice(Map? model) {
+    final tiers =
+        (model?['pricing_tiers'] ?? model?['pricingTiers']) as List?;
+    if (tiers == null) return null;
+    for (final t in tiers.whereType<Map>()) {
+      final isOneDay =
+          (t['duration_unit'] == 'day' &&
+              int.tryParse(t['duration_value']?.toString() ?? '') == 1) ||
+          int.tryParse(t['duration_hours']?.toString() ?? '') == 24;
+      if (isOneDay && t['price'] != null) {
+        final parsed = double.tryParse(t['price'].toString());
+        if (parsed != null && parsed > 0) return parsed;
+      }
+    }
+    return null;
+  }
+
+  /// Hourly late rate for a `percent_daily` store policy; null when no daily price exists.
+  static double? calculatePercentDailyRate({
+    required Map? model,
+    required double percent,
+  }) {
+    final dailyPrice = resolveModelDailyPrice(model);
+    if (dailyPrice == null || dailyPrice <= 0 || percent <= 0) return null;
+    return (dailyPrice * percent / 100).roundToDouble();
+  }
+
   static ReturnLateFeeResult calculate({
     required Map<String, dynamic> booking,
     Map<String, dynamic>? activeBusiness,
@@ -95,20 +123,7 @@ class ReturnLateFeeCalculator {
 
     // Resolve model 1-day (24h) pricing tier if available
     final modelTiers = modelMap?['pricing_tiers'] as List?;
-    if (modelTiers != null) {
-      for (final t in modelTiers.whereType<Map>()) {
-        final isOneDay = (t['duration_unit'] == 'day' &&
-                int.tryParse(t['duration_value']?.toString() ?? '') == 1) ||
-            int.tryParse(t['duration_hours']?.toString() ?? '') == 24;
-        if (isOneDay && t['price'] != null) {
-          final parsedDaily = double.tryParse(t['price'].toString());
-          if (parsedDaily != null && parsedDaily > 0) {
-            modelDailyPrice = parsedDaily;
-            break;
-          }
-        }
-      }
-    }
+    modelDailyPrice = resolveModelDailyPrice(modelMap);
 
     // 1. Grace period & grace mode
     final rawAppliedGrace = primaryItem?['applied_grace_period_minutes'] ??
@@ -184,8 +199,11 @@ class ReturnLateFeeCalculator {
       rateSourceLabel = 'Tarif Model';
     } else if (parsedBusinessDefault != null && parsedBusinessDefault > 0) {
       if (defaultRateType == 'percent_daily' && modelDailyPrice != null) {
-        hourlyLateRate =
-            ((modelDailyPrice * parsedBusinessDefault) / 100).roundToDouble();
+        final percentRate = calculatePercentDailyRate(
+          model: modelMap,
+          percent: parsedBusinessDefault,
+        );
+        hourlyLateRate = percentRate ?? 0.0;
         rateSourceLabel = '% Tarif Harian (Default Toko)';
       } else if (defaultRateType != 'percent_daily') {
         hourlyLateRate = parsedBusinessDefault;

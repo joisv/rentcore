@@ -27,6 +27,9 @@ import 'widgets/duration_adjustment_sheet.dart';
 class RentalQueueActions {
   RentalQueueActions._();
 
+  /// Sticky grace-extension keys per booking, cleared on confirmed success.
+  static final Map<int, String> _graceAttemptKeys = {};
+
   static const List<({List<String> keywords, IconData icon})>
   _categoryIconRules = [
     (
@@ -206,15 +209,7 @@ class RentalQueueActions {
           booking['late_fee'] ??
           0,
     );
-    final payments = (booking['payments'] as List?) ?? [];
-    double penaltyPaid = 0.0;
-    for (final p in payments) {
-      final pStatus = p['status']?.toString().toLowerCase();
-      if (pStatus == 'void' || pStatus == 'voided') continue;
-      if (p['type']?.toString().toLowerCase() == 'penalty') {
-        penaltyPaid += CurrencyFormatter.parse(p['amount']);
-      }
-    }
+    final penaltyPaid = calculatePenaltyPaid(booking);
     final remainingPenalty = (totalPenaltyDue - penaltyPaid).clamp(
       0.0,
       double.infinity,
@@ -983,10 +978,19 @@ class RentalQueueActions {
     final bookingId = (booking['id'] as num?)?.toInt();
     if (bookingId == null) return;
     final messenger = ScaffoldMessenger.of(context);
+    final attemptKey = _graceAttemptKeys.putIfAbsent(
+      bookingId,
+      IdempotencyHelper.generateUuidV4,
+    );
     try {
       await ref
           .read(bookingRepositoryProvider)
-          .extendGracePeriod(bookingId, additionalMinutes: additionalMinutes);
+          .extendGracePeriod(
+            bookingId,
+            additionalMinutes: additionalMinutes,
+            idempotencyKey: attemptKey,
+          );
+      _graceAttemptKeys.remove(bookingId);
       invalidateQueueProviders(ref);
       ref.invalidate(bookingDetailProvider(bookingId));
       onRefresh?.call();

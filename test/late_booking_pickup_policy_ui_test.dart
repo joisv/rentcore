@@ -90,6 +90,7 @@ class _FakeBookingRepository extends BookingRepository {
   Future<Map<String, dynamic>> extendGracePeriod(
     dynamic bookingId, {
     int additionalMinutes = 30,
+    String? idempotencyKey,
   }) async {
     lastExtendedBookingId = (bookingId as num).toInt();
     lastExtendedMinutes = additionalMinutes;

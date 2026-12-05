@@ -1,15 +1,18 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/network/api_client.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/debounced_search_controller.dart';
 import '../../../core/utils/idempotency_helper.dart';
 import '../../../core/widgets/skeleton_loading.dart';
+import '../../../shared/widgets/branch_target_dropdown.dart';
 import '../../../shared/widgets/rentcore_app_bar.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../auth/providers/business_provider.dart';
+import '../../bookings/presentation/rental_queue_actions.dart';
 import '../../bookings/providers/booking_provider.dart';
-import '../../home/providers/dashboard_provider.dart';
-import '../../inventory/providers/asset_provider.dart';
 import '../providers/transfer_provider.dart';
 
 String _formatBranchDisplayName(String? raw, {String fallback = 'Pusat'}) {
@@ -33,9 +36,7 @@ class TransfersScreen extends ConsumerStatefulWidget {
 class _TransfersScreenState extends ConsumerState<TransfersScreen> {
   void _invalidateAllInventoryAndTransfers() {
     ref.invalidate(transfersListProvider);
-    ref.invalidate(readyAssetsProvider);
-    ref.invalidate(inventoryListProvider);
-    ref.invalidate(dashboardKpiProvider);
+    RentalQueueActions.invalidatePostTransactionProviders(ref);
   }
 
   @override
@@ -411,6 +412,15 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
     final model = asset?['model'] as Map<String, dynamic>?;
     final fromAffiliate = item['from_affiliate'] as Map<String, dynamic>?;
     final toAffiliate = item['to_affiliate'] as Map<String, dynamic>?;
+    final fromBranchId = parseEntityIntId(
+      item['from_affiliate_id'] ??
+          fromAffiliate?['id'] ??
+          item['branch_id'] ??
+          item['affiliate_id'],
+    );
+    final toBranchId = parseEntityIntId(
+      item['to_affiliate_id'] ?? toAffiliate?['id'],
+    );
     final sender = item['sender'] as Map<String, dynamic>?;
     final receiver = item['receiver'] as Map<String, dynamic>?;
     final recipient = item['recipient'] as Map<String, dynamic>?;
@@ -722,7 +732,7 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
                         side: const BorderSide(color: Color(0xFFFECDD3), width: 1),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                       ),
-                      onPressed: () => _showRejectTransferDialog(id, code),
+                      onPressed: () => _showRejectTransferDialog(id, code, fromBranchId),
                       child: const Text('Tolak', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
                     ),
                   ),
@@ -736,7 +746,7 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
                         elevation: 0,
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                       ),
-                      onPressed: () => _confirmApproveTransfer(id, code),
+                      onPressed: () => _confirmApproveTransfer(id, code, fromBranchId),
                       child: const Text('Setujui', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
                     ),
                   ),
@@ -754,7 +764,7 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
                   if (canCancel)
                     TextButton(
                       style: TextButton.styleFrom(foregroundColor: AppColors.danger),
-                      onPressed: () => _confirmCancelTransfer(id, code),
+                      onPressed: () => _confirmCancelTransfer(id, code, fromBranchId),
                       child: const Text('Batalkan', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
                     ),
                 ],
@@ -777,7 +787,7 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
                         side: const BorderSide(color: Color(0xFFFECDD3), width: 1),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                       ),
-                      onPressed: () => _confirmCancelTransfer(id, code),
+                      onPressed: () => _confirmCancelTransfer(id, code, fromBranchId),
                       child: const Text('Batalkan', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
                     ),
                   ),
@@ -792,7 +802,7 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
                         elevation: 0,
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                       ),
-                      onPressed: () => _confirmReceiveTransfer(id, code),
+                      onPressed: () => _confirmReceiveTransfer(id, code, toBranchId),
                       child: const Text('Terima Unit', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
                     ),
                   )
@@ -811,7 +821,7 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
     );
   }
 
-  void _confirmApproveTransfer(int id, String code) {
+  void _confirmApproveTransfer(int id, String code, int? branchId) {
     final messenger = ScaffoldMessenger.of(context);
     final container = ProviderScope.containerOf(context, listen: false);
     var isSubmitting = false;
@@ -838,7 +848,7 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
                       attemptKey ??= IdempotencyHelper.generateUuidV4();
                       try {
                         final repo = container.read(transferRepositoryProvider);
-                        await repo.approveTransfer(id, idempotencyKey: attemptKey);
+                        await repo.approveTransfer(id, idempotencyKey: attemptKey, branchId: branchId);
                         attemptKey = null;
                         if (ctx.mounted) Navigator.pop(ctx);
                         if (mounted) _invalidateAllInventoryAndTransfers();
@@ -874,7 +884,7 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
     );
   }
 
-  void _showRejectTransferDialog(int id, String code) {
+  void _showRejectTransferDialog(int id, String code, int? branchId) {
     var reasonText = '';
     final messenger = ScaffoldMessenger.of(context);
     final container = ProviderScope.containerOf(context, listen: false);
@@ -925,7 +935,7 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
                       attemptKey ??= IdempotencyHelper.generateUuidV4();
                       try {
                         final repo = container.read(transferRepositoryProvider);
-                        await repo.rejectTransfer(id, reason, idempotencyKey: attemptKey);
+                        await repo.rejectTransfer(id, reason, idempotencyKey: attemptKey, branchId: branchId);
                         attemptKey = null;
                         if (ctx.mounted) Navigator.pop(ctx);
                         if (mounted) _invalidateAllInventoryAndTransfers();
@@ -961,7 +971,7 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
     );
   }
 
-  void _confirmReceiveTransfer(int id, String code) {
+  void _confirmReceiveTransfer(int id, String code, int? branchId) {
     final messenger = ScaffoldMessenger.of(context);
     final container = ProviderScope.containerOf(context, listen: false);
     var isSubmitting = false;
@@ -988,7 +998,7 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
                       attemptKey ??= IdempotencyHelper.generateUuidV4();
                       try {
                         final repo = container.read(transferRepositoryProvider);
-                        await repo.receiveTransfer(id, idempotencyKey: attemptKey);
+                        await repo.receiveTransfer(id, idempotencyKey: attemptKey, branchId: branchId);
                         attemptKey = null;
                         if (ctx.mounted) Navigator.pop(ctx);
                         if (mounted) _invalidateAllInventoryAndTransfers();
@@ -1024,7 +1034,7 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
     );
   }
 
-  void _confirmCancelTransfer(int id, String code) {
+  void _confirmCancelTransfer(int id, String code, int? branchId) {
     final messenger = ScaffoldMessenger.of(context);
     final container = ProviderScope.containerOf(context, listen: false);
     var isSubmitting = false;
@@ -1051,7 +1061,7 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
                       attemptKey ??= IdempotencyHelper.generateUuidV4();
                       try {
                         final repo = container.read(transferRepositoryProvider);
-                        await repo.cancelTransfer(id, idempotencyKey: attemptKey);
+                        await repo.cancelTransfer(id, idempotencyKey: attemptKey, branchId: branchId);
                         attemptKey = null;
                         if (ctx.mounted) Navigator.pop(ctx);
                         if (mounted) _invalidateAllInventoryAndTransfers();
@@ -1099,6 +1109,7 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
       builder: (ctx) => _InitiateTransferForm(
         onSuccess: () {
           Navigator.pop(ctx);
+          if (!mounted) return;
           _invalidateAllInventoryAndTransfers();
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
@@ -1123,15 +1134,12 @@ class _InitiateTransferForm extends ConsumerStatefulWidget {
 
 class _InitiateTransferFormState extends ConsumerState<_InitiateTransferForm> {
   int? _selectedSourceBranchId;
-  int? _selectedAssetId;
+  Map<String, dynamic>? _selectedAsset;
   int? _selectedDestinationAffiliateId;
   String? _selectedRecipientId;
   final _notesController = TextEditingController();
   bool _isLoading = false;
   String? _createTransferIdempotencyKey;
-
-  List<Map<String, dynamic>> _readyAssets = [];
-  bool _isLoadingAssets = true;
 
   List<Map<String, dynamic>> _recipients = [];
   bool _isLoadingRecipients = false;
@@ -1150,46 +1158,8 @@ class _InitiateTransferFormState extends ConsumerState<_InitiateTransferForm> {
   void initState() {
     super.initState();
     final bizState = ref.read(businessProvider);
-    final branches = _extractBusinessBranches(bizState);
-    if (bizState.isConsolidated && branches.isNotEmpty) {
-      _isLoadingAssets = false;
-    } else {
+    if (!bizState.isConsolidated) {
       _selectedSourceBranchId = bizState.activeBranchId;
-      _loadReadyAssets(_selectedSourceBranchId, allowNullBranch: true);
-    }
-  }
-
-  Future<void> _loadReadyAssets(
-    int? branchId, {
-    bool allowNullBranch = false,
-  }) async {
-    if (branchId == null && !allowNullBranch) {
-      if (mounted) {
-        setState(() {
-          _readyAssets = [];
-          _isLoadingAssets = false;
-        });
-      }
-      return;
-    }
-    if (mounted) {
-      setState(() {
-        _isLoadingAssets = true;
-        _readyAssets = [];
-        _selectedAssetId = null;
-      });
-    }
-    try {
-      final bookingRepo = ref.read(bookingRepositoryProvider);
-      final assets = await bookingRepo.fetchReadyAssets(branchId: branchId);
-      if (mounted) {
-        setState(() {
-          _readyAssets = assets;
-          _isLoadingAssets = false;
-        });
-      }
-    } catch (_) {
-      if (mounted) setState(() => _isLoadingAssets = false);
     }
   }
 
@@ -1285,6 +1255,151 @@ class _InitiateTransferFormState extends ConsumerState<_InitiateTransferForm> {
     );
   }
 
+  Widget _buildUnitPickerTrigger({
+    required BuildContext context,
+    required int? branchId,
+    required String branchName,
+  }) {
+    final selected = _selectedAsset;
+    final model = selected?['model'] as Map<String, dynamic>?;
+    final isEnabled = branchId != null;
+    final placeholder = isEnabled
+        ? 'Pilih Perangkat...'
+        : 'Pilih cabang asal terlebih dahulu.';
+
+    return Semantics(
+      button: true,
+      enabled: isEnabled,
+      label: selected == null ? placeholder : 'Ganti unit terpilih',
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 52),
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(AppRadius.control),
+          border: Border.all(color: AppColors.hairlineBorder, width: 1),
+        ),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            key: const Key('transfer_asset_picker_trigger'),
+            borderRadius: BorderRadius.circular(AppRadius.control),
+            onTap: isEnabled
+                ? () async {
+                    final picked =
+                        await showModalBottomSheet<Map<String, dynamic>>(
+                          context: context,
+                          isScrollControlled: true,
+                          useSafeArea: true,
+                          backgroundColor: AppColors.canvas,
+                          shape: const RoundedRectangleBorder(
+                            borderRadius: BorderRadius.vertical(
+                              top: Radius.circular(AppRadius.sheet),
+                            ),
+                          ),
+                          builder: (_) => _TransferUnitPickerSheet(
+                            branchId: branchId,
+                            branchName: branchName,
+                            selectedAssetId: selected?['id'] as int?,
+                          ),
+                        );
+                    if (!mounted || picked == null) return;
+                    setState(() => _selectedAsset = picked);
+                  }
+                : null,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: selected == null
+                        ? Text(
+                            placeholder,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w400,
+                              color: AppColors.inkMuted,
+                            ),
+                          )
+                        : Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                model?['name']?.toString() ?? 'Unit Inventaris',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.inkPrimary,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text.rich(
+                                TextSpan(
+                                  children: [
+                                    const TextSpan(text: 'Kode: '),
+                                    TextSpan(
+                                      text:
+                                          selected['asset_code']?.toString() ??
+                                          '-',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w600,
+                                        fontFeatures: [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                    ),
+                                    const TextSpan(text: ' • SN: '),
+                                    TextSpan(
+                                      text:
+                                          selected['serial_number']
+                                              ?.toString() ??
+                                          '-',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w600,
+                                        fontFeatures: [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: AppColors.inkSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                  ),
+                  if (selected != null) ...[
+                    const SizedBox(width: 8),
+                    const Text(
+                      'Ganti',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.accent,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(width: 4),
+                  const Icon(
+                    Icons.keyboard_arrow_down_rounded,
+                    size: 20,
+                    color: AppColors.inkMuted,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final bizState = ref.watch(businessProvider);
@@ -1296,9 +1411,20 @@ class _InitiateTransferFormState extends ConsumerState<_InitiateTransferForm> {
     final effectiveSourceBranchId = needsSourceBranchPicker
         ? _selectedSourceBranchId
         : bizState.activeBranchId;
+    final selectedSourceBranch = businessBranches
+        .where((b) => parseEntityIntId(b['id']) == effectiveSourceBranchId)
+        .firstOrNull;
+    final effectiveBranchName = needsSourceBranchPicker
+        ? _formatBranchDisplayName(
+            selectedSourceBranch?['name']?.toString(),
+            fallback: 'Cabang Asal',
+          )
+        : ((bizState.activeBranchName ?? '').trim().isNotEmpty
+              ? bizState.activeBranchName!.trim()
+              : 'Cabang Aktif');
     final bool isFormValid = !_isLoading &&
         (!needsSourceBranchPicker || _selectedSourceBranchId != null) &&
-        _selectedAssetId != null &&
+        _selectedAsset != null &&
         _selectedDestinationAffiliateId != null &&
         _selectedRecipientId != null;
 
@@ -1379,59 +1505,22 @@ class _InitiateTransferFormState extends ConsumerState<_InitiateTransferForm> {
 
           // Source Branch Selector (Required in Consolidated / "Semua Cabang" mode)
           if (needsSourceBranchPicker) ...[
-            _buildFieldLabel('Dari Cabang (Cabang Asal) *'),
-            const SizedBox(height: 6),
-            DropdownButtonFormField<int>(
-              key: const Key('transfer_source_branch_dropdown'),
-              initialValue: _selectedSourceBranchId,
-              isExpanded: true,
-              dropdownColor: Colors.white,
-              icon: const Icon(
-                Icons.keyboard_arrow_down_rounded,
-                color: Color(0xFF64748B),
-                size: 20,
-              ),
-              style: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-                color: Color(0xFF0F172A),
-              ),
-              decoration: _buildInputDecoration(
-                hintText: 'Pilih Cabang Asal...',
-              ),
-              items: businessBranches.map((branch) {
-                final bId = branch['id'] is int
-                    ? branch['id'] as int
-                    : int.tryParse(branch['id']?.toString() ?? '') ?? 0;
-                final code = branch['code']?.toString().trim() ?? '';
-                final displayName = _formatBranchDisplayName(
-                  branch['name']?.toString(),
-                  fallback: 'Cabang #$bId',
-                );
-                return DropdownMenuItem<int>(
-                  value: bId,
-                  child: Text(
-                    code.isNotEmpty ? '$displayName ($code)' : displayName,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500,
-                      color: Color(0xFF0F172A),
-                    ),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                );
-              }).toList(),
+            BranchTargetDropdown(
+              dropdownKey: const Key('transfer_source_branch_dropdown'),
+              label: 'Dari Cabang (Cabang Asal) *',
+              hintText: 'Pilih Cabang Asal...',
+              branches: businessBranches,
+              selectedBranchId: _selectedSourceBranchId,
               onChanged: (val) {
                 setState(() {
                   _selectedSourceBranchId = val;
-                  _selectedAssetId = null;
+                  _selectedAsset = null;
                   if (_selectedDestinationAffiliateId == val) {
                     _selectedDestinationAffiliateId = null;
                     _recipients = [];
                     _selectedRecipientId = null;
                   }
                 });
-                _loadReadyAssets(val);
               },
             ),
             const SizedBox(height: 16),
@@ -1440,55 +1529,11 @@ class _InitiateTransferFormState extends ConsumerState<_InitiateTransferForm> {
           // Asset Selector
           _buildFieldLabel('Pilih Unit Siap Sewa'),
           const SizedBox(height: 6),
-          if (needsSourceBranchPicker && _selectedSourceBranchId == null)
-            _buildEmptyFieldBox('Pilih cabang asal terlebih dahulu untuk melihat unit siap sewa.')
-          else if (_isLoadingAssets)
-            const Center(
-              child: Padding(
-                padding: EdgeInsets.all(12),
-                child: SizedBox(
-                  width: 22,
-                  height: 22,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-              ),
-            )
-          else if (_readyAssets.isEmpty)
-            _buildEmptyFieldBox('Tidak ada unit siap sewa di cabang ini saat ini.')
-          else
-            DropdownButtonFormField<int>(
-              key: const Key('transfer_asset_dropdown'),
-              initialValue: _selectedAssetId,
-              isExpanded: true,
-              dropdownColor: Colors.white,
-              icon: const Icon(
-                Icons.keyboard_arrow_down_rounded,
-                color: Color(0xFF64748B),
-                size: 20,
-              ),
-              style: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-                color: Color(0xFF0F172A),
-              ),
-              decoration: _buildInputDecoration(hintText: 'Pilih Perangkat...'),
-              items: _readyAssets.map((asset) {
-                final model = asset['model'] as Map<String, dynamic>?;
-                return DropdownMenuItem<int>(
-                  value: asset['id'] as int,
-                  child: Text(
-                    '${model?['name'] ?? 'Device'} (${asset['asset_code']})',
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500,
-                      color: Color(0xFF0F172A),
-                    ),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                );
-              }).toList(),
-              onChanged: (val) => setState(() => _selectedAssetId = val),
-            ),
+          _buildUnitPickerTrigger(
+            context: context,
+            branchId: effectiveSourceBranchId,
+            branchName: effectiveBranchName,
+          ),
           const SizedBox(height: 16),
 
           // Destination Branch Selector
@@ -1674,7 +1719,7 @@ class _InitiateTransferFormState extends ConsumerState<_InitiateTransferForm> {
                       try {
                         final repo = ref.read(transferRepositoryProvider);
                         await repo.createTransfer(
-                          assetId: _selectedAssetId!,
+                          assetId: _selectedAsset!['id'] as int,
                           fromBranchId: effectiveSourceBranchId,
                           toAffiliateId: _selectedDestinationAffiliateId!,
                           recipientId: _selectedRecipientId!,
@@ -1682,6 +1727,7 @@ class _InitiateTransferFormState extends ConsumerState<_InitiateTransferForm> {
                           idempotencyKey: _createTransferIdempotencyKey,
                         );
                         _createTransferIdempotencyKey = null;
+                        if (!mounted) return;
                         widget.onSuccess();
                       } catch (e) {
                         if (mounted) {
@@ -1713,6 +1759,462 @@ class _InitiateTransferFormState extends ConsumerState<_InitiateTransferForm> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+const int _transferUnitPageSize = 30;
+
+class _TransferUnitPickerSheet extends ConsumerStatefulWidget {
+  final int branchId;
+  final String branchName;
+  final int? selectedAssetId;
+
+  const _TransferUnitPickerSheet({
+    required this.branchId,
+    required this.branchName,
+    this.selectedAssetId,
+  });
+
+  @override
+  ConsumerState<_TransferUnitPickerSheet> createState() =>
+      _TransferUnitPickerSheetState();
+}
+
+class _TransferUnitPickerSheetState
+    extends ConsumerState<_TransferUnitPickerSheet> {
+  final _searchController = TextEditingController();
+  final _scrollController = ScrollController();
+  final _debouncer = DebouncedSearchController(
+    delay: const Duration(milliseconds: 300),
+  );
+
+  List<Map<String, dynamic>> _units = [];
+  int _page = 0;
+  int _total = 0;
+  bool _isLoading = true;
+  bool _isLoadingMore = false;
+  bool _hasMore = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(_onScroll);
+    _fetch(reset: true);
+  }
+
+  @override
+  void dispose() {
+    _scrollController.removeListener(_onScroll);
+    _scrollController.dispose();
+    _searchController.dispose();
+    _debouncer.dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients) return;
+    final position = _scrollController.position;
+    if (position.maxScrollExtent - position.pixels <= 200) {
+      _loadMore();
+    }
+  }
+
+  void _loadMore() {
+    if (_hasMore && !_isLoading && !_isLoadingMore) {
+      _fetch(reset: false);
+    }
+  }
+
+  Future<void> _fetch({
+    required bool reset,
+    String? search,
+    CancelToken? cancelToken,
+  }) async {
+    final query = (search ?? _searchController.text).trim();
+    final token = cancelToken ?? (reset ? _debouncer.nextCancelToken() : null);
+    setState(() {
+      if (reset) {
+        _isLoading = true;
+        _error = null;
+      } else {
+        _isLoadingMore = true;
+      }
+    });
+
+    try {
+      final result = await ref
+          .read(bookingRepositoryProvider)
+          .fetchReadyAssetsPaginated(
+            branchId: widget.branchId,
+            search: query.isEmpty ? null : query,
+            page: reset ? 1 : _page + 1,
+            perPage: _transferUnitPageSize,
+            cancelToken: token,
+          );
+      if (!mounted || (token?.isCancelled ?? false)) return;
+      setState(() {
+        if (reset) {
+          _units = List<Map<String, dynamic>>.from(result.items);
+        } else {
+          final seenIds = <dynamic>{for (final u in _units) u['id']};
+          _units.addAll(
+            result.items.where((u) => u['id'] == null || seenIds.add(u['id'])),
+          );
+        }
+        _page = result.currentPage;
+        _total = result.total;
+        _hasMore = result.hasMore;
+        _isLoading = false;
+        _isLoadingMore = false;
+        _error = null;
+      });
+    } catch (e) {
+      if (DebouncedSearchController.isCancelError(e) || !mounted) return;
+      setState(() {
+        _error = ApiClient.extractErrorMessage(
+          e,
+          fallback: 'Gagal memuat unit.',
+        );
+        _isLoading = false;
+        _isLoadingMore = false;
+      });
+    }
+  }
+
+  void _onSearchChanged(String value) {
+    _debouncer.run(value, (query, token) {
+      if (!mounted) return;
+      _fetch(reset: true, search: query, cancelToken: token);
+    });
+  }
+
+  void _clearSearch() {
+    _searchController.clear();
+    _debouncer.cancelPending();
+    _fetch(reset: true, search: '');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final searchValue = _searchController.text.trim();
+    final countLabel = _isLoading && _units.isEmpty
+        ? 'Memuat unit...'
+        : 'Menampilkan ${_units.length} dari $_total unit siap kirim di ${widget.branchName}';
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SizedBox(
+        height: MediaQuery.sizeOf(context).height * 0.8,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 14, 12, 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Pilih Unit Siap Kirim',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.inkPrimary,
+                            letterSpacing: -0.2,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          widget.branchName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            color: AppColors.inkMuted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    key: const Key('transfer_unit_picker_close'),
+                    onPressed: () => Navigator.pop(context),
+                    icon: const Icon(
+                      Icons.close_rounded,
+                      size: 20,
+                      color: AppColors.inkSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: TextField(
+                key: const Key('transfer_unit_search_field'),
+                controller: _searchController,
+                onChanged: _onSearchChanged,
+                textInputAction: TextInputAction.search,
+                style: const TextStyle(
+                  fontSize: 13.5,
+                  color: AppColors.inkPrimary,
+                ),
+                decoration: InputDecoration(
+                  hintText: 'Cari nama model, kode unit, atau nomor seri...',
+                  hintStyle: const TextStyle(
+                    fontSize: 13,
+                    color: AppColors.inkMuted,
+                  ),
+                  prefixIcon: const Icon(
+                    Icons.search_rounded,
+                    size: 19,
+                    color: AppColors.inkMuted,
+                  ),
+                  suffixIcon: searchValue.isEmpty
+                      ? null
+                      : IconButton(
+                          key: const Key('transfer_unit_search_clear'),
+                          onPressed: _clearSearch,
+                          icon: const Icon(
+                            Icons.close_rounded,
+                            size: 18,
+                            color: AppColors.inkMuted,
+                          ),
+                        ),
+                  isDense: true,
+                  filled: true,
+                  fillColor: AppColors.surface,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(AppRadius.control),
+                    borderSide: const BorderSide(
+                      color: AppColors.hairlineBorder,
+                      width: 1,
+                    ),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(AppRadius.control),
+                    borderSide: const BorderSide(
+                      color: AppColors.hairlineBorder,
+                      width: 1,
+                    ),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(AppRadius.control),
+                    borderSide: const BorderSide(
+                      color: AppColors.accent,
+                      width: 1.5,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 6),
+              child: Text(
+                countLabel,
+                key: const Key('transfer_unit_count_label'),
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w500,
+                  color: AppColors.inkSecondary,
+                ),
+              ),
+            ),
+            const Divider(
+              height: 1,
+              thickness: 1,
+              color: AppColors.hairlineBorder,
+            ),
+            Expanded(child: _buildListBody()),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildListBody() {
+    if (_error != null && _units.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.error_outline_rounded,
+                size: 40,
+                color: AppColors.danger,
+              ),
+              const SizedBox(height: 10),
+              Text(
+                _error!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 13, color: AppColors.inkMuted),
+              ),
+              const SizedBox(height: 8),
+              TextButton(
+                key: const Key('transfer_unit_retry'),
+                onPressed: () => _fetch(reset: true),
+                child: const Text('Coba Lagi'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    if (_isLoading && _units.isEmpty) {
+      return const Center(
+        child: CircularProgressIndicator(strokeWidth: 2),
+      );
+    }
+    if (_units.isEmpty) {
+      final query = _searchController.text.trim();
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Text(
+            query.isEmpty
+                ? 'Tidak ada unit siap kirim di ${widget.branchName}.'
+                : 'Tidak ada unit yang cocok dengan pencarian "$query".',
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 13, color: AppColors.inkMuted),
+          ),
+        ),
+      );
+    }
+
+    return ListView.separated(
+      key: const Key('transfer_unit_list'),
+      controller: _scrollController,
+      padding: EdgeInsets.zero,
+      itemCount: _units.length + (_hasMore ? 1 : 0),
+      separatorBuilder: (_, _) => const SizedBox.shrink(),
+      itemBuilder: (context, index) {
+        if (index >= _units.length) {
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Center(
+              child: TextButton(
+                key: const Key('transfer_unit_load_more'),
+                onPressed: _isLoadingMore ? null : _loadMore,
+                child: _isLoadingMore
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Text('Muat Lebih Banyak'),
+              ),
+            ),
+          );
+        }
+        return _buildUnitTile(_units[index]);
+      },
+    );
+  }
+
+  Widget _buildUnitTile(Map<String, dynamic> unit) {
+    final id = unit['id'];
+    final model = unit['model'] as Map<String, dynamic>?;
+    final isSelected = id == widget.selectedAssetId;
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        key: Key('transfer_unit_option_$id'),
+        onTap: () => Navigator.pop(context, unit),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          decoration: const BoxDecoration(
+            border: Border(
+              bottom: BorderSide(color: AppColors.hairlineBorder, width: 1),
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(AppRadius.control),
+                  border: Border.all(
+                    color: AppColors.hairlineBorder,
+                    width: 1,
+                  ),
+                ),
+                alignment: Alignment.center,
+                child: const Icon(
+                  Icons.inventory_2_outlined,
+                  size: 20,
+                  color: AppColors.inkPrimary,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      model?['name']?.toString() ?? 'Unit Inventaris',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.inkPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text.rich(
+                      TextSpan(
+                        children: [
+                          const TextSpan(text: 'Kode: '),
+                          TextSpan(
+                            text: unit['asset_code']?.toString() ?? '-',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w600,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                          const TextSpan(text: ' • SN: '),
+                          TextSpan(
+                            text: unit['serial_number']?.toString() ?? '-',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w600,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ],
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.inkSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (isSelected)
+                const Icon(
+                  Icons.check_circle_rounded,
+                  size: 20,
+                  color: AppColors.accent,
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }

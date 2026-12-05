@@ -276,12 +276,19 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        final guideTile = find.byKey(const Key('menu_app_guide'));
+        final guidesRow = find.byKey(const Key('menu_help_guides'));
         await tester.scrollUntilVisible(
-          guideTile,
+          guidesRow,
           300,
           scrollable: find.byType(Scrollable).first,
         );
+        expect(guidesRow, findsOneWidget);
+        expect(find.text('Panduan & Tur Aplikasi'), findsOneWidget);
+
+        await tester.tap(guidesRow);
+        await tester.pumpAndSettle();
+
+        final guideTile = find.byKey(const Key('menu_app_guide'));
         expect(guideTile, findsOneWidget);
         expect(find.text('Panduan Aplikasi'), findsOneWidget);
 

@@ -99,8 +99,9 @@ class _FakeAssetRepository extends AssetRepository {
   @override
   Future<Map<String, dynamic>> updateAsset(
     int id,
-    Map<String, dynamic> payload,
-  ) async {
+    Map<String, dynamic> payload, {
+    int? branchId,
+  }) async {
     lastUpdatedAsset = Map<String, dynamic>.from(payload);
     return {'id': id, ...payload};
   }

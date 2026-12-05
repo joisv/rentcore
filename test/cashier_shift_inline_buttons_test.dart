@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sewakasir/core/theme/app_theme.dart';
+import 'package:sewakasir/core/widgets/spotlight_tour_overlay.dart';
 import 'package:sewakasir/features/auth/providers/auth_provider.dart';
 import 'package:sewakasir/features/auth/providers/business_provider.dart';
 import 'package:sewakasir/features/cashier/data/cashier_repository.dart';
@@ -126,7 +127,10 @@ class _TestBusinessNotifier extends BusinessNotifier {
 
 void main() {
   setUp(() {
-    SharedPreferences.setMockInitialValues({});
+    // The spotlight tour overlay is modal and would swallow the layout drags.
+    SharedPreferences.setMockInitialValues({
+      ScreenTourManager.cashierKey: true,
+    });
     FlutterSecureStorage.setMockInitialValues({});
   });
 
@@ -230,7 +234,10 @@ void main() {
         expect(scrolledCloseRect.bottom, lessThan(dockTop));
 
         // Verify Cetak Struk button is enabled & hit-testable, and Tutup Shift opens CashDrawerShiftModal
-        expect(tester.widget<OutlinedButton>(printBtnFinder).onPressed, isNotNull);
+        expect(
+          tester.widget<OutlinedButton>(printBtnFinder).onPressed,
+          isNotNull,
+        );
         await tester.tap(closeBtnFinder);
         await tester.pumpAndSettle();
         expect(find.byType(CashDrawerShiftModal), findsOneWidget);

@@ -283,20 +283,24 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Scroll to Panduan Interaktif Layar Utama in Settings
-        final replayRow = find.byKey(const Key('menu_home_spotlight_tour'));
+        // Open the consolidated guides sheet in Settings
+        final guidesRow = find.byKey(const Key('menu_help_guides'));
         await tester.scrollUntilVisible(
-          replayRow,
+          guidesRow,
           200,
           scrollable: find.byType(Scrollable).first,
         );
         await tester.pumpAndSettle();
+        await tester.tap(guidesRow);
+        await tester.pumpAndSettle();
 
+        final replayRow = find.byKey(const Key('menu_home_spotlight_tour'));
+        expect(replayRow, findsOneWidget);
         expect(find.text('Panduan Interaktif Layar Utama'), findsOneWidget);
 
-        // Tap replay row
+        // Tap replay action
         await tester.tap(replayRow);
-        await tester.pump();
+        await tester.pumpAndSettle();
         await tester.pump(const Duration(milliseconds: 300));
 
         // Verify tour opens at Step 1 dari 3

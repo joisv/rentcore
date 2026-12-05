@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/utils/currency_formatter.dart';
-import '../../../bookings/presentation/rental_queue_actions.dart';
 import '../../../inventory/presentation/inventory_screen.dart';
 
 class HomeKpiSummarySection extends ConsumerWidget {
@@ -34,8 +33,6 @@ class HomeKpiSummarySection extends ConsumerWidget {
     final kpi = data['kpi'] is Map
         ? data['kpi'] as Map
         : (data['stats'] is Map ? data['stats'] as Map : const {});
-    final overdueAlerts = (data['overdue_alerts'] as List?) ?? [];
-
     final unitsReady = _parseInt(kpi['units_ready'] ?? kpi['ready_units']);
     final totalUnits = _parseInt(
       kpi['total_units_count'] ??
@@ -85,12 +82,6 @@ class HomeKpiSummarySection extends ConsumerWidget {
             ],
           ),
         ),
-
-        // Urgent Overdue Alert Banner (if any)
-        if (overdueAlerts.isNotEmpty) ...[
-          _buildOverdueAlertCard(context, ref, overdueAlerts),
-          const SizedBox(height: 14),
-        ],
 
         // 2x2 Daily Operations Summary Grid
         KeyedSubtree(
@@ -273,133 +264,4 @@ class HomeKpiSummarySection extends ConsumerWidget {
     );
   }
 
-  Widget _buildOverdueAlertCard(
-    BuildContext context,
-    WidgetRef ref,
-    List<dynamic> alerts,
-  ) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.dangerLight,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.danger.withValues(alpha: 0.3)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(
-                Icons.warning_amber_rounded,
-                color: AppColors.danger,
-                size: 18,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  '${alerts.length} Unit Terlambat',
-                  style: const TextStyle(
-                    color: AppColors.danger,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 0.3,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              const SizedBox(width: 8),
-              InkWell(
-                onTap: () => onScrollToQueue('Terlambat'),
-                child: const Text(
-                  '•  Detail',
-                  style: TextStyle(
-                    color: AppColors.danger,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    decoration: TextDecoration.underline,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          ...alerts.take(2).map((alert) {
-            final bookingId = _parseInt(alert['booking_id']);
-            return Container(
-              margin: const EdgeInsets.only(bottom: 6),
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                  color: AppColors.danger.withValues(alpha: 0.2),
-                ),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '${alert['customer_name']} • ${alert['unit_name']}',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 12,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          'Telat ${alert['late_duration_text']} • Denda: ${CurrencyFormatter.format(alert['running_penalty'])}',
-                          style: const TextStyle(
-                            color: AppColors.danger,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 10,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  ElevatedButton(
-                    onPressed: () => RentalQueueActions.openReturnWizard(
-                      context,
-                      ref,
-                      {'id': bookingId},
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.danger,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
-                      ),
-                      minimumSize: Size.zero,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                    ),
-                    child: const Text(
-                      'Kembalikan',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            );
-          }),
-        ],
-      ),
-    );
-  }
 }

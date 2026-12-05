@@ -187,6 +187,15 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
     return _calculatedDifferential;
   }
 
+  int? get _bookingBranchId {
+    final b = widget.booking;
+    final raw = b['affiliate_id'] ??
+        b['branch_id'] ??
+        (b['affiliate'] as Map?)?['id'];
+    if (raw is num) return raw.toInt();
+    return int.tryParse(raw?.toString() ?? '');
+  }
+
   List<Map<String, dynamic>> get _filteredCandidates {
     return _candidates.where((c) {
       if (_candidateFilter == 'same_tier') return c['tier_category'] == 'same_tier';
@@ -1617,6 +1626,7 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
         bookingId,
         payload,
         idempotencyKey: attemptKey,
+        branchId: _bookingBranchId,
       );
       _clearExchangeIdempotencyKey();
       RentalQueueActions.invalidatePostTransactionProviders(ref);

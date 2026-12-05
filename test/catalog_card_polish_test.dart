@@ -132,7 +132,7 @@ void main() {
     );
 
     testWidgets(
-      '2. Secondary Edit Tarif button removes decorative pencil icon and keeps clean flat outline',
+      '2. Model card keeps Edit Tarif behind a compact overflow menu without decorative pencil clutter',
       (tester) async {
         tester.view.physicalSize = const Size(1080, 2400);
         tester.view.devicePixelRatio = 1.0;
@@ -141,14 +141,13 @@ void main() {
         await tester.pumpWidget(buildTestApp());
         await tester.pumpAndSettle();
 
-        // Verify Edit Tarif text is present
-        expect(find.text('Edit Tarif'), findsNWidgets(2));
+        // Edit Tarif lives inside the overflow menu, not as a visible button.
+        expect(find.text('Edit Tarif'), findsNothing);
+        expect(find.byIcon(Icons.more_vert_rounded), findsNWidgets(2));
 
         // Verify pencil icon (Icons.edit_outlined) is NOT present inside catalog cards
         expect(find.byIcon(Icons.edit_outlined), findsNothing);
-
-        // Verify button is OutlinedButton
-        expect(find.widgetWithText(OutlinedButton, 'Edit Tarif'), findsNWidgets(2));
+        expect(find.widgetWithText(OutlinedButton, 'Edit Tarif'), findsNothing);
       },
     );
 

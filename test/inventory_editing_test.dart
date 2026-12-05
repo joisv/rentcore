@@ -77,8 +77,9 @@ class _TrackingAssetRepository extends AssetRepository {
   @override
   Future<Map<String, dynamic>> updateAsset(
     int id,
-    Map<String, dynamic> payload,
-  ) async {
+    Map<String, dynamic> payload, {
+    int? branchId,
+  }) async {
     lastUpdatedAssetId = id;
     lastUpdatedAssetPayload = payload;
     return {'id': id, ...payload};
@@ -170,7 +171,7 @@ void main() {
         expect(find.byKey(const Key('inventory_tab_catalog')), findsNothing);
         expect(find.byKey(const Key('inventory_add_model_button')), findsOneWidget);
         expect(find.text('Sony Alpha A7 IV'), findsOneWidget);
-        expect(find.text('Edit Tarif'), findsOneWidget);
+        expect(find.byIcon(Icons.more_vert_rounded), findsOneWidget);
         expect(find.widgetWithText(ElevatedButton, '+ Tambah Unit'), findsOneWidget);
         expect(find.text('CAM-001'), findsOneWidget);
         expect(find.byKey(const Key('edit_unit_btn_101')), findsOneWidget);
@@ -312,11 +313,13 @@ void main() {
         // Verify product card on unified screen
         expect(find.text('Sony Alpha A7 IV'), findsOneWidget);
         expect(find.text('3 Siap Sewa • 5 Total'), findsOneWidget);
-        expect(find.text('Edit Tarif'), findsOneWidget);
+        expect(find.byIcon(Icons.more_vert_rounded), findsOneWidget);
         expect(find.widgetWithText(ElevatedButton, '+ Tambah Unit'), findsOneWidget);
         expect(find.text('Rp 300.000 / hari'), findsOneWidget);
 
-        // Tap Edit Tarif to open prefilled AddProductSheet
+        // Tap Edit Tarif in the overflow menu to open prefilled AddProductSheet
+        await tester.tap(find.byIcon(Icons.more_vert_rounded));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Edit Tarif'));
         await tester.pumpAndSettle();
 

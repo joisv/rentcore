@@ -373,15 +373,7 @@ class PaymentContext {
       b['late_fee'] ??
       0,
     );
-    final payments = (b['payments'] as List?) ?? [];
-    double penaltyPaid = 0.0;
-    for (final p in payments) {
-      final pStatus = p['status']?.toString().toLowerCase();
-      if (pStatus == 'void' || pStatus == 'voided') continue;
-      if (p['type']?.toString().toLowerCase() == 'penalty') {
-        penaltyPaid += CurrencyFormatter.parse(p['amount']);
-      }
-    }
+    final penaltyPaid = calculatePenaltyPaid(b);
 
     final returnPayload = (extraPayload?['return_payload'] as Map?) ?? {};
     final isReturnWorkflow = extraPayload?['is_return_workflow'] == true;

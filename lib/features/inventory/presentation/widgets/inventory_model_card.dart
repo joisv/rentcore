@@ -426,6 +426,19 @@ class InventoryModelCard extends StatelessWidget {
     final dailyRateText = extractModelPrimaryRate(product, tiersOverride: tiers);
     final metadataText = _buildModelMetadata(product);
     final modelId = int.tryParse(product['id']?.toString() ?? '');
+    final modelBranchId = parseEntityIntId(
+      product['affiliate_id'] ??
+          product['branch_id'] ??
+          (product['affiliate'] is Map
+              ? (product['affiliate'] as Map)['id']
+              : null) ??
+          (product['branch'] is Map ? (product['branch'] as Map)['id'] : null),
+    );
+    final canDeleteModel = bizState.isCurrentUserOwner &&
+        onDeleteProduct != null &&
+        (modelBranchId == null ||
+            bizState.isConsolidated ||
+            modelBranchId == bizState.activeBranchId);
 
     final visibleUnits = group.visibleUnits;
     final bool effectiveExpanded = forceExpandAll || isExpanded;
@@ -514,111 +527,72 @@ class InventoryModelCard extends StatelessWidget {
                         ],
                       ),
                     ),
+                    PopupMenuButton<String>(
+                      key: Key('model_menu_btn_${modelId ?? group.groupKey}'),
+                      tooltip: 'Opsi Model',
+                      padding: EdgeInsets.zero,
+                      icon: const Icon(
+                        Icons.more_vert_rounded,
+                        size: 20,
+                        color: Color(0xFF64748B),
+                      ),
+                      onSelected: (value) {
+                        if (value == 'edit') {
+                          onEditProduct(product);
+                        } else if (value == 'delete') {
+                          onDeleteProduct?.call(product);
+                        }
+                      },
+                      itemBuilder: (context) => [
+                        PopupMenuItem<String>(
+                          key: Key('edit_model_btn_${modelId ?? group.groupKey}'),
+                          value: 'edit',
+                          child: const Text('Edit Tarif'),
+                        ),
+                        if (canDeleteModel)
+                          PopupMenuItem<String>(
+                            key: Key(
+                              'delete_model_btn_${modelId ?? group.groupKey}',
+                            ),
+                            value: 'delete',
+                            child: const Text(
+                              'Hapus Model',
+                              style: TextStyle(color: Color(0xFFDC2626)),
+                            ),
+                          ),
+                      ],
+                    ),
                   ],
                 ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: SizedBox(
-                        height: 34,
-                        child: OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                            backgroundColor: Colors.white,
-                            foregroundColor: const Color(0xFF0F172A),
-                            side: const BorderSide(
-                              color: Color(0xFFE2E8F0),
-                              width: 1,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                if (bizState.canRegisterUnits) ...[
+                  const SizedBox(height: 12),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: SizedBox(
+                      height: 34,
+                      child: ElevatedButton(
+                        key: Key('add_unit_btn_${modelId ?? group.groupKey}'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF0F172A),
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
                           ),
-                          onPressed: () => onEditProduct(product),
-                          child: const FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              'Edit Tarif',
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w600,
-                              ),
-                              maxLines: 1,
-                            ),
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                        ),
+                        onPressed: () => onAddUnit(modelId),
+                        child: const Text(
+                          '+ Tambah Unit',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
                     ),
-                    if (bizState.canRegisterUnits) ...[
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: SizedBox(
-                          height: 34,
-                          child: ElevatedButton(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFF0F172A),
-                              foregroundColor: Colors.white,
-                              elevation: 0,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              padding: const EdgeInsets.symmetric(horizontal: 8),
-                            ),
-                            onPressed: () => onAddUnit(modelId),
-                            child: const FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                '+ Tambah Unit',
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                                maxLines: 1,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      if (onDeleteProduct != null && modelId != null) ...[
-                        const SizedBox(width: 8),
-                        SizedBox(
-                          height: 34,
-                          child: OutlinedButton(
-                            key: Key('delete_model_btn_$modelId'),
-                            style: OutlinedButton.styleFrom(
-                              backgroundColor: Colors.white,
-                              foregroundColor: const Color(0xFFDC2626),
-                              side: const BorderSide(
-                                color: Color(0xFFFECACA),
-                                width: 1,
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              padding: const EdgeInsets.symmetric(horizontal: 10),
-                              minimumSize: Size.zero,
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            ),
-                            onPressed: () => onDeleteProduct!(product),
-                            child: const FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                'Hapus Model',
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: Color(0xFFDC2626),
-                                ),
-                                maxLines: 1,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ],
-                ),
+                  ),
+                ],
               ],
             ),
           ),

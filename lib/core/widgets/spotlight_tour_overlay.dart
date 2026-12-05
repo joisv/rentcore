@@ -1,8 +1,12 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../constants/app_colors.dart';
+import '../theme/app_theme.dart';
 
 /// Alias for [SpotlightTourStep] used across per-screen 3-step tours.
 typedef SpotlightStep = SpotlightTourStep;
@@ -683,7 +687,7 @@ class ScreenTourManager {
       icon: const Icon(
         Icons.help_outline_rounded,
         size: 20,
-        color: Color(0xFF64748B),
+        color: AppColors.inkMuted,
       ),
     );
   }
@@ -813,26 +817,25 @@ class SpotlightTourOverlay extends StatefulWidget {
 }
 
 class _SpotlightTourOverlayState extends State<SpotlightTourOverlay>
-    with RouteAware {
-  static const Color _kScrimColor = Color(0x990F172A);
-  static const Color _kCardFill = Color(0xFFFFFFFF);
-  static const Color _kCardBorder = Color(0xFFE2E8F0);
-  static const Color _kPrimaryInk = Color(0xFF0F172A);
-  static const Color _kBodyInk = Color(0xFF475569);
-  static const Color _kMutedInk = Color(0xFF64748B);
-  static const Color _kAccent = Color(0xFF2563EB);
-  static const Color _kAccentSoft = Color(0xFFEFF6FF);
-  static const Color _kAccentBorder = Color(0xFFBFDBFE);
+    with RouteAware, WidgetsBindingObserver {
+  static final Color _kScrimColor = AppColors.inkPrimary.withValues(alpha: 0.6);
 
+  final GlobalKey _overlayKey = GlobalKey();
   Rect? _previousTargetRect;
   Animation<double>? _hostSecondaryAnimation;
   ModalRoute<dynamic>? _subscribedRoute;
+  bool _isAutoScrolling = false;
+  int _syncGeneration = 0;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     widget.controller.addListener(_onControllerChanged);
     _attachHostRouteListener();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_syncTargetIntoView());
+    });
   }
 
   void _attachHostRouteListener() {
@@ -892,11 +895,15 @@ class _SpotlightTourOverlayState extends State<SpotlightTourOverlay>
     }
     if (oldWidget.hostContext != widget.hostContext) {
       _attachHostRouteListener();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_syncTargetIntoView());
+      });
     }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     if (_subscribedRoute != null) {
       ScreenTourManager.routeObserver.unsubscribe(this);
       _subscribedRoute = null;
@@ -906,16 +913,105 @@ class _SpotlightTourOverlayState extends State<SpotlightTourOverlay>
     super.dispose();
   }
 
+  @override
+  void didChangeMetrics() {
+    if (!mounted || !widget.controller.isActive) return;
+    setState(() => _previousTargetRect = null);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_syncTargetIntoView());
+    });
+  }
+
   void _onControllerChanged() {
     if (!mounted) return;
     if (SchedulerBinding.instance.schedulerPhase ==
         SchedulerPhase.persistentCallbacks) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) setState(() {});
+        if (!mounted) return;
+        setState(() {});
+        unawaited(_syncTargetIntoView());
       });
       return;
     }
     setState(() {});
+    unawaited(_syncTargetIntoView());
+  }
+
+  Offset _overlayOrigin() {
+    final box = _overlayKey.currentContext?.findRenderObject();
+    if (box is RenderBox && box.attached && box.hasSize) {
+      return box.localToGlobal(Offset.zero);
+    }
+    return Offset.zero;
+  }
+
+  Rect? _globalRectOf(BuildContext ctx) {
+    final box = ctx.findRenderObject();
+    if (box is! RenderBox || !box.attached || !box.hasSize) return null;
+    return box.localToGlobal(Offset.zero) & box.size;
+  }
+
+  void _endAutoScroll() {
+    if (!mounted || !_isAutoScrolling) return;
+    setState(() => _isAutoScrolling = false);
+  }
+
+  /// Scrolls a step target that sits (partly) outside its [Scrollable] viewport
+  /// into view, then remeasures. The cutout/tooltip is faded while scrolling so
+  /// no stale off-screen highlight flashes.
+  Future<void> _syncTargetIntoView() async {
+    final int generation = ++_syncGeneration;
+    final step = widget.controller.currentStep;
+    if (step == null || !widget.controller.isActive) {
+      _endAutoScroll();
+      return;
+    }
+
+    final targetContext = step.resolveValidKey()?.currentContext;
+    if (targetContext == null || !targetContext.mounted) {
+      _endAutoScroll();
+      return;
+    }
+    final scrollable = Scrollable.maybeOf(targetContext);
+    if (scrollable == null) {
+      _endAutoScroll();
+      return;
+    }
+
+    final viewportRect = _globalRectOf(scrollable.context);
+    final targetRect = _globalRectOf(targetContext);
+    if (viewportRect == null || targetRect == null) {
+      _endAutoScroll();
+      return;
+    }
+
+    final visibleViewport = viewportRect.deflate(1);
+    if (visibleViewport.contains(targetRect.topLeft) &&
+        visibleViewport.contains(targetRect.bottomRight)) {
+      _endAutoScroll();
+      return;
+    }
+
+    setState(() => _isAutoScrolling = true);
+    await Scrollable.ensureVisible(
+      targetContext,
+      duration: const Duration(milliseconds: 280),
+      curve: Curves.easeInOut,
+      alignment: 0.35,
+    );
+    if (!mounted || !targetContext.mounted || generation != _syncGeneration) {
+      if (generation == _syncGeneration) _endAutoScroll();
+      return;
+    }
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted || !targetContext.mounted || generation != _syncGeneration) {
+      if (generation == _syncGeneration) _endAutoScroll();
+      return;
+    }
+    setState(() {
+      _isAutoScrolling = false;
+      _previousTargetRect = null;
+    });
   }
 
   RenderBox? _findRenderBoxByKey(BuildContext rootContext, Key targetKey) {
@@ -939,17 +1035,59 @@ class _SpotlightTourOverlayState extends State<SpotlightTourOverlay>
     return found;
   }
 
+  /// Safe drawable area for the highlight. Inside a [Scrollable] its viewport
+  /// already excludes the AppBar and the shell's bottom dock; otherwise fall
+  /// back to the screen minus device safe-area insets.
+  Rect _visibleBoundsFor(
+    BuildContext? targetContext,
+    Size screenSize,
+    EdgeInsets safePadding,
+  ) {
+    final safeRect = Rect.fromLTRB(
+      0,
+      safePadding.top,
+      screenSize.width,
+      screenSize.height - safePadding.bottom,
+    );
+    if (targetContext == null) return safeRect;
+
+    final scrollable = Scrollable.maybeOf(targetContext);
+    if (scrollable == null) return safeRect;
+    final viewport = _globalRectOf(scrollable.context);
+    if (viewport == null) return safeRect;
+
+    final clipped = viewport.shift(-_overlayOrigin()).intersect(safeRect);
+    if (clipped.width >= 16 && clipped.height >= 16) return clipped;
+    return safeRect;
+  }
+
+  Rect _clampToBounds(Rect rect, Rect bounds) {
+    final double left = rect.left.clamp(bounds.left + 4, bounds.right - 8);
+    final double top = rect.top.clamp(bounds.top + 4, bounds.bottom - 8);
+    final double right = rect.right.clamp(bounds.left + 8, bounds.right - 4);
+    final double bottom = rect.bottom.clamp(bounds.top + 8, bounds.bottom - 4);
+    return Rect.fromLTRB(
+      left,
+      top,
+      math.max(left, right),
+      math.max(top, bottom),
+    );
+  }
+
   Rect? _resolveStepRect(
     BuildContext context,
     SpotlightTourStep step,
     int stepIndex,
     Size screenSize,
+    EdgeInsets safePadding,
   ) {
     RenderBox? box;
+    BuildContext? targetContext;
 
     final resolvedKey = step.resolveValidKey(screenSize: screenSize);
     final keyContext = resolvedKey?.currentContext;
     if (keyContext != null && keyContext.mounted) {
+      targetContext = keyContext;
       final renderObj = keyContext.findRenderObject();
       if (renderObj is RenderBox && renderObj.hasSize && renderObj.attached) {
         box = renderObj;
@@ -964,18 +1102,22 @@ class _SpotlightTourOverlayState extends State<SpotlightTourOverlay>
     }
 
     if (box != null) {
-      final topLeft = box.localToGlobal(Offset.zero);
-      final rawRect = topLeft & box.size;
+      final rawRect =
+          (box.localToGlobal(Offset.zero) - _overlayOrigin()) & box.size;
       if (rawRect.width > 0 && rawRect.height > 0) {
-        return Rect.fromLTRB(
-          (rawRect.left - step.spotlightPadding.left)
-              .clamp(4.0, screenSize.width - 8.0),
-          (rawRect.top - step.spotlightPadding.top)
-              .clamp(4.0, screenSize.height - 8.0),
-          (rawRect.right + step.spotlightPadding.right)
-              .clamp(8.0, screenSize.width - 4.0),
-          (rawRect.bottom + step.spotlightPadding.bottom)
-              .clamp(8.0, screenSize.height - 4.0),
+        final bounds = _visibleBoundsFor(
+          targetContext,
+          screenSize,
+          safePadding,
+        );
+        return _clampToBounds(
+          Rect.fromLTRB(
+            rawRect.left - step.spotlightPadding.left,
+            rawRect.top - step.spotlightPadding.top,
+            rawRect.right + step.spotlightPadding.right,
+            rawRect.bottom + step.spotlightPadding.bottom,
+          ),
+          bounds,
         );
       }
     }
@@ -1032,6 +1174,7 @@ class _SpotlightTourOverlayState extends State<SpotlightTourOverlay>
       step,
       currentIndex,
       screenSize,
+      safePadding,
     );
     if (targetRect == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1046,6 +1189,7 @@ class _SpotlightTourOverlayState extends State<SpotlightTourOverlay>
     _previousTargetRect = targetRect;
 
     return Material(
+      key: _overlayKey,
       type: MaterialType.transparency,
       child: TweenAnimationBuilder<Rect?>(
         key: const Key('spotlight_tour_cutout_animator'),
@@ -1056,8 +1200,10 @@ class _SpotlightTourOverlayState extends State<SpotlightTourOverlay>
           final effectiveRect = animatedRect ?? targetRect;
 
           const double horizontalMargin = 16.0;
-          final double maxAllowedWidth =
-              math.max(200.0, screenSize.width - (horizontalMargin * 2));
+          final double maxAllowedWidth = math.max(
+            200.0,
+            screenSize.width - (horizontalMargin * 2),
+          );
           final double cardWidth = math.min(320.0, maxAllowedWidth);
 
           final double maxLeft = math.max(
@@ -1067,12 +1213,10 @@ class _SpotlightTourOverlayState extends State<SpotlightTourOverlay>
           final double cardLeft = (effectiveRect.center.dx - (cardWidth / 2))
               .clamp(horizontalMargin, maxLeft);
 
-          final double spaceAbove =
-              effectiveRect.top - safePadding.top - 16.0;
-          final double spaceBelow =
-              screenSize.height - safePadding.bottom - effectiveRect.bottom - 16.0;
+          // Tooltip goes below targets in the upper half, above targets in the
+          // lower half, then stays clamped inside the safe area.
           final bool placeBelow =
-              spaceBelow >= 185.0 || spaceBelow >= spaceAbove;
+              effectiveRect.center.dy <= screenSize.height / 2;
 
           const double estimatedCardHeight = 176.0;
           final double minTop = safePadding.top + 12.0;
@@ -1083,8 +1227,10 @@ class _SpotlightTourOverlayState extends State<SpotlightTourOverlay>
 
           final double cardTop = placeBelow
               ? (effectiveRect.bottom + 12.0).clamp(minTop, maxTop)
-              : (effectiveRect.top - estimatedCardHeight - 12.0)
-                  .clamp(minTop, maxTop);
+              : (effectiveRect.top - estimatedCardHeight - 12.0).clamp(
+                  minTop,
+                  maxTop,
+                );
 
           final bool isLastStep = currentIndex == totalSteps - 1;
 
@@ -1098,7 +1244,9 @@ class _SpotlightTourOverlayState extends State<SpotlightTourOverlay>
                   child: CustomPaint(
                     key: const Key('spotlight_tour_scrim_paint'),
                     painter: _SpotlightScrimPainter(
-                      spotlightRect: effectiveRect,
+                      spotlightRect: _isAutoScrolling
+                          ? Rect.zero
+                          : effectiveRect,
                       borderRadius: step.borderRadius,
                       scrimColor: _kScrimColor,
                     ),
@@ -1113,131 +1261,147 @@ class _SpotlightTourOverlayState extends State<SpotlightTourOverlay>
                 width: cardWidth,
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 320),
-                  child: Container(
-                    key: const Key('spotlight_tour_tooltip_card'),
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: _kCardFill,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: _kCardBorder, width: 1),
-                      boxShadow: [
-                        BoxShadow(
-                          color: _kPrimaryInk.withValues(alpha: 0.10),
-                          blurRadius: 20,
-                          offset: const Offset(0, 8),
+                  child: AnimatedOpacity(
+                    duration: const Duration(milliseconds: 150),
+                    opacity: _isAutoScrolling ? 0 : 1,
+                    child: Container(
+                      key: const Key('spotlight_tour_tooltip_card'),
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: AppColors.canvas,
+                        borderRadius: BorderRadius.circular(AppRadius.card),
+                        border: Border.all(
+                          color: AppColors.hairlineBorder,
+                          width: 1,
                         ),
-                      ],
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        // Header Row: Step Indicator Pill (1 dari 3) + Lewati Button
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Container(
-                              key: const Key('spotlight_tour_step_badge'),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 4,
-                              ),
-                              decoration: BoxDecoration(
-                                color: _kAccentSoft,
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(
-                                  color: _kAccentBorder,
-                                  width: 1,
-                                ),
-                              ),
-                              child: Text(
-                                '${currentIndex + 1} dari $totalSteps',
-                                key: const Key('spotlight_tour_step_indicator'),
-                                style: const TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: _kAccent,
-                                ),
-                              ),
-                            ),
-                            TextButton(
-                              key: const Key('spotlight_tour_skip_button'),
-                              onPressed: widget.controller.skip,
-                              style: TextButton.styleFrom(
-                                foregroundColor: _kMutedInk,
+                        boxShadow: [
+                          BoxShadow(
+                            color: AppColors.inkPrimary.withValues(alpha: 0.10),
+                            blurRadius: 20,
+                            offset: const Offset(0, 8),
+                          ),
+                        ],
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          // Header Row: Step Indicator Pill (1 dari 3) + Lewati Button
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Container(
+                                key: const Key('spotlight_tour_step_badge'),
                                 padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
+                                  horizontal: 10,
                                   vertical: 4,
                                 ),
-                                minimumSize: Size.zero,
-                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                              ),
-                              child: const Text(
-                                'Lewati',
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: _kMutedInk,
+                                decoration: BoxDecoration(
+                                  color: AppColors.accentSoft,
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadius.badge,
+                                  ),
+                                  border: Border.all(
+                                    color: AppColors.accentBorder,
+                                    width: 1,
+                                  ),
+                                ),
+                                child: Text(
+                                  '${currentIndex + 1} dari $totalSteps',
+                                  key: const Key(
+                                    'spotlight_tour_step_indicator',
+                                  ),
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.accent,
+                                  ),
                                 ),
                               ),
+                              TextButton(
+                                key: const Key('spotlight_tour_skip_button'),
+                                onPressed: widget.controller.skip,
+                                style: TextButton.styleFrom(
+                                  foregroundColor: AppColors.inkMuted,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 4,
+                                  ),
+                                  minimumSize: Size.zero,
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                ),
+                                child: const Text(
+                                  'Lewati',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.inkMuted,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+
+                          // Bold Title (15sp w700 #0F172A)
+                          Text(
+                            step.title,
+                            key: const Key('spotlight_tour_title'),
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.inkPrimary,
+                              letterSpacing: -0.2,
                             ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-
-                        // Bold Title (15sp w700 #0F172A)
-                        Text(
-                          step.title,
-                          key: const Key('spotlight_tour_title'),
-                          style: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                            color: _kPrimaryInk,
-                            letterSpacing: -0.2,
                           ),
-                        ),
-                        const SizedBox(height: 6),
+                          const SizedBox(height: 6),
 
-                        // Concise 2-3 Line Description (13sp #475569, height: 1.45)
-                        Text(
-                          step.description,
-                          key: const Key('spotlight_tour_description'),
-                          maxLines: 4,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w400,
-                            color: _kBodyInk,
-                            height: 1.45,
+                          // Concise 2-3 Line Description (13sp #475569, height: 1.45)
+                          Text(
+                            step.description,
+                            key: const Key('spotlight_tour_description'),
+                            maxLines: 4,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w400,
+                              color: AppColors.inkSecondary,
+                              height: 1.45,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 14),
+                          const SizedBox(height: 14),
 
-                        // Primary Lanjut / Selesai CTA (#2563EB fill, #FFFFFF text, borderRadius: 10, height: 38)
-                        SizedBox(
-                          height: 38,
-                          child: Material(
-                            key: const Key('spotlight_tour_next_surface'),
-                            color: _kAccent,
-                            borderRadius: BorderRadius.circular(10),
-                            child: InkWell(
-                              key: const Key('spotlight_tour_next_button'),
-                              onTap: widget.controller.next,
-                              borderRadius: BorderRadius.circular(10),
-                              child: Center(
-                                child: Text(
-                                  isLastStep ? 'Selesai' : 'Lanjut',
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w700,
-                                    color: _kCardFill,
+                          // Primary Lanjut / Selesai CTA (#2563EB fill, #FFFFFF text, borderRadius: 10, height: 38)
+                          SizedBox(
+                            height: 38,
+                            child: Material(
+                              key: const Key('spotlight_tour_next_surface'),
+                              color: AppColors.accent,
+                              borderRadius: BorderRadius.circular(
+                                AppRadius.control,
+                              ),
+                              child: InkWell(
+                                key: const Key('spotlight_tour_next_button'),
+                                onTap: widget.controller.next,
+                                borderRadius: BorderRadius.circular(
+                                  AppRadius.control,
+                                ),
+                                child: Center(
+                                  child: Text(
+                                    isLastStep ? 'Selesai' : 'Lanjut',
+                                    style: const TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.canvas,
+                                    ),
                                   ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -1283,14 +1447,14 @@ class _SpotlightScrimPainter extends CustomPainter {
 
     // Cobalt Blue spotlight ring glow + crisp ring stroke
     final glowPaint = Paint()
-      ..color = const Color(0xFF2563EB).withValues(alpha: 0.35)
+      ..color = AppColors.accent.withValues(alpha: 0.35)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 5.0
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4.0);
     canvas.drawRRect(spotlightRRect, glowPaint);
 
     final borderPaint = Paint()
-      ..color = const Color(0xFF2563EB)
+      ..color = AppColors.accent
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.75;
     canvas.drawRRect(spotlightRRect, borderPaint);

@@ -58,6 +58,7 @@ class _RecordingAssetRepo extends AssetRepository {
   bool failCreateWithValidation = false;
   Map<String, dynamic>? lastCreateAssetPayload;
   int? lastDeletedProductId;
+  int? lastDeletedProductBranchId;
   Map<String, dynamic>? lastBulkImportCall;
 
   @override
@@ -78,8 +79,9 @@ class _RecordingAssetRepo extends AssetRepository {
   }
 
   @override
-  Future<Map<String, dynamic>> deleteProduct(int id) async {
+  Future<Map<String, dynamic>> deleteProduct(int id, {int? branchId}) async {
     lastDeletedProductId = id;
+    lastDeletedProductBranchId = branchId;
     return {'message': 'Model berhasil dihapus.'};
   }
 
@@ -649,10 +651,12 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final deleteBtn = find.byKey(const Key('delete_model_btn_77'));
-      expect(deleteBtn, findsOneWidget);
+      final menuBtn = find.byKey(const Key('model_menu_btn_77'));
+      expect(menuBtn, findsOneWidget);
 
-      await tester.tap(deleteBtn);
+      await tester.tap(menuBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Hapus Model'));
       await tester.pumpAndSettle();
 
       expect(find.textContaining('unit aktif atau sedang disewa tidak dapat dihapus'), findsOneWidget);
@@ -660,6 +664,62 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(assetRepo.lastDeletedProductId, 77);
+      expect(assetRepo.lastDeletedProductBranchId, isNull);
+    });
+
+    testWidgets('InventoryScreen hides Hapus Model for non-owner staff while keeping the overflow menu', (tester) async {
+      final assetRepo = _RecordingAssetRepo();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            businessProvider.overrideWith(
+              () => _StaticBusinessNotifier(
+                const BusinessState(
+                  activeBusinessId: 1,
+                  activeBusinessName: 'SewaKasir HQ',
+                  activeBranchId: 10,
+                  activeBranchName: 'Cabang Pusat',
+                  businesses: [
+                    {
+                      'id': 1,
+                      'name': 'SewaKasir HQ',
+                      'role': 'staff',
+                      'branches': [
+                        {'id': 10, 'name': 'Cabang Pusat', 'is_active': true},
+                      ],
+                    },
+                  ],
+                ),
+              ),
+            ),
+            assetRepositoryProvider.overrideWithValue(assetRepo),
+            productsProvider.overrideWith((_) async => [
+              {
+                'id': 77,
+                'name': 'Sony A7 IV',
+                'brand': 'Sony',
+                'category': {'id': 2, 'name': 'Kamera'},
+                'pricing_tiers': [
+                  {'id': 1, 'duration_unit': 'day', 'duration_value': 1, 'price': 250000},
+                ],
+              },
+            ]),
+            inventoryListProvider.overrideWith((_) async => []),
+            categoriesProvider.overrideWith((_) async => [
+              {'id': 2, 'name': 'Kamera'},
+            ]),
+          ],
+          child: const MaterialApp(home: InventoryScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.widgetWithText(ElevatedButton, '+ Tambah Unit'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('model_menu_btn_77')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Edit Tarif'), findsOneWidget);
+      expect(find.text('Hapus Model'), findsNothing);
     });
   });
 

@@ -116,6 +116,21 @@ double calculateNetRentalPaid(
   return netPaid < 0 ? 0.0 : netPaid;
 }
 
+/// Sums non-void `penalty` payments already recorded for [booking].
+double calculatePenaltyPaid(Map<String, dynamic> booking) {
+  final payments = (booking['payments'] as List?) ?? const [];
+  double paid = 0.0;
+  for (final p in payments) {
+    if (p is! Map) continue;
+    final status = p['status']?.toString().toLowerCase();
+    if (status == 'void' || status == 'voided') continue;
+    if (p['type']?.toString().toLowerCase() == 'penalty') {
+      paid += CurrencyFormatter.parse(p['amount'] ?? 0);
+    }
+  }
+  return paid;
+}
+
 /// Computes remaining unpaid rental balance for a booking queue card or exchange flow.
 double calculateBookingRemainingBalance(Map<String, dynamic> booking) {
   final rawExplicit =

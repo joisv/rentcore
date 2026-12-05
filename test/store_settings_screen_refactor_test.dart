@@ -5,11 +5,13 @@ import 'package:sewakasir/features/auth/presentation/user_profile_screen.dart';
 import 'package:sewakasir/features/auth/providers/auth_provider.dart';
 import 'package:sewakasir/features/auth/providers/business_provider.dart';
 import 'package:sewakasir/features/customers/presentation/customer_directory_screen.dart';
+import 'package:sewakasir/features/onboarding/presentation/feature_walkthrough_screen.dart';
 import 'package:sewakasir/features/organization/presentation/manage_organization_screen.dart';
 import 'package:sewakasir/features/organization/presentation/payment_method_settings_screen.dart';
 import 'package:sewakasir/features/organization/presentation/shift_schedule_screen.dart';
 import 'package:sewakasir/features/organization/presentation/store_profile_screen.dart';
 import 'package:sewakasir/features/organization/presentation/store_settings_screen.dart';
+import 'package:sewakasir/features/organization/providers/organization_provider.dart';
 import 'package:sewakasir/features/printer/presentation/printer_settings_screen.dart';
 import 'package:sewakasir/features/transfers/presentation/transfers_screen.dart';
 import 'package:sewakasir/features/vouchers/presentation/voucher_screen.dart';
@@ -32,6 +34,17 @@ class _MockBusinessNotifier extends BusinessNotifier {
 
   @override
   Future<void> refreshSilently() async {}
+}
+
+class _MockOrganizationNotifier extends OrganizationNotifier {
+  @override
+  OrganizationState build() => const OrganizationState();
+
+  @override
+  Future<void> ensureBusinessResignationsLoaded(
+    int businessId, {
+    String? businessName,
+  }) async {}
 }
 
 void main() {
@@ -73,6 +86,7 @@ void main() {
             ),
           ),
         ),
+        organizationProvider.overrideWith(_MockOrganizationNotifier.new),
       ],
       child: const MaterialApp(home: StoreSettingsScreen()),
     );
@@ -104,45 +118,67 @@ void main() {
       expect(find.text('hadi@rentcore.id • Owner'), findsOneWidget);
       expect(find.text('RentCore Pusat • Cabang Utama'), findsOneWidget);
 
-      // Section headers & untrimmed single-line titles
-      expect(find.text('AKUN & TOKO'), findsOneWidget);
-      expect(find.text('Profil Pengguna'), findsOneWidget);
-      expect(find.text('Profil Usaha & Cabang'), findsOneWidget);
+      // Duplicate profile rows are gone; the header owns profile navigation.
+      expect(find.text('Profil Pengguna'), findsNothing);
+      expect(find.text('Status Kepegawaian'), findsNothing);
 
-      expect(find.text('OPERASIONAL KASIR'), findsOneWidget);
+      // Section 1: TOKO & OPERASIONAL
+      expect(find.text('TOKO & OPERASIONAL'), findsOneWidget);
+      expect(find.text('Profil Usaha & Cabang'), findsOneWidget);
+      expect(find.text('Kelola Tim & Staf'), findsOneWidget);
       expect(find.text('Metode Pembayaran'), findsOneWidget);
       expect(find.text('QRIS, Tunai, Bank & E-Wallet'), findsOneWidget);
       expect(find.text('Jam Operasional Shift'), findsOneWidget);
       expect(find.text('Kebijakan Booking & No-Show'), findsOneWidget);
       expect(find.text('Aturan Denda Keterlambatan'), findsOneWidget);
+      expect(find.text('Jaminan & Deposit'), findsOneWidget);
       expect(find.text('Voucher & Promo'), findsOneWidget);
-      expect(find.text('Printer Thermal'), findsOneWidget);
 
-      expect(find.text('INVENTARIS & PELANGGAN'), findsOneWidget);
+      // Section 2: PERANGKAT & DATA
+      expect(find.text('PERANGKAT & DATA'), findsOneWidget);
+      expect(find.text('Printer Thermal'), findsOneWidget);
       expect(find.text('Direktori Pelanggan & Blacklist'), findsOneWidget);
       expect(find.text('Mutasi Unit'), findsOneWidget);
-      expect(find.text('Kelola Tim & Staf'), findsOneWidget);
 
-      expect(find.text('PRIVASI & LEGAL'), findsOneWidget);
+      // Section 3: BANTUAN & LEGAL
+      expect(find.text('BANTUAN & LEGAL'), findsOneWidget);
+      expect(find.text('Panduan & Tur Aplikasi'), findsOneWidget);
+      expect(
+        find.text('Panduan operasional & sorotan layar interaktif'),
+        findsOneWidget,
+      );
       expect(find.text('Kebijakan Privasi'), findsOneWidget);
-      expect(find.text('Hapus Akun'), findsOneWidget);
+
+      // Section 4: AKUN
+      expect(find.text('AKUN'), findsOneWidget);
+      expect(find.byKey(const Key('footer_switch_business_button')), findsOneWidget);
+      expect(find.byKey(const Key('footer_logout_button')), findsOneWidget);
+      expect(find.byKey(const Key('menu_delete_account')), findsOneWidget);
+
+      // Hapus Akun stays under the AKUN section, below the other account rows.
+      final akunTop = tester.getTopLeft(find.text('AKUN')).dy;
+      expect(
+        tester.getTopLeft(find.text('Ganti Usaha / Cabang')).dy,
+        greaterThan(akunTop),
+      );
+      expect(
+        tester.getTopLeft(find.text('Hapus Akun')).dy,
+        greaterThan(tester.getTopLeft(find.text('Keluar Akun')).dy),
+      );
 
       // Inline policy cards were moved out of main scroll body into progressive sub-sheets
       expect(find.byKey(const Key('late_pickup_policy_card')), findsNothing);
       expect(find.byKey(const Key('late_fee_policy_card')), findsNothing);
 
-      // Clean footer actions
-      expect(find.text('Ganti Usaha / Cabang'), findsOneWidget);
-      expect(find.text('Keluar Akun'), findsOneWidget);
       expect(find.text('SewaKasir • Versi 1.0.0+1'), findsOneWidget);
 
-      // Chevrons & ListView clearance
+      // Chevrons & compact bottom clearance (16-20px above the bottom dock)
       expect(find.byIcon(Icons.chevron_right_rounded), findsWidgets);
       final listView = tester.widget<ListView>(find.byType(ListView));
-      expect(listView.padding, const EdgeInsets.only(top: 4, bottom: 100));
+      expect(listView.padding, const EdgeInsets.only(top: 4, bottom: 20));
     });
 
-    testWidgets('staff role renders muted caption text instead of yellow pills and single-line Status Kepegawaian', (
+    testWidgets('staff role hides team management and keeps employment status inside the profile view', (
       tester,
     ) async {
       tester.view.physicalSize = const Size(390, 844);
@@ -154,19 +190,19 @@ void main() {
 
       expect(tester.takeException(), isNull);
       expect(find.text('hadi@rentcore.id • Staff'), findsOneWidget);
-      expect(find.text('Status Kepegawaian'), findsOneWidget);
+      expect(find.text('Status Kepegawaian'), findsNothing);
+      expect(find.text('Kelola Tim & Staf'), findsNothing);
       expect(find.text('Kebijakan Booking & No-Show'), findsOneWidget);
       expect(find.text('Lihat saja'), findsWidgets);
-      await tester.scrollUntilVisible(
-        find.text('Kelola Tim & Staf'),
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
-      expect(find.text('Kelola Tim & Staf'), findsOneWidget);
-      expect(find.text('Owner / Admin'), findsOneWidget);
       // Old loud pills removed
       expect(find.text('Lihat Saja'), findsNothing);
       expect(find.text('Kepegawaian'), findsNothing);
+
+      // Profile view carries the employment/resign status for non-owners.
+      await tester.tap(find.byKey(const Key('settings_account_header')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('user_profile_resign_tile')), findsOneWidget);
+      expect(find.text('Status Kepegawaian & Resign'), findsOneWidget);
     });
 
     testWidgets(
@@ -180,8 +216,8 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(tester.takeException(), isNull);
-        expect(find.text('AKUN & TOKO'), findsOneWidget);
-        expect(find.text('OPERASIONAL KASIR'), findsOneWidget);
+        expect(find.text('TOKO & OPERASIONAL'), findsOneWidget);
+        expect(find.text('Profil Usaha & Cabang'), findsOneWidget);
       },
     );
 
@@ -247,7 +283,7 @@ void main() {
   });
 
   group('StoreSettingsScreen Navigation Targets & Sub-Sheets Tests', () {
-    testWidgets('navigates to UserProfileScreen from account header and Profil Pengguna', (
+    testWidgets('navigates to UserProfileScreen from the account header', (
       tester,
     ) async {
       tester.view.physicalSize = const Size(1080, 2400);
@@ -257,7 +293,7 @@ void main() {
       await tester.pumpWidget(buildSettingsWidget());
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Profil Pengguna'));
+      await tester.tap(find.byKey(const Key('settings_account_header')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 
@@ -404,6 +440,40 @@ void main() {
 
       expect(find.byType(ShiftScheduleScreen), findsOneWidget);
     });
+
+    testWidgets(
+      'Panduan & Tur Aplikasi consolidates the 3 guide actions in one bottom sheet',
+      (tester) async {
+        tester.view.physicalSize = const Size(1080, 2400);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+
+        await tester.pumpWidget(buildSettingsWidget());
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('menu_help_guides')));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Panduan & Tur Aplikasi'), findsWidgets);
+        expect(
+          find.text('Panduan operasional & sorotan layar interaktif'),
+          findsWidgets,
+        );
+        expect(find.byKey(const Key('menu_home_spotlight_tour')), findsOneWidget);
+        expect(
+          find.byKey(const Key('menu_reset_all_screen_tours')),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('menu_app_guide')), findsOneWidget);
+        expect(find.text('Panduan Interaktif Layar Utama'), findsOneWidget);
+        expect(find.text('Putar Ulang Semua Panduan Layar'), findsOneWidget);
+        expect(find.text('Panduan Aplikasi'), findsOneWidget);
+
+        await tester.tap(find.byKey(const Key('menu_app_guide')));
+        await tester.pumpAndSettle();
+        expect(find.byType(FeatureWalkthroughScreen), findsOneWidget);
+      },
+    );
   });
 
   group('Airy Minimalist Settings Sub-Screen Design Tokens', () {

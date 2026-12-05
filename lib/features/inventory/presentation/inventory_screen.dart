@@ -5,10 +5,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/network/api_client.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/debounced_search_controller.dart';
 import '../../../core/widgets/skeleton_loading.dart';
 import '../../../core/widgets/spotlight_tour_overlay.dart';
 import '../../auth/providers/business_provider.dart';
+import '../../bookings/presentation/rental_queue_actions.dart';
 import '../../home/providers/dashboard_provider.dart';
 import '../providers/asset_provider.dart';
 import 'add_product_sheet.dart';
@@ -598,7 +600,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                               child: ElevatedButton(
                                 key: const Key('inventory_add_model_button'),
                                 style: ElevatedButton.styleFrom(
-                                  backgroundColor: const Color(0xFF0F172A),
+                                  backgroundColor: AppColors.accent,
                                   foregroundColor: Colors.white,
                                   elevation: 0,
                                   padding: const EdgeInsets.symmetric(
@@ -608,7 +610,9 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                                   tapTargetSize:
                                       MaterialTapTargetSize.shrinkWrap,
                                   shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(10),
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadius.control,
+                                    ),
                                   ),
                                 ),
                                 onPressed: () => _openAddProductSheet(context),
@@ -1059,7 +1063,10 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
     if (unitId == null) return;
     final messenger = ScaffoldMessenger.of(context);
     try {
-      await ref.read(assetRepositoryProvider).approveAsset(unitId);
+      await ref.read(assetRepositoryProvider).approveAsset(
+        unitId,
+        branchId: parseEntityIntId(unit['affiliate_id'] ?? unit['branch_id']),
+      );
       if (!mounted) return;
       _refreshAll();
       messenger.showSnackBar(
@@ -1162,6 +1169,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
       await ref.read(assetRepositoryProvider).rejectAsset(
         unitId,
         reason: reason.isNotEmpty ? reason : null,
+        branchId: parseEntityIntId(unit['affiliate_id'] ?? unit['branch_id']),
       );
       _refreshAll();
       if (!mounted) return;
@@ -1291,6 +1299,14 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
     final modelId = int.tryParse(product['id']?.toString() ?? '');
     if (modelId == null) return;
     final modelName = product['name']?.toString() ?? 'Model ini';
+    final modelBranchId = parseEntityIntId(
+      product['affiliate_id'] ??
+          product['branch_id'] ??
+          (product['affiliate'] is Map
+              ? (product['affiliate'] as Map)['id']
+              : null) ??
+          (product['branch'] is Map ? (product['branch'] as Map)['id'] : null),
+    );
 
     showDialog(
       context: context,
@@ -1346,12 +1362,17 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
             ),
             onPressed: () async {
               Navigator.pop(dialogCtx);
+              if (!context.mounted) return;
               final messenger = ScaffoldMessenger.of(context);
               try {
                 final repo = ref.read(assetRepositoryProvider);
-                final res = await repo.deleteProduct(modelId);
-                _refreshAll();
+                final res = await repo.deleteProduct(
+                  modelId,
+                  branchId: modelBranchId,
+                );
                 if (!mounted) return;
+                RentalQueueActions.invalidatePostTransactionProviders(ref);
+                _refreshAll();
                 final msg =
                     res['message']?.toString() ?? 'Model berhasil dihapus.';
                 messenger.showSnackBar(
@@ -1427,7 +1448,12 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
 
               try {
                 final repo = ref.read(assetRepositoryProvider);
-                final res = await repo.deleteAsset(assetId);
+                final res = await repo.deleteAsset(
+                  assetId,
+                  branchId: parseEntityIntId(
+                    asset['affiliate_id'] ?? asset['branch_id'],
+                  ),
+                );
                 _refreshAll();
                 final msg =
                     res['message']?.toString() ??

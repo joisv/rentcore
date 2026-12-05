@@ -14,6 +14,13 @@ class TransferRepository {
         : IdempotencyHelper.generateUuidV4();
   }
 
+  Options _mutationOptions(String key, int? branchId) => Options(
+    headers: {
+      'X-Idempotency-Key': key,
+      if (branchId != null) 'X-Branch-Id': branchId.toString(),
+    },
+  );
+
   Future<List<Map<String, dynamic>>> fetchTransfers({
     String? direction,
     String? status,
@@ -84,13 +91,14 @@ class TransferRepository {
 
   Future<Map<String, dynamic>> approveTransfer(
     int transferId, {
+    int? branchId,
     String? idempotencyKey,
   }) async {
     final key = _resolveKey(idempotencyKey);
     final response = await _client.dio.post(
       ApiConstants.approveTransfer(transferId),
       data: {'idempotency_key': key},
-      options: Options(headers: {'X-Idempotency-Key': key}),
+      options: _mutationOptions(key, branchId),
     );
     return response.data['data'];
   }
@@ -98,6 +106,7 @@ class TransferRepository {
   Future<Map<String, dynamic>> rejectTransfer(
     int transferId,
     String reason, {
+    int? branchId,
     String? idempotencyKey,
   }) async {
     final key = _resolveKey(idempotencyKey);
@@ -107,33 +116,35 @@ class TransferRepository {
         'rejection_reason': reason,
         'idempotency_key': key,
       },
-      options: Options(headers: {'X-Idempotency-Key': key}),
+      options: _mutationOptions(key, branchId),
     );
     return response.data['data'];
   }
 
   Future<Map<String, dynamic>> receiveTransfer(
     int transferId, {
+    int? branchId,
     String? idempotencyKey,
   }) async {
     final key = _resolveKey(idempotencyKey);
     final response = await _client.dio.post(
       ApiConstants.receiveTransfer(transferId),
       data: {'idempotency_key': key},
-      options: Options(headers: {'X-Idempotency-Key': key}),
+      options: _mutationOptions(key, branchId),
     );
     return response.data['data'];
   }
 
   Future<Map<String, dynamic>> cancelTransfer(
     int transferId, {
+    int? branchId,
     String? idempotencyKey,
   }) async {
     final key = _resolveKey(idempotencyKey);
     final response = await _client.dio.post(
       ApiConstants.cancelTransfer(transferId),
       data: {'idempotency_key': key},
-      options: Options(headers: {'X-Idempotency-Key': key}),
+      options: _mutationOptions(key, branchId),
     );
     return response.data['data'];
   }

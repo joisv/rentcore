@@ -130,13 +130,17 @@ class _GovernanceAssetRepository extends AssetRepository {
   }
 
   @override
-  Future<Map<String, dynamic>> approveAsset(int id) async {
+  Future<Map<String, dynamic>> approveAsset(int id, {int? branchId}) async {
     approvedAssetId = id;
     return {'id': id, 'status': 'ready'};
   }
 
   @override
-  Future<Map<String, dynamic>> rejectAsset(int id, {String? reason}) async {
+  Future<Map<String, dynamic>> rejectAsset(
+    int id, {
+    String? reason,
+    int? branchId,
+  }) async {
     rejectedAssetId = id;
     rejectedReason = reason;
     return {'id': id, 'status': 'rejected', 'rejection_reason': reason};

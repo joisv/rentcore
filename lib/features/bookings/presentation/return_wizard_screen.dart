@@ -371,6 +371,14 @@ class _ReturnWizardScreenState extends ConsumerState<ReturnWizardScreen> {
   bool get _cableReturned => _checklistStates['cable'] ?? _checklistStates['power_cable'] ?? _checklistStates['accessories_complete'] ?? true;
   bool get _adapterReturned => _checklistStates['adapter'] ?? _checklistStates['hdmi_cable'] ?? _checklistStates['accessories_complete'] ?? true;
 
+  int? get _bookingBranchId {
+    final raw = widget.booking['affiliate_id'] ??
+        widget.booking['branch_id'] ??
+        (widget.booking['affiliate'] as Map?)?['id'];
+    if (raw is num) return raw.toInt();
+    return int.tryParse(raw?.toString() ?? '');
+  }
+
   String _formatOverdueDuration(int minutes) {
     final hours = minutes ~/ 60;
     final mins = minutes % 60;
@@ -1061,6 +1069,7 @@ class _ReturnWizardScreenState extends ConsumerState<ReturnWizardScreen> {
         widget.booking['id'],
         payload,
         idempotencyKey: _returnIdempotencyKey,
+        branchId: _bookingBranchId,
       );
       _returnIdempotencyKey = null;
       RentalQueueActions.invalidatePostTransactionProviders(ref);

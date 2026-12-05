@@ -423,7 +423,14 @@ class _EditAssetSheetState extends ConsumerState<EditAssetSheet> {
                               'notes': _notesController.text.trim(),
                             };
 
-                            await repo.updateAsset(assetId, payload);
+                            await repo.updateAsset(
+                              assetId,
+                              payload,
+                              branchId: parseEntityIntId(
+                                widget.asset['affiliate_id'] ??
+                                    widget.asset['branch_id'],
+                              ),
+                            );
                             nav.pop();
                             widget.onSuccess();
                             messenger.showSnackBar(
@@ -535,7 +542,12 @@ class _EditAssetSheetState extends ConsumerState<EditAssetSheet> {
 
               try {
                 final repo = ref.read(assetRepositoryProvider);
-                final res = await repo.deleteAsset(assetId);
+                final res = await repo.deleteAsset(
+                  assetId,
+                  branchId: parseEntityIntId(
+                    widget.asset['affiliate_id'] ?? widget.asset['branch_id'],
+                  ),
+                );
                 nav.pop();
                 widget.onSuccess();
                 final msg =

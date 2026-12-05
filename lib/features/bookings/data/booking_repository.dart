@@ -795,10 +795,18 @@ class BookingRepository {
   Future<Map<String, dynamic>> extendGracePeriod(
     dynamic bookingId, {
     int additionalMinutes = 30,
+    String? idempotencyKey,
   }) async {
+    final effectiveKey =
+        _resolveIdempotencyKey(idempotencyKey, const {}) ??
+        IdempotencyHelper.generateUuidV4();
     final response = await _dio.post(
       ApiConstants.extendBookingPickup(bookingId),
-      data: {'additional_minutes': additionalMinutes},
+      data: {
+        'additional_minutes': additionalMinutes,
+        'idempotency_key': effectiveKey,
+      },
+      options: _mutationOptions(idempotencyKey: effectiveKey),
     );
     final data = response.data['data'];
     return data is Map ? Map<String, dynamic>.from(data) : {};

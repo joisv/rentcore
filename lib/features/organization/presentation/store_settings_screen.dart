@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/app_colors.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/legal_links.dart';
 import '../../../core/utils/string_formatter.dart';
@@ -22,9 +23,10 @@ import 'manage_organization_screen.dart';
 import 'payment_method_settings_screen.dart';
 import 'shift_schedule_screen.dart';
 import 'store_profile_screen.dart';
-import 'widgets/staff_resignation_sheet.dart';
 
 typedef SettingsScreen = StoreSettingsScreen;
+
+enum _GuideAction { homeTour, resetAll, walkthrough }
 
 class StoreSettingsScreen extends ConsumerWidget {
   const StoreSettingsScreen({super.key});
@@ -33,10 +35,12 @@ class StoreSettingsScreen extends ConsumerWidget {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.dialog),
+        ),
         title: const Row(
           children: [
-            Icon(Icons.logout_rounded, color: Color(0xFFDC2626), size: 22),
+            Icon(Icons.logout_rounded, color: AppColors.danger, size: 22),
             SizedBox(width: 8),
             Text(
               'Keluar Akun',
@@ -46,7 +50,11 @@ class StoreSettingsScreen extends ConsumerWidget {
         ),
         content: const Text(
           'Apakah Anda yakin ingin keluar dari akun ini? Sesi Anda pada perangkat ini akan diakhiri.',
-          style: TextStyle(fontSize: 13.5, height: 1.45, color: Color(0xFF475569)),
+          style: TextStyle(
+            fontSize: 13.5,
+            height: 1.45,
+            color: AppColors.inkSecondary,
+          ),
         ),
         actions: [
           TextButton(
@@ -55,7 +63,7 @@ class StoreSettingsScreen extends ConsumerWidget {
               'Batal',
               style: TextStyle(
                 fontWeight: FontWeight.w600,
-                color: Color(0xFF64748B),
+                color: AppColors.inkMuted,
               ),
             ),
           ),
@@ -66,10 +74,10 @@ class StoreSettingsScreen extends ConsumerWidget {
               await authNotifier.logout();
             },
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFDC2626),
+              backgroundColor: AppColors.danger,
               foregroundColor: Colors.white,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(AppRadius.control),
               ),
               elevation: 0,
             ),
@@ -92,9 +100,9 @@ class StoreSettingsScreen extends ConsumerWidget {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.canvas,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.sheet)),
       ),
       builder: (ctx) => _BookingPolicyBottomSheet(
         businessId: businessId,
@@ -113,9 +121,9 @@ class StoreSettingsScreen extends ConsumerWidget {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.canvas,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.sheet)),
       ),
       builder: (ctx) => _LateFeePolicyBottomSheet(
         businessId: businessId,
@@ -123,6 +131,115 @@ class StoreSettingsScreen extends ConsumerWidget {
         isOwnerOrAdmin: isOwnerOrAdmin,
       ),
     );
+  }
+
+  Future<void> _showGuidesSheet(BuildContext context) async {
+    final action = await showModalBottomSheet<_GuideAction>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.canvas,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.sheet)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.only(top: 8, bottom: 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.hairlineBorder,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 16, 20, 4),
+                child: Text(
+                  'Panduan & Tur Aplikasi',
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.2,
+                    color: AppColors.inkPrimary,
+                  ),
+                ),
+              ),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
+                child: Text(
+                  'Panduan operasional & sorotan layar interaktif',
+                  style: TextStyle(fontSize: 12.5, color: AppColors.inkMuted),
+                ),
+              ),
+              _buildMenuRow(
+                key: const Key('menu_home_spotlight_tour'),
+                icon: Icons.touch_app_outlined,
+                title: 'Panduan Interaktif Layar Utama',
+                subtitle: 'Putar ulang sorotan fitur utama di beranda',
+                onTap: () =>
+                    Navigator.pop(sheetContext, _GuideAction.homeTour),
+              ),
+              _buildRowDivider(),
+              _buildMenuRow(
+                key: const Key('menu_reset_all_screen_tours'),
+                icon: Icons.replay_rounded,
+                title: 'Putar Ulang Semua Panduan Layar',
+                subtitle: 'Reset sorotan Beranda, Daftar Aset, Antrean, & Kasir',
+                onTap: () => Navigator.pop(sheetContext, _GuideAction.resetAll),
+              ),
+              _buildRowDivider(),
+              _buildMenuRow(
+                key: const Key('menu_app_guide'),
+                icon: Icons.help_outline_rounded,
+                title: 'Panduan Aplikasi',
+                subtitle: 'Lihat ulang alur operasional SewaKasir',
+                onTap: () =>
+                    Navigator.pop(sheetContext, _GuideAction.walkthrough),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (!context.mounted || action == null) return;
+
+    switch (action) {
+      case _GuideAction.homeTour:
+        await HomeSpotlightTour.resetCompletion();
+        HomeSpotlightTour.onSwitchToHomeTab?.call(0);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (context.mounted) HomeSpotlightTour.show(context);
+        });
+        break;
+      case _GuideAction.resetAll:
+        final messenger = ScaffoldMessenger.of(context);
+        await ScreenTourManager.resetAllTours();
+        if (!context.mounted) return;
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Semua panduan layar berhasil direset dan siap ditampilkan kembali.',
+            ),
+            backgroundColor: AppColors.inkPrimary,
+          ),
+        );
+        break;
+      case _GuideAction.walkthrough:
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => const FeatureWalkthroughScreen(replayMode: true),
+          ),
+        );
+        break;
+    }
   }
 
   @override
@@ -155,21 +272,23 @@ class StoreSettingsScreen extends ConsumerWidget {
     final storeName = resolvedStore.isEmpty
         ? 'Belum ada usaha terpilih'
         : (activeBranchLabel.isNotEmpty
-            ? '$resolvedStore • $activeBranchLabel'
-            : resolvedStore);
-    final activeBusinessDisplayName =
-        resolvedStore.isNotEmpty ? resolvedStore : 'Usaha Rental';
+              ? '$resolvedStore • $activeBranchLabel'
+              : resolvedStore);
+    final activeBusinessDisplayName = resolvedStore.isNotEmpty
+        ? resolvedStore
+        : 'Usaha Rental';
 
-    final connectedPrinterName = printerState.connectedDevice?.name.trim() ?? '';
+    final connectedPrinterName =
+        printerState.connectedDevice?.name.trim() ?? '';
     final printerSubtitle =
         printerState.isPairedOrConnected && connectedPrinterName.isNotEmpty
-            ? 'Terhubung: $connectedPrinterName'
-            : 'Koneksi Bluetooth ESC/POS';
+        ? 'Terhubung: $connectedPrinterName'
+        : 'Koneksi Bluetooth ESC/POS';
 
     return Scaffold(
-      backgroundColor: const Color(0xFFFFFFFF),
+      backgroundColor: AppColors.canvas,
       appBar: AppBar(
-        backgroundColor: const Color(0xFFFFFFFF),
+        backgroundColor: AppColors.canvas,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
@@ -181,12 +300,13 @@ class StoreSettingsScreen extends ConsumerWidget {
             fontSize: 22,
             fontWeight: FontWeight.w700,
             letterSpacing: -0.4,
-            color: Color(0xFF0F172A),
+            color: AppColors.inkPrimary,
           ),
         ),
       ),
       body: ListView(
-        padding: const EdgeInsets.only(top: 4, bottom: 100),
+        key: const Key('settings_screen_list'),
+        padding: const EdgeInsets.only(top: 4, bottom: 20),
         children: [
           // Compact Top Account & Active Store Header
           InkWell(
@@ -205,14 +325,14 @@ class StoreSettingsScreen extends ConsumerWidget {
                     width: 46,
                     height: 46,
                     decoration: const BoxDecoration(
-                      color: Color(0xFF0F172A),
+                      color: AppColors.inkPrimary,
                       shape: BoxShape.circle,
                     ),
                     alignment: Alignment.center,
                     child: Text(
                       StringFormatters.initials(userName),
                       style: const TextStyle(
-                        color: Colors.white,
+                        color: AppColors.canvas,
                         fontSize: 16,
                         fontWeight: FontWeight.w700,
                       ),
@@ -228,7 +348,7 @@ class StoreSettingsScreen extends ConsumerWidget {
                           style: const TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.w700,
-                            color: Color(0xFF0F172A),
+                            color: AppColors.inkPrimary,
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -240,7 +360,7 @@ class StoreSettingsScreen extends ConsumerWidget {
                               : userEmail,
                           style: const TextStyle(
                             fontSize: 12.5,
-                            color: Color(0xFF64748B),
+                            color: AppColors.inkMuted,
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -251,7 +371,7 @@ class StoreSettingsScreen extends ConsumerWidget {
                             const Icon(
                               Icons.storefront_outlined,
                               size: 13.5,
-                              color: Color(0xFF475569),
+                              color: AppColors.inkSecondary,
                             ),
                             const SizedBox(width: 5),
                             Expanded(
@@ -260,7 +380,7 @@ class StoreSettingsScreen extends ConsumerWidget {
                                 style: const TextStyle(
                                   fontSize: 12.5,
                                   fontWeight: FontWeight.w500,
-                                  color: Color(0xFF334155),
+                                  color: AppColors.inkSecondary,
                                 ),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
@@ -275,7 +395,7 @@ class StoreSettingsScreen extends ConsumerWidget {
                   const Icon(
                     Icons.chevron_right_rounded,
                     size: 18,
-                    color: Color(0xFF94A3B8),
+                    color: AppColors.inkMuted,
                   ),
                 ],
               ),
@@ -283,19 +403,8 @@ class StoreSettingsScreen extends ConsumerWidget {
           ),
           _buildSectionDivider(),
 
-          // GROUP 1: AKUN & TOKO
-          _buildGroupHeader('AKUN & TOKO'),
-          _buildMenuRow(
-            icon: Icons.person_outline_rounded,
-            title: 'Profil Pengguna',
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const UserProfileScreen()),
-              );
-            },
-          ),
-          _buildRowDivider(),
+          // SECTION 1: TOKO & OPERASIONAL
+          _buildGroupHeader('TOKO & OPERASIONAL'),
           _buildMenuRow(
             icon: Icons.storefront_outlined,
             title: 'Profil Usaha & Cabang',
@@ -308,24 +417,35 @@ class StoreSettingsScreen extends ConsumerWidget {
               );
             },
           ),
-          if (userRole != 'owner' && bState.activeBusinessId != null) ...[
+          if (isOwnerOrAdmin) ...[
             _buildRowDivider(),
             _buildMenuRow(
-              icon: Icons.badge_outlined,
-              title: 'Status Kepegawaian',
+              icon: Icons.group_outlined,
+              title: 'Kelola Tim & Staf',
               onTap: () {
-                StaffResignationSheet.show(
-                  context,
-                  businessId: bState.activeBusinessId!,
-                  businessName: activeBusinessDisplayName,
-                );
+                final bizId = bState.activeBusinessId;
+                if (bizId != null) {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => ManageOrganizationScreen(
+                        businessId: bizId,
+                        businessName: activeBusinessDisplayName,
+                      ),
+                    ),
+                  );
+                } else {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Pilih bisnis rental terlebih dahulu.'),
+                      backgroundColor: AppColors.danger,
+                    ),
+                  );
+                }
               },
             ),
           ],
-          _buildSectionDivider(),
-
-          // GROUP 2: OPERASIONAL KASIR
-          _buildGroupHeader('OPERASIONAL KASIR'),
+          _buildRowDivider(),
           _buildMenuRow(
             icon: Icons.payments_outlined,
             title: 'Metode Pembayaran',
@@ -414,9 +534,8 @@ class StoreSettingsScreen extends ConsumerWidget {
               Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (_) => CollateralSettingsScreen(
-                    isReadOnly: !isOwnerOrAdmin,
-                  ),
+                  builder: (_) =>
+                      CollateralSettingsScreen(isReadOnly: !isOwnerOrAdmin),
                 ),
               );
             },
@@ -432,7 +551,10 @@ class StoreSettingsScreen extends ConsumerWidget {
               );
             },
           ),
-          _buildRowDivider(),
+          _buildSectionDivider(),
+
+          // SECTION 2: PERANGKAT & DATA
+          _buildGroupHeader('PERANGKAT & DATA'),
           _buildMenuRow(
             icon: Icons.print_outlined,
             title: 'Printer Thermal',
@@ -446,10 +568,7 @@ class StoreSettingsScreen extends ConsumerWidget {
               );
             },
           ),
-          _buildSectionDivider(),
-
-          // GROUP 3: INVENTARIS & PELANGGAN
-          _buildGroupHeader('INVENTARIS & PELANGGAN'),
+          _buildRowDivider(),
           _buildMenuRow(
             icon: Icons.people_alt_outlined,
             title: 'Direktori Pelanggan & Blacklist',
@@ -473,99 +592,16 @@ class StoreSettingsScreen extends ConsumerWidget {
               );
             },
           ),
-          _buildRowDivider(),
-          _buildMenuRow(
-            icon: Icons.group_outlined,
-            title: 'Kelola Tim & Staf',
-            rightCaption: isOwnerOrAdmin ? null : 'Owner / Admin',
-            onTap: () {
-              if (!isOwnerOrAdmin) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text(
-                      'Kelola Tim hanya dapat diakses oleh Owner atau Admin.',
-                    ),
-                    backgroundColor: AppColors.warning,
-                  ),
-                );
-                return;
-              }
-              final bizId = bState.activeBusinessId;
-              if (bizId != null) {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => ManageOrganizationScreen(
-                      businessId: bizId,
-                      businessName: activeBusinessDisplayName,
-                    ),
-                  ),
-                );
-              } else {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Pilih bisnis rental terlebih dahulu.'),
-                    backgroundColor: AppColors.danger,
-                  ),
-                );
-              }
-            },
-          ),
           _buildSectionDivider(),
 
-          // GROUP 4: PRIVASI & LEGAL
-          _buildGroupHeader('PRIVASI & LEGAL'),
+          // SECTION 3: BANTUAN & LEGAL
+          _buildGroupHeader('BANTUAN & LEGAL'),
           _buildMenuRow(
-            key: const Key('menu_home_spotlight_tour'),
-            icon: Icons.touch_app_outlined,
-            title: 'Panduan Interaktif Layar Utama',
-            subtitle: 'Putar ulang sorotan fitur utama di beranda',
-            onTap: () async {
-              await HomeSpotlightTour.resetCompletion();
-              HomeSpotlightTour.onSwitchToHomeTab?.call(0);
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (context.mounted) {
-                  HomeSpotlightTour.show(context);
-                }
-              });
-            },
-          ),
-          _buildRowDivider(),
-          _buildMenuRow(
-            key: const Key('menu_reset_all_screen_tours'),
-            icon: Icons.replay_rounded,
-            title: 'Putar Ulang Semua Panduan Layar',
-            subtitle: 'Reset sorotan panduan Beranda, Daftar Aset, Antrean, & Kasir',
-            onTap: () async {
-              final messenger = ScaffoldMessenger.of(context);
-              await ScreenTourManager.resetAllTours();
-              if (!context.mounted) return;
-              messenger.showSnackBar(
-                const SnackBar(
-                  content: Text(
-                    'Semua panduan layar berhasil direset dan siap ditampilkan kembali.',
-                  ),
-                  backgroundColor: Color(0xFF0F172A),
-                ),
-              );
-            },
-          ),
-          _buildRowDivider(),
-          _buildMenuRow(
-            key: const Key('menu_app_guide'),
-            icon: Icons.help_outline_rounded,
-            title: 'Panduan Aplikasi',
-            subtitle: 'Lihat ulang alur operasional SewaKasir',
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => const FeatureWalkthroughScreen(
-                    replayMode: true,
-                  ),
-                ),
-              );
-            },
+            key: const Key('menu_help_guides'),
+            icon: Icons.explore_outlined,
+            title: 'Panduan & Tur Aplikasi',
+            subtitle: 'Panduan operasional & sorotan layar interaktif',
+            onTap: () => _showGuidesSheet(context),
           ),
           _buildRowDivider(),
           _buildMenuRow(
@@ -576,72 +612,50 @@ class StoreSettingsScreen extends ConsumerWidget {
               LegalLinks.privacyPolicyUri,
             ),
           ),
+          _buildSectionDivider(),
+
+          // SECTION 4: AKUN
+          _buildGroupHeader('AKUN'),
+          _buildMenuRow(
+            key: const Key('footer_switch_business_button'),
+            icon: Icons.store_mall_directory_outlined,
+            title: 'Ganti Usaha / Cabang',
+            onTap: () => BusinessSelectorSheet.show(context),
+          ),
           _buildRowDivider(),
           _buildMenuRow(
+            key: const Key('footer_logout_button'),
+            icon: Icons.logout_rounded,
+            title: 'Keluar Akun',
+            iconColor: AppColors.danger,
+            titleColor: AppColors.danger,
+            onTap: () => _confirmLogout(context, ref),
+          ),
+          _buildRowDivider(),
+          _buildMenuRow(
+            key: const Key('menu_delete_account'),
             icon: Icons.delete_outline_rounded,
             title: 'Hapus Akun',
-            iconColor: const Color(0xFFDC2626),
-            titleColor: const Color(0xFFDC2626),
+            iconColor: AppColors.danger,
+            titleColor: AppColors.danger,
             onTap: () => LegalLinks.openExternal(
               context,
               LegalLinks.accountDeletionUri,
             ),
           ),
           _buildSectionDivider(),
-
-          // Clean Minimalist Footer Actions
-          const SizedBox(height: 8),
-          InkWell(
-            key: const Key('footer_switch_business_button'),
-            onTap: () => BusinessSelectorSheet.show(context),
-            child: const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 20, vertical: 15),
-              child: Text(
-                'Ganti Usaha / Cabang',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                  color: Color(0xFF0F172A),
-                ),
-              ),
-            ),
-          ),
-          const Divider(
-            height: 1,
-            thickness: 1,
-            indent: 20,
-            endIndent: 20,
-            color: Color(0xFFF1F5F9),
-          ),
-          InkWell(
-            key: const Key('footer_logout_button'),
-            onTap: () => _confirmLogout(context, ref),
-            child: const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 20, vertical: 15),
-              child: Text(
-                'Keluar Akun',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                  color: Color(0xFFDC2626),
-                ),
-              ),
-            ),
-          ),
-          _buildSectionDivider(),
-          const SizedBox(height: 20),
+          const SizedBox(height: 16),
 
           const Center(
             child: Text(
               'SewaKasir • Versi 1.0.0+1',
               style: TextStyle(
                 fontSize: 11.5,
-                color: Color(0xFF94A3B8),
+                color: AppColors.inkMuted,
                 fontWeight: FontWeight.w500,
               ),
             ),
           ),
-          const SizedBox(height: 16),
         ],
       ),
     );
@@ -655,7 +669,7 @@ class StoreSettingsScreen extends ConsumerWidget {
         style: const TextStyle(
           fontSize: 12,
           fontWeight: FontWeight.w600,
-          color: Color(0xFF64748B),
+          color: AppColors.inkMuted,
           letterSpacing: 0.4,
         ),
       ),
@@ -686,7 +700,7 @@ class StoreSettingsScreen extends ConsumerWidget {
                 alignment: Alignment.centerLeft,
                 child: Icon(
                   icon,
-                  color: iconColor ?? const Color(0xFF0F172A),
+                  color: iconColor ?? AppColors.inkPrimary,
                   size: 22,
                 ),
               ),
@@ -701,7 +715,7 @@ class StoreSettingsScreen extends ConsumerWidget {
                     style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w500,
-                      color: titleColor ?? const Color(0xFF0F172A),
+                      color: titleColor ?? AppColors.inkPrimary,
                     ),
                   ),
                   if (subtitle != null && subtitle.isNotEmpty) ...[
@@ -710,7 +724,7 @@ class StoreSettingsScreen extends ConsumerWidget {
                       subtitle,
                       style: const TextStyle(
                         fontSize: 12.5,
-                        color: Color(0xFF64748B),
+                        color: AppColors.inkMuted,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -726,7 +740,7 @@ class StoreSettingsScreen extends ConsumerWidget {
                 style: const TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w500,
-                  color: Color(0xFF94A3B8),
+                  color: AppColors.inkMuted,
                 ),
               ),
             ],
@@ -735,7 +749,7 @@ class StoreSettingsScreen extends ConsumerWidget {
               const Icon(
                 Icons.chevron_right_rounded,
                 size: 18,
-                color: Color(0xFF94A3B8),
+                color: AppColors.inkMuted,
               ),
             ],
           ],
@@ -750,7 +764,7 @@ class StoreSettingsScreen extends ConsumerWidget {
       thickness: 1,
       indent: 62,
       endIndent: 20,
-      color: Color(0xFFF1F5F9),
+      color: AppColors.borderSubtle,
     );
   }
 
@@ -758,7 +772,7 @@ class StoreSettingsScreen extends ConsumerWidget {
     return const Divider(
       height: 1,
       thickness: 1,
-      color: Color(0xFFF1F5F9),
+      color: AppColors.hairlineBorder,
     );
   }
 
@@ -781,6 +795,7 @@ class StoreSettingsScreen extends ConsumerWidget {
     }
   }
 }
+
 
 class _BookingPolicyBottomSheet extends ConsumerStatefulWidget {
   final int businessId;
@@ -876,7 +891,7 @@ class _BookingPolicyBottomSheetState
                 width: 36,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFCBD5E1),
+                  color: AppColors.hairlineBorder,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
@@ -893,7 +908,7 @@ class _BookingPolicyBottomSheetState
                         style: TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.w700,
-                          color: Color(0xFF0F172A),
+                          color: AppColors.inkPrimary,
                         ),
                       ),
                       SizedBox(height: 2),
@@ -901,7 +916,7 @@ class _BookingPolicyBottomSheetState
                         'Toleransi tunggu, auto-expire & jadwal kembali',
                         style: TextStyle(
                           fontSize: 12.5,
-                          color: Color(0xFF64748B),
+                          color: AppColors.inkMuted,
                         ),
                       ),
                     ],
@@ -911,8 +926,8 @@ class _BookingPolicyBottomSheetState
                   onPressed: () => Navigator.pop(context),
                   icon: const Icon(Icons.close_rounded, size: 20),
                   style: IconButton.styleFrom(
-                    backgroundColor: const Color(0xFFF1F5F9),
-                    foregroundColor: const Color(0xFF475569),
+                    backgroundColor: AppColors.borderSubtle,
+                    foregroundColor: AppColors.inkSecondary,
                   ),
                 ),
               ],
@@ -925,16 +940,16 @@ class _BookingPolicyBottomSheetState
                   vertical: 10,
                 ),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
+                  color: AppColors.surface,
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                  border: Border.all(color: AppColors.hairlineBorder),
                 ),
                 child: const Row(
                   children: [
                     Icon(
                       Icons.lock_outline_rounded,
                       size: 16,
-                      color: Color(0xFF64748B),
+                      color: AppColors.inkMuted,
                     ),
                     SizedBox(width: 8),
                     Expanded(
@@ -942,7 +957,7 @@ class _BookingPolicyBottomSheetState
                         'Hanya Owner atau Admin yang dapat mengubah kebijakan ini.',
                         style: TextStyle(
                           fontSize: 12,
-                          color: Color(0xFF64748B),
+                          color: AppColors.inkMuted,
                         ),
                       ),
                     ),
@@ -956,7 +971,7 @@ class _BookingPolicyBottomSheetState
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
-                color: Color(0xFF0F172A),
+                color: AppColors.inkPrimary,
               ),
             ),
             const SizedBox(height: 8),
@@ -970,17 +985,17 @@ class _BookingPolicyBottomSheetState
                   label: Text('${mins}m'),
                   selected: selected,
                   showCheckmark: false,
-                  selectedColor: const Color(0xFF0F172A),
-                  backgroundColor: const Color(0xFFF8FAFC),
+                  selectedColor: AppColors.inkPrimary,
+                  backgroundColor: AppColors.surface,
                   side: BorderSide(
                     color: selected
-                        ? const Color(0xFF0F172A)
-                        : const Color(0xFFE2E8F0),
+                        ? AppColors.inkPrimary
+                        : AppColors.hairlineBorder,
                   ),
                   labelStyle: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w600,
-                    color: selected ? Colors.white : const Color(0xFF0F172A),
+                    color: selected ? Colors.white : AppColors.inkPrimary,
                   ),
                   onSelected: canEdit
                       ? (_) => setState(() => _gracePeriodMinutes = mins)
@@ -988,7 +1003,7 @@ class _BookingPolicyBottomSheetState
                 );
               }).toList(),
             ),
-            const Divider(height: 28, color: Color(0xFFF1F5F9)),
+            const Divider(height: 28, color: AppColors.borderSubtle),
             Row(
               children: [
                 const Expanded(
@@ -1000,7 +1015,7 @@ class _BookingPolicyBottomSheetState
                         style: TextStyle(
                           fontSize: 13.5,
                           fontWeight: FontWeight.w600,
-                          color: Color(0xFF0F172A),
+                          color: AppColors.inkPrimary,
                         ),
                       ),
                       SizedBox(height: 2),
@@ -1008,7 +1023,7 @@ class _BookingPolicyBottomSheetState
                         'Otomatis tandai No-Show dan lepas unit jika belum bayar/DP melewati grace period.',
                         style: TextStyle(
                           fontSize: 12,
-                          color: Color(0xFF64748B),
+                          color: AppColors.inkMuted,
                           height: 1.35,
                         ),
                       ),
@@ -1020,9 +1035,9 @@ class _BookingPolicyBottomSheetState
                   key: const Key('policy_toggle_auto_expire_unpaid'),
                   value: _autoExpireUnpaid,
                   activeThumbColor: Colors.white,
-                  activeTrackColor: const Color(0xFF0F172A),
+                  activeTrackColor: AppColors.inkPrimary,
                   inactiveThumbColor: Colors.white,
-                  inactiveTrackColor: const Color(0xFFE2E8F0),
+                  inactiveTrackColor: AppColors.hairlineBorder,
                   trackOutlineColor: const WidgetStatePropertyAll(
                     Colors.transparent,
                   ),
@@ -1032,13 +1047,13 @@ class _BookingPolicyBottomSheetState
                 ),
               ],
             ),
-            const Divider(height: 28, color: Color(0xFFF1F5F9)),
+            const Divider(height: 28, color: AppColors.borderSubtle),
             const Text(
               'Jadwal Kembali Saat Ambil Terlambat',
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
-                color: Color(0xFF0F172A),
+                color: AppColors.inkPrimary,
               ),
             ),
             const SizedBox(height: 8),
@@ -1051,19 +1066,19 @@ class _BookingPolicyBottomSheetState
                   label: const Text('Sesuai Jadwal Awal'),
                   selected: _endTimeMode == 'keep_original_end',
                   showCheckmark: false,
-                  selectedColor: const Color(0xFF0F172A),
-                  backgroundColor: const Color(0xFFF8FAFC),
+                  selectedColor: AppColors.inkPrimary,
+                  backgroundColor: AppColors.surface,
                   side: BorderSide(
                     color: _endTimeMode == 'keep_original_end'
-                        ? const Color(0xFF0F172A)
-                        : const Color(0xFFE2E8F0),
+                        ? AppColors.inkPrimary
+                        : AppColors.hairlineBorder,
                   ),
                   labelStyle: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w600,
                     color: _endTimeMode == 'keep_original_end'
                         ? Colors.white
-                        : const Color(0xFF0F172A),
+                        : AppColors.inkPrimary,
                   ),
                   onSelected: canEdit
                       ? (_) =>
@@ -1075,19 +1090,19 @@ class _BookingPolicyBottomSheetState
                   label: const Text('Geser Jika Tersedia'),
                   selected: _endTimeMode == 'shift_if_available',
                   showCheckmark: false,
-                  selectedColor: const Color(0xFF0F172A),
-                  backgroundColor: const Color(0xFFF8FAFC),
+                  selectedColor: AppColors.inkPrimary,
+                  backgroundColor: AppColors.surface,
                   side: BorderSide(
                     color: _endTimeMode == 'shift_if_available'
-                        ? const Color(0xFF0F172A)
-                        : const Color(0xFFE2E8F0),
+                        ? AppColors.inkPrimary
+                        : AppColors.hairlineBorder,
                   ),
                   labelStyle: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w600,
                     color: _endTimeMode == 'shift_if_available'
                         ? Colors.white
-                        : const Color(0xFF0F172A),
+                        : AppColors.inkPrimary,
                   ),
                   onSelected: canEdit
                       ? (_) =>
@@ -1115,9 +1130,9 @@ class _BookingPolicyBottomSheetState
                   vertical: 11,
                 ),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
+                  color: AppColors.surface,
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                  border: Border.all(color: AppColors.hairlineBorder),
                 ),
                 child: const Row(
                   children: [
@@ -1127,14 +1142,14 @@ class _BookingPolicyBottomSheetState
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w500,
-                          color: Color(0xFF334155),
+                          color: AppColors.inkSecondary,
                         ),
                       ),
                     ),
                     Icon(
                       Icons.chevron_right_rounded,
                       size: 18,
-                      color: Color(0xFF94A3B8),
+                      color: AppColors.inkMuted,
                     ),
                   ],
                 ),
@@ -1147,7 +1162,7 @@ class _BookingPolicyBottomSheetState
                 child: ElevatedButton(
                   key: const Key('policy_save_button'),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF0F172A),
+                    backgroundColor: AppColors.inkPrimary,
                     foregroundColor: Colors.white,
                     minimumSize: const Size.fromHeight(48),
                     elevation: 0,
@@ -1359,15 +1374,15 @@ class _LateFeePolicyBottomSheetState
       label: Text(label),
       selected: selected,
       showCheckmark: false,
-      selectedColor: const Color(0xFF0F172A),
-      backgroundColor: const Color(0xFFF8FAFC),
+      selectedColor: AppColors.inkPrimary,
+      backgroundColor: AppColors.surface,
       side: BorderSide(
-        color: selected ? const Color(0xFF0F172A) : const Color(0xFFE2E8F0),
+        color: selected ? AppColors.inkPrimary : AppColors.hairlineBorder,
       ),
       labelStyle: TextStyle(
         fontSize: 12.5,
         fontWeight: FontWeight.w600,
-        color: selected ? Colors.white : const Color(0xFF0F172A),
+        color: selected ? Colors.white : AppColors.inkPrimary,
       ),
       onSelected: enabled ? (_) => onSelected() : null,
     );
@@ -1395,7 +1410,7 @@ class _LateFeePolicyBottomSheetState
                 width: 36,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFCBD5E1),
+                  color: AppColors.hairlineBorder,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
@@ -1412,7 +1427,7 @@ class _LateFeePolicyBottomSheetState
                         style: TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.w700,
-                          color: Color(0xFF0F172A),
+                          color: AppColors.inkPrimary,
                         ),
                       ),
                       SizedBox(height: 2),
@@ -1420,7 +1435,7 @@ class _LateFeePolicyBottomSheetState
                         'Toleransi, pembulatan, batas harian & izin kasir',
                         style: TextStyle(
                           fontSize: 12.5,
-                          color: Color(0xFF64748B),
+                          color: AppColors.inkMuted,
                         ),
                       ),
                     ],
@@ -1430,8 +1445,8 @@ class _LateFeePolicyBottomSheetState
                   onPressed: () => Navigator.pop(context),
                   icon: const Icon(Icons.close_rounded, size: 20),
                   style: IconButton.styleFrom(
-                    backgroundColor: const Color(0xFFF1F5F9),
-                    foregroundColor: const Color(0xFF475569),
+                    backgroundColor: AppColors.borderSubtle,
+                    foregroundColor: AppColors.inkSecondary,
                   ),
                 ),
               ],
@@ -1444,16 +1459,16 @@ class _LateFeePolicyBottomSheetState
                   vertical: 10,
                 ),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
+                  color: AppColors.surface,
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                  border: Border.all(color: AppColors.hairlineBorder),
                 ),
                 child: const Row(
                   children: [
                     Icon(
                       Icons.lock_outline_rounded,
                       size: 16,
-                      color: Color(0xFF64748B),
+                      color: AppColors.inkMuted,
                     ),
                     SizedBox(width: 8),
                     Expanded(
@@ -1461,7 +1476,7 @@ class _LateFeePolicyBottomSheetState
                         'Hanya Owner atau Admin yang dapat mengubah aturan denda ini.',
                         style: TextStyle(
                           fontSize: 12,
-                          color: Color(0xFF64748B),
+                          color: AppColors.inkMuted,
                         ),
                       ),
                     ),
@@ -1475,7 +1490,7 @@ class _LateFeePolicyBottomSheetState
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
-                color: Color(0xFF0F172A),
+                color: AppColors.inkPrimary,
               ),
             ),
             const SizedBox(height: 8),
@@ -1498,7 +1513,7 @@ class _LateFeePolicyBottomSheetState
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
-                color: Color(0xFF0F172A),
+                color: AppColors.inkPrimary,
               ),
             ),
             const SizedBox(height: 4),
@@ -1508,7 +1523,7 @@ class _LateFeePolicyBottomSheetState
                   : 'Durasi keterlambatan dikurangi menit toleransi terlebih dahulu.',
               style: const TextStyle(
                 fontSize: 11.5,
-                color: Color(0xFF64748B),
+                color: AppColors.inkMuted,
                 height: 1.35,
               ),
             ),
@@ -1533,13 +1548,13 @@ class _LateFeePolicyBottomSheetState
                 ),
               ],
             ),
-            const Divider(height: 28, color: Color(0xFFF1F5F9)),
+            const Divider(height: 28, color: AppColors.borderSubtle),
             const Text(
               'Pembulatan Waktu Denda',
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
-                color: Color(0xFF0F172A),
+                color: AppColors.inkPrimary,
               ),
             ),
             const SizedBox(height: 8),
@@ -1571,7 +1586,7 @@ class _LateFeePolicyBottomSheetState
                 ),
               ],
             ),
-            const Divider(height: 28, color: Color(0xFFF1F5F9)),
+            const Divider(height: 28, color: AppColors.borderSubtle),
             Row(
               children: [
                 const Expanded(
@@ -1583,7 +1598,7 @@ class _LateFeePolicyBottomSheetState
                         style: TextStyle(
                           fontSize: 13.5,
                           fontWeight: FontWeight.w600,
-                          color: Color(0xFF0F172A),
+                          color: AppColors.inkPrimary,
                         ),
                       ),
                       SizedBox(height: 2),
@@ -1591,7 +1606,7 @@ class _LateFeePolicyBottomSheetState
                         'Batasi total denda per siklus 24 jam agar tidak melebihi tarif sewa harian model.',
                         style: TextStyle(
                           fontSize: 12,
-                          color: Color(0xFF64748B),
+                          color: AppColors.inkMuted,
                           height: 1.35,
                         ),
                       ),
@@ -1603,9 +1618,9 @@ class _LateFeePolicyBottomSheetState
                   key: const Key('late_fee_toggle_daily_cap'),
                   value: _capAtDailyRate,
                   activeThumbColor: Colors.white,
-                  activeTrackColor: const Color(0xFF0F172A),
+                  activeTrackColor: AppColors.inkPrimary,
                   inactiveThumbColor: Colors.white,
-                  inactiveTrackColor: const Color(0xFFE2E8F0),
+                  inactiveTrackColor: AppColors.hairlineBorder,
                   trackOutlineColor: const WidgetStatePropertyAll(
                     Colors.transparent,
                   ),
@@ -1615,13 +1630,13 @@ class _LateFeePolicyBottomSheetState
                 ),
               ],
             ),
-            const Divider(height: 28, color: Color(0xFFF1F5F9)),
+            const Divider(height: 28, color: AppColors.borderSubtle),
             const Text(
               'Tarif Denda Default Toko',
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
-                color: Color(0xFF0F172A),
+                color: AppColors.inkPrimary,
               ),
             ),
             const SizedBox(height: 8),
@@ -1655,7 +1670,7 @@ class _LateFeePolicyBottomSheetState
               style: const TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w600,
-                color: Color(0xFF0F172A),
+                color: AppColors.inkPrimary,
               ),
               decoration: InputDecoration(
                 prefixText: isPercentDefault ? null : 'Rp ',
@@ -1664,7 +1679,7 @@ class _LateFeePolicyBottomSheetState
                     ? 'Contoh: 10 (10% tarif harian per jam)'
                     : '0 (jika model tidak mengatur tarif)',
                 filled: true,
-                fillColor: const Color(0xFFF8FAFC),
+                fillColor: AppColors.surface,
                 isDense: true,
                 contentPadding: const EdgeInsets.symmetric(
                   horizontal: 14,
@@ -1672,18 +1687,18 @@ class _LateFeePolicyBottomSheetState
                 ),
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                  borderSide: const BorderSide(color: AppColors.hairlineBorder),
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
                   borderSide: const BorderSide(
-                    color: Color(0xFF0F172A),
+                    color: AppColors.inkPrimary,
                     width: 1.5,
                   ),
                 ),
                 disabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                  borderSide: const BorderSide(color: AppColors.hairlineBorder),
                 ),
               ),
             ),
@@ -1693,10 +1708,10 @@ class _LateFeePolicyBottomSheetState
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: BoxDecoration(
-                color: const Color(0xFFF8FAFC),
+                color: AppColors.surface,
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
-                  color: const Color(0xFFE2E8F0),
+                  color: AppColors.hairlineBorder,
                   width: 1,
                 ),
               ),
@@ -1708,7 +1723,7 @@ class _LateFeePolicyBottomSheetState
                     child: Icon(
                       Icons.info_outline_rounded,
                       size: 16,
-                      color: Color(0xFF64748B),
+                      color: AppColors.inkMuted,
                     ),
                   ),
                   SizedBox(width: 8),
@@ -1717,7 +1732,7 @@ class _LateFeePolicyBottomSheetState
                       'Tarif default toko berlaku untuk semua model, kecuali model tersebut memiliki tarif denda khusus di katalog.',
                       style: TextStyle(
                         fontSize: 12,
-                        color: Color(0xFF475569),
+                        color: AppColors.inkSecondary,
                         height: 1.4,
                       ),
                     ),
@@ -1725,7 +1740,7 @@ class _LateFeePolicyBottomSheetState
                 ],
               ),
             ),
-            const Divider(height: 28, color: Color(0xFFF1F5F9)),
+            const Divider(height: 28, color: AppColors.borderSubtle),
             Row(
               children: [
                 const Expanded(
@@ -1737,7 +1752,7 @@ class _LateFeePolicyBottomSheetState
                         style: TextStyle(
                           fontSize: 13.5,
                           fontWeight: FontWeight.w600,
-                          color: Color(0xFF0F172A),
+                          color: AppColors.inkPrimary,
                         ),
                       ),
                       SizedBox(height: 2),
@@ -1745,7 +1760,7 @@ class _LateFeePolicyBottomSheetState
                         'Jika nonaktif, hanya Owner yang dapat menyesuaikan atau membebaskan denda saat pengembalian.',
                         style: TextStyle(
                           fontSize: 12,
-                          color: Color(0xFF64748B),
+                          color: AppColors.inkMuted,
                           height: 1.35,
                         ),
                       ),
@@ -1757,9 +1772,9 @@ class _LateFeePolicyBottomSheetState
                   key: const Key('late_fee_toggle_allow_waiver'),
                   value: _allowCashierWaiver,
                   activeThumbColor: Colors.white,
-                  activeTrackColor: const Color(0xFF0F172A),
+                  activeTrackColor: AppColors.inkPrimary,
                   inactiveThumbColor: Colors.white,
-                  inactiveTrackColor: const Color(0xFFE2E8F0),
+                  inactiveTrackColor: AppColors.hairlineBorder,
                   trackOutlineColor: const WidgetStatePropertyAll(
                     Colors.transparent,
                   ),
@@ -1776,7 +1791,7 @@ class _LateFeePolicyBottomSheetState
                 child: ElevatedButton(
                   key: const Key('late_fee_save_button'),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF0F172A),
+                    backgroundColor: AppColors.inkPrimary,
                     foregroundColor: Colors.white,
                     minimumSize: const Size.fromHeight(48),
                     elevation: 0,

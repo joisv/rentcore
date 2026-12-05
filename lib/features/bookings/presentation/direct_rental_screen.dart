@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -92,6 +94,7 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
   bool _showAllUnits = false;
   String? _scheduledSubmitIdempotencyKey;
   String? _bookingPaymentIdempotencyKey;
+  String? _bookingPaymentSignature;
 
   // Unit Selection initially null
   bool _isScheduledBooking = false;
@@ -1836,6 +1839,19 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
     };
   }
 
+  /// Stable per-payload key: a retry after a timeout reuses it, but editing the
+  /// booking rotates it so the backend never replays a stale 2xx booking.
+  String _resolveBookingPaymentKey(Map<String, dynamic> payload, double payableNow) {
+    final resolved = IdempotencyHelper.resolveForSignature(
+      currentKey: _bookingPaymentIdempotencyKey,
+      currentSignature: _bookingPaymentSignature,
+      signature: '$payableNow|${jsonEncode(payload)}',
+    );
+    _bookingPaymentIdempotencyKey = resolved.key;
+    _bookingPaymentSignature = resolved.signature;
+    return resolved.key;
+  }
+
   PaymentContext _buildBookingPaymentContext() {
     final bizState = ref.read(businessProvider);
     final authState = ref.read(authProvider);
@@ -1891,8 +1907,7 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
       voucherCode: _discountAmount > 0 ? _voucherController.text.trim() : null,
       isDownPayment: isScheduledDp,
       contractTotalAmount: isScheduledDp ? totalPayable : null,
-      idempotencyKey:
-          _bookingPaymentIdempotencyKey ??= IdempotencyHelper.generateUuidV4(),
+      idempotencyKey: _resolveBookingPaymentKey(payload, payableNow),
     );
   }
 
@@ -1976,7 +1991,6 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
       setState(() => _isNavigatingToPayment = true);
       final messenger = ScaffoldMessenger.of(context);
       final container = ProviderScope.containerOf(context, listen: false);
-      _bookingPaymentIdempotencyKey ??= IdempotencyHelper.generateUuidV4();
       try {
         final payload = _buildBookingPayload();
         payload['paid_amount'] = 0;
@@ -1988,11 +2002,13 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
         if (defaultMethodId != null) {
           payload['payment_method_id'] = defaultMethodId;
         }
+        final attemptKey = _resolveBookingPaymentKey(payload, totalPayable);
         await container.read(bookingRepositoryProvider).createRental(
           payload,
-          idempotencyKey: _bookingPaymentIdempotencyKey,
+          idempotencyKey: attemptKey,
         );
         _bookingPaymentIdempotencyKey = null;
+        _bookingPaymentSignature = null;
         RentalQueueActions.invalidatePostTransactionProvidersWithContainer(
           container,
         );
@@ -2055,6 +2071,7 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
 
       if (result != null && result.isSuccess) {
         _bookingPaymentIdempotencyKey = null;
+        _bookingPaymentSignature = null;
         if (mounted) {
           Navigator.pop(context, result);
         }

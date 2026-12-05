@@ -292,29 +292,40 @@ class AssetRepository {
     return response.data['data'];
   }
 
-  Future<Map<String, dynamic>> updateAsset(int id, Map<String, dynamic> payload) async {
+  Future<Map<String, dynamic>> updateAsset(
+    int id,
+    Map<String, dynamic> payload, {
+    int? branchId,
+  }) async {
     final response = await _dio.put(
       ApiConstants.updateAsset(id),
       data: payload,
+      options: _branchOverrideOptions(branchId: branchId),
     );
     return response.data['data'];
   }
 
-  Future<Map<String, dynamic>> deleteAsset(int id) async {
+  Future<Map<String, dynamic>> deleteAsset(int id, {int? branchId}) async {
     final response = await _dio.delete(
       ApiConstants.deleteAsset(id),
+      options: _branchOverrideOptions(branchId: branchId),
     );
     return response.data is Map ? Map<String, dynamic>.from(response.data) : {};
   }
 
-  Future<Map<String, dynamic>> approveAsset(int id) async {
+  Future<Map<String, dynamic>> approveAsset(int id, {int? branchId}) async {
     final response = await _dio.post(
       ApiConstants.approveAsset(id),
+      options: _branchOverrideOptions(branchId: branchId),
     );
     return response.data is Map ? Map<String, dynamic>.from(response.data) : {};
   }
 
-  Future<Map<String, dynamic>> rejectAsset(int id, {String? reason}) async {
+  Future<Map<String, dynamic>> rejectAsset(
+    int id, {
+    String? reason,
+    int? branchId,
+  }) async {
     final payload = <String, dynamic>{};
     if (reason != null && reason.trim().isNotEmpty) {
       payload['reason'] = reason.trim();
@@ -322,6 +333,7 @@ class AssetRepository {
     final response = await _dio.post(
       ApiConstants.rejectAsset(id),
       data: payload,
+      options: _branchOverrideOptions(branchId: branchId),
     );
     return response.data is Map ? Map<String, dynamic>.from(response.data) : {};
   }
@@ -385,8 +397,11 @@ class AssetRepository {
     return response.data['data'];
   }
 
-  Future<Map<String, dynamic>> deleteProduct(int id) async {
-    final response = await _dio.delete(ApiConstants.deleteProduct(id));
+  Future<Map<String, dynamic>> deleteProduct(int id, {int? branchId}) async {
+    final response = await _dio.delete(
+      ApiConstants.deleteProduct(id),
+      options: _branchOverrideOptions(branchId: branchId),
+    );
     return response.data is Map ? Map<String, dynamic>.from(response.data) : {};
   }
 

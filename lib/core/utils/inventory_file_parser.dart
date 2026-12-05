@@ -14,6 +14,8 @@ class InventoryFileParser {
   static const int maxImportFileBytes = 10 * 1024 * 1024; // 10 MB
   static const int maxXlsxFileBytes = maxImportFileBytes;
   static const int maxUncompressedEntryBytes = 25 * 1024 * 1024; // 25 MB
+  static const int maxImportRows = 2000;
+  static const int maxImportUnits = 2000;
 
   /// Parses a `.csv` or `.xlsx` file from raw bytes (or UTF-8 string for CSV).
   static List<BulkImportDraftItem> parseBytes({
@@ -161,6 +163,11 @@ class InventoryFileParser {
         );
         if (rowList.any((cell) => cell.trim().isNotEmpty)) {
           rows.add(rowList);
+          if (rows.length > maxImportRows) {
+            throw const FormatException(
+              'Impor melebihi batas maksimum 2.000 baris. Pecah file menjadi beberapa bagian.',
+            );
+          }
         }
       }
     }
@@ -313,6 +320,15 @@ class InventoryFileParser {
       final isAddon = _parseAddonFlag(rawAddon);
       final condition = rawCondition.isNotEmpty ? rawCondition : 'good';
       final qty = _parseQuantity(rawQty);
+
+      final expandedCount = rawUnitCode.contains(',')
+          ? rawUnitCode.split(',').where((c) => c.trim().isNotEmpty).length
+          : qty.clamp(1, 200);
+      if (results.length + expandedCount > maxImportUnits) {
+        throw const FormatException(
+          'Impor melebihi batas maksimum 2.000 unit. Pecah file menjadi beberapa bagian.',
+        );
+      }
 
       if (rawUnitCode.contains(',')) {
         final codes = rawUnitCode
@@ -596,6 +612,11 @@ class InventoryFileParser {
           currentCell.clear();
           if (currentRow.any((c) => c.isNotEmpty)) {
             rows.add(currentRow);
+            if (rows.length > maxImportRows) {
+              throw const FormatException(
+                'Impor melebihi batas maksimum 2.000 baris. Pecah file menjadi beberapa bagian.',
+              );
+            }
           }
           currentRow = <String>[];
         } else {
@@ -608,6 +629,11 @@ class InventoryFileParser {
       currentRow.add(currentCell.toString().trim());
       if (currentRow.any((c) => c.isNotEmpty)) {
         rows.add(currentRow);
+        if (rows.length > maxImportRows) {
+          throw const FormatException(
+            'Impor melebihi batas maksimum 2.000 baris. Pecah file menjadi beberapa bagian.',
+          );
+        }
       }
     }
 

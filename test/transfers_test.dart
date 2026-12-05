@@ -1,10 +1,13 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sewakasir/core/models/paginated_result.dart';
 import 'package:sewakasir/features/auth/providers/auth_provider.dart';
 import 'package:sewakasir/features/auth/providers/business_provider.dart';
 import 'package:sewakasir/features/bookings/data/booking_repository.dart';
+import 'package:sewakasir/features/bookings/presentation/widgets/direct_rental_helpers.dart';
 import 'package:sewakasir/features/bookings/providers/booking_provider.dart';
 import 'package:sewakasir/features/transfers/data/transfer_repository.dart';
 import 'package:sewakasir/features/transfers/presentation/transfers_screen.dart';
@@ -28,11 +31,54 @@ class _MockBusinessNotifier extends BusinessNotifier {
 
 class _FakeBookingRepository extends BookingRepository {
   final List<Map<String, dynamic>> readyAssets;
-  _FakeBookingRepository({this.readyAssets = const []});
+  final Map<int, List<Map<String, dynamic>>>? assetsByBranch;
+  _FakeBookingRepository({this.readyAssets = const [], this.assetsByBranch});
+
+  String? lastSearch;
+  int? lastBranchId;
+  int fetchCalls = 0;
 
   @override
   Future<List<Map<String, dynamic>>> fetchReadyAssets({int? branchId}) async {
-    return readyAssets;
+    return assetsByBranch?[branchId] ?? readyAssets;
+  }
+
+  @override
+  Future<PaginatedResult<Map<String, dynamic>>> fetchReadyAssetsPaginated({
+    int? branchId,
+    bool allBranches = false,
+    String? search,
+    int? categoryId,
+    DateTime? startAt,
+    DateTime? endAt,
+    int? turnaroundBufferMinutes,
+    int page = 1,
+    int perPage = 30,
+    CancelToken? cancelToken,
+  }) async {
+    fetchCalls++;
+    lastSearch = search;
+    lastBranchId = branchId;
+    final source = assetsByBranch?[branchId] ?? readyAssets;
+    final filtered = (search == null || search.trim().isEmpty)
+        ? source
+        : source.where((a) => matchesUnitSearch(a, search)).toList();
+    final start = (page - 1) * perPage;
+    final end = (start + perPage).clamp(0, filtered.length);
+    final items = start >= filtered.length
+        ? <Map<String, dynamic>>[]
+        : filtered.sublist(start, end);
+    final lastPage = filtered.isEmpty
+        ? 1
+        : (filtered.length / perPage).ceil();
+    return PaginatedResult(
+      items: items,
+      currentPage: page,
+      lastPage: lastPage,
+      total: filtered.length,
+      perPage: perPage,
+      hasMore: page < lastPage,
+    );
   }
 }
 
@@ -559,11 +605,19 @@ void main() {
       );
       expect(initialSubmitBtn.onPressed, isNull);
 
-      // Select ready asset
-      await tester.tap(find.byKey(const Key('transfer_asset_dropdown')));
+      // Select ready asset via the searchable unit picker
+      await tester.tap(find.byKey(const Key('transfer_asset_picker_trigger')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('MacBook Pro M3 (AST-MAC-011)').last);
+
+      expect(
+        find.text('Menampilkan 1 dari 1 unit siap kirim di Cabang Aktif'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byKey(const Key('transfer_unit_option_11')));
       await tester.pumpAndSettle();
+
+      expect(find.text('MacBook Pro M3'), findsOneWidget);
 
       // Still disabled before destination branch
       expect(
@@ -600,6 +654,214 @@ void main() {
         'notes': 'Kebutuhan weekend',
       });
       expect(find.text('Pengajuan mutasi unit berhasil dikirim!'), findsOneWidget);
+    });
+
+    testWidgets('unit picker debounces search and passes query to repository', (tester) async {
+      final fakeBookingRepo = _FakeBookingRepository(
+        readyAssets: [
+          {
+            'id': 11,
+            'asset_code': 'AST-MAC-011',
+            'serial_number': 'SN-MAC-011',
+            'model': {'name': 'MacBook Pro M3'},
+          },
+          {
+            'id': 12,
+            'asset_code': 'AST-IPH-012',
+            'serial_number': 'SN-IPH-012',
+            'model': {'name': 'iPhone 15 Pro'},
+          },
+        ],
+      );
+
+      final container = ProviderContainer(
+        overrides: [
+          authProvider.overrideWith(() => _MockAuthNotifier(ownerAuthState)),
+          businessProvider.overrideWith(() => _MockBusinessNotifier(ownerBizState)),
+          bookingRepositoryProvider.overrideWithValue(fakeBookingRepo),
+          transferRepositoryProvider.overrideWithValue(_FakeTransferRepository()),
+        ],
+      );
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(home: TransfersScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('transfer_kirim_unit_button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('transfer_asset_picker_trigger')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Menampilkan 2 dari 2 unit siap kirim di Cabang Aktif'),
+        findsOneWidget,
+      );
+
+      await tester.enterText(
+        find.byKey(const Key('transfer_unit_search_field')),
+        'mac',
+      );
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
+
+      expect(fakeBookingRepo.lastSearch, 'mac');
+      expect(
+        find.text('Menampilkan 1 dari 1 unit siap kirim di Cabang Aktif'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('transfer_unit_option_11')), findsOneWidget);
+      expect(find.byKey(const Key('transfer_unit_option_12')), findsNothing);
+    });
+
+    testWidgets('unit picker paginates past 100 units with scroll auto-load', (tester) async {
+      final assets = List.generate(
+        120,
+        (i) => {
+          'id': i + 1,
+          'asset_code': 'AST-${i + 1}',
+          'serial_number': 'SN-${i + 1}',
+          'model': {'name': 'Unit ${i + 1}'},
+        },
+      );
+      final fakeBookingRepo = _FakeBookingRepository(readyAssets: assets);
+
+      final container = ProviderContainer(
+        overrides: [
+          authProvider.overrideWith(() => _MockAuthNotifier(ownerAuthState)),
+          businessProvider.overrideWith(() => _MockBusinessNotifier(ownerBizState)),
+          bookingRepositoryProvider.overrideWithValue(fakeBookingRepo),
+          transferRepositoryProvider.overrideWithValue(_FakeTransferRepository()),
+        ],
+      );
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(home: TransfersScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('transfer_kirim_unit_button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('transfer_asset_picker_trigger')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Menampilkan 30 dari 120 unit siap kirim di Cabang Aktif'),
+        findsOneWidget,
+      );
+
+      for (var i = 0; i < 3; i++) {
+        await tester.drag(
+          find.byKey(const Key('transfer_unit_list')),
+          const Offset(0, -3000),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      expect(
+        find.text('Menampilkan 120 dari 120 unit siap kirim di Cabang Aktif'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('switching source branch clears unit and reloads picker for new branch', (tester) async {
+      final fakeBookingRepo = _FakeBookingRepository(
+        assetsByBranch: {
+          1: [
+            {
+              'id': 11,
+              'asset_code': 'AST-PST-11',
+              'serial_number': 'SN-PST-11',
+              'model': {'name': 'Unit Pusat'},
+            },
+          ],
+          2: [
+            {
+              'id': 21,
+              'asset_code': 'AST-SUB-21',
+              'serial_number': 'SN-SUB-21',
+              'model': {'name': 'Unit Surabaya'},
+            },
+          ],
+        },
+      );
+
+      const consolidatedBizState = BusinessState(
+        activeBusinessId: 1,
+        activeBusinessName: 'Mega Jaya Rental',
+        businesses: [
+          {
+            'id': 1,
+            'name': 'Mega Jaya Rental',
+            'role': 'owner',
+            'branches': [
+              {'id': 1, 'name': 'Cabang Pusat', 'code': 'PST'},
+              {'id': 2, 'name': 'Cabang Surabaya', 'code': 'SUB'},
+            ],
+          },
+        ],
+      );
+
+      final container = ProviderContainer(
+        overrides: [
+          authProvider.overrideWith(() => _MockAuthNotifier(ownerAuthState)),
+          businessProvider.overrideWith(
+            () => _MockBusinessNotifier(consolidatedBizState),
+          ),
+          bookingRepositoryProvider.overrideWithValue(fakeBookingRepo),
+          transferRepositoryProvider.overrideWithValue(_FakeTransferRepository()),
+        ],
+      );
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(home: TransfersScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('transfer_kirim_unit_button')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('transfer_source_branch_dropdown')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cabang Pusat (PST)').last);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('transfer_asset_picker_trigger')));
+      await tester.pumpAndSettle();
+      expect(fakeBookingRepo.lastBranchId, 1);
+
+      await tester.tap(find.byKey(const Key('transfer_unit_option_11')));
+      await tester.pumpAndSettle();
+      expect(find.text('Unit Pusat'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('transfer_source_branch_dropdown')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cabang Surabaya (SUB)').last);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Unit Pusat'), findsNothing);
+      expect(find.text('Pilih Perangkat...'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('transfer_asset_picker_trigger')));
+      await tester.pumpAndSettle();
+      expect(fakeBookingRepo.lastBranchId, 2);
+      expect(
+        find.text('Menampilkan 1 dari 1 unit siap kirim di Cabang Surabaya'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byKey(const Key('transfer_unit_option_21')));
+      await tester.pumpAndSettle();
+      expect(find.text('Unit Surabaya'), findsOneWidget);
     });
   });
 }

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/constants/api_constants.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/utils/currency_formatter.dart';
+import '../../../bookings/domain/return_late_fee_calculator.dart';
 
 // ==========================================
 // SHARED MODEL DISPLAY HELPERS
@@ -136,30 +137,16 @@ Widget buildInheritedLateFeeChip({
   final bizDefaultType =
       business?['late_fee_default_type']?.toString() ?? 'fixed';
 
-  double? modelDailyPrice;
-  final rawTiers = model?['pricing_tiers'] ?? model?['pricingTiers'];
-  if (rawTiers is List) {
-    for (final t in rawTiers.whereType<Map>()) {
-      final isOneDay = (t['duration_unit']?.toString().toLowerCase() == 'day' &&
-              int.tryParse(t['duration_value']?.toString() ?? '') == 1) ||
-          int.tryParse(t['duration_hours']?.toString() ?? '') == 24;
-      if (isOneDay && t['price'] != null) {
-        final parsed = double.tryParse(t['price'].toString());
-        if (parsed != null && parsed > 0) {
-          modelDailyPrice = parsed;
-          break;
-        }
-      }
-    }
-  }
-
   final String rateLabel;
   if (modelRate != null && modelRate > 0) {
     rateLabel = 'Tarif Denda Model: ${CurrencyFormatter.format(modelRate)}/jam';
   } else if (bizDefaultRate != null && bizDefaultRate > 0) {
     if (bizDefaultType == 'percent_daily') {
-      if (modelDailyPrice != null && modelDailyPrice > 0) {
-        final computed = ((modelDailyPrice * bizDefaultRate) / 100).roundToDouble();
+      final computed = ReturnLateFeeCalculator.calculatePercentDailyRate(
+        model: model,
+        percent: bizDefaultRate,
+      );
+      if (computed != null) {
         rateLabel = 'Mengikuti Tarif Toko: ${CurrencyFormatter.format(computed)}/jam';
       } else {
         final pctText = bizDefaultRate % 1 == 0

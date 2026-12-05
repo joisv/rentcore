@@ -1468,6 +1468,12 @@ class _DurationAdjustmentSheetBodyState
     _submitAttemptSignature = null;
   }
 
+  int? get _branchId {
+    final raw = _rawBranchId;
+    if (raw is num) return raw.toInt();
+    return int.tryParse(raw?.toString() ?? '');
+  }
+
   Future<void> _submitFreeVoucherExtension(
     DurationAdjustmentTarget activeTarget,
     DurationAdjustmentSummary summary,
@@ -1494,6 +1500,7 @@ class _DurationAdjustmentSheetBodyState
             voucherCode: _appliedVoucherCode,
             voucherId: _appliedVoucherId,
             idempotencyKey: attemptKey,
+            branchId: _branchId,
           );
       _clearSubmitIdempotencyKey();
       if (mounted) Navigator.pop(context);
@@ -1675,6 +1682,7 @@ class _DurationAdjustmentSheetBodyState
             voucherCode: summary.hasAppliedVoucher ? _appliedVoucherCode : null,
             voucherId: summary.hasAppliedVoucher ? _appliedVoucherId : null,
             idempotencyKey: attemptKey,
+            branchId: _branchId,
           );
       _clearSubmitIdempotencyKey();
       if (mounted) Navigator.pop(context);
@@ -1720,6 +1728,7 @@ class _DurationAdjustmentSheetBodyState
             managerPin: trimmedPin,
             reason: trimmedReason,
             idempotencyKey: attemptKey,
+            branchId: _branchId,
           );
       _clearSubmitIdempotencyKey();
       if (mounted) Navigator.pop(context);

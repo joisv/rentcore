@@ -16,4 +16,18 @@ class IdempotencyHelper {
         '${hex.substring(16, 20)}-'
         '${hex.substring(20, 32)}';
   }
+
+  /// Keeps [currentKey] while [signature] is unchanged; rotates when the payload changes.
+  static ({String key, String signature}) resolveForSignature({
+    String? currentKey,
+    String? currentSignature,
+    required String signature,
+  }) {
+    if (currentKey != null &&
+        currentKey.isNotEmpty &&
+        currentSignature == signature) {
+      return (key: currentKey, signature: signature);
+    }
+    return (key: generateUuidV4(), signature: signature);
+  }
 }

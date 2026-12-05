@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/app_colors.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/currency_formatter.dart';
+import '../../../core/utils/date_formatter.dart';
 import '../../../core/utils/idempotency_helper.dart';
 import '../../../core/widgets/skeleton_loading.dart';
 import '../../../shared/widgets/rentcore_app_bar.dart';
@@ -34,199 +37,301 @@ class _FinancialActivityLedgerScreenState
     final closingAsync = ref.watch(closingSummaryProvider);
     final expensesAsync = ref.watch(cashierExpensesProvider);
 
-    return Scaffold(
-      appBar: const RentCoreAppBar(title: 'Buku Aktivitas Keuangan (Ledger)'),
-      body: Column(
-        children: [
-          // Search & Filter Bar
-          Container(
-            padding: const EdgeInsets.all(16),
-            color: AppColors.surface,
-            child: Column(
-              children: [
-                TextField(
-                  controller: _searchController,
-                  decoration: InputDecoration(
-                    hintText: 'Cari kode TX / Struk / Booking / Catatan...',
-                    prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                    suffixIcon: _searchController.text.isNotEmpty
-                        ? IconButton(
-                            icon: const Icon(Icons.clear_rounded, size: 18),
-                            onPressed: () {
-                              _searchController.clear();
-                              setState(() => _searchFilter = '');
-                            },
-                          )
-                        : null,
-                    filled: true,
-                    fillColor: AppColors.background,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(8),
-                      borderSide: const BorderSide(color: AppColors.border),
-                    ),
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 10,
-                    ),
-                  ),
-                  onChanged: (val) =>
-                      setState(() => _searchFilter = val.trim().toLowerCase()),
-                ),
-                const SizedBox(height: 12),
-                _buildDateFilterRow(),
-                const SizedBox(height: 10),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      _buildFilterChip('all', 'Semua Aktivitas'),
-                      _buildFilterChip('inflow', 'Pemasukan (In)'),
-                      _buildFilterChip('expense', 'Beban Cabang (Out)'),
-                      _buildFilterChip('refund', 'Refund Deposit (Out)'),
-                      _buildFilterChip('void', 'Dibatalkan (Void)'),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const Divider(height: 1),
-
-          // Ledger Activity List
-          Expanded(
-            child: closingAsync.when(
-              loading: () => const PhysicalUnitsTabSkeleton(count: 5),
-              error: (e, _) => Center(
-                child: Text(
-                  'Gagal memuat buku kas: $e',
-                  style: const TextStyle(color: AppColors.danger),
-                ),
-              ),
-              data: (closingData) {
-                final recentTx =
-                    (closingData['recent_transactions'] as List?) ?? [];
-                final expensesList =
-                    (expensesAsync.value?['expenses'] as List?) ?? [];
-
-                // Combine transactions & expenses into a unified ledger stream
-                final ledgerItems = <Map<String, dynamic>>[];
-
-                for (final tx in recentTx) {
-                  if (tx is Map) {
-                    final txMap = Map<String, dynamic>.from(tx);
-                    txMap['item_kind'] = 'transaction';
-                    ledgerItems.add(txMap);
-                  }
-                }
-
-                for (final exp in expensesList) {
-                  if (exp is Map) {
-                    final expMap = Map<String, dynamic>.from(exp);
-                    expMap['item_kind'] = 'expense';
-                    expMap['transacted_at'] =
-                        exp['disbursed_at'] ?? exp['created_at'];
-                    ledgerItems.add(expMap);
-                  }
-                }
-
-                // Sort by date descending
-                ledgerItems.sort((a, b) {
-                  final tA = a['transacted_at']?.toString() ?? '';
-                  final tB = b['transacted_at']?.toString() ?? '';
-                  return tB.compareTo(tA);
-                });
-
-                // Apply Search & Type Filtering
-                final filtered = ledgerItems.where((item) {
-                  final kind = item['item_kind'];
-                  final isTx = kind == 'transaction';
-                  final txType = item['type']?.toString().toLowerCase();
-                  final direction = item['direction']?.toString().toLowerCase();
-                  final status = item['status']?.toString().toLowerCase();
-                  final isVoidStatus = status == 'void' || status == 'voided';
-
-                  // Type Filter
-                  if (_selectedType == 'inflow') {
-                    if (!isTx ||
-                        direction == 'outflow' ||
-                        txType == 'refund' ||
-                        isVoidStatus) {
-                      return false;
-                    }
-                  } else if (_selectedType == 'expense') {
-                    if (kind != 'expense') return false;
-                  } else if (_selectedType == 'refund') {
-                    if (!isTx || (txType != 'refund' && direction != 'outflow')) {
-                      return false;
-                    }
-                  } else if (_selectedType == 'void') {
-                    if (!isVoidStatus) return false;
-                  }
-
-                  // Search Filter
-                  if (_searchFilter.isNotEmpty) {
-                    final code =
-                        (item['transaction_code'] ??
-                                item['expense_number'] ??
-                                '')
-                            .toString()
-                            .toLowerCase();
-                    final receipt = (item['receipt_number'] ?? '')
-                        .toString()
-                        .toLowerCase();
-                    final title = (item['title'] ?? item['booking_code'] ?? '')
-                        .toString()
-                        .toLowerCase();
-                    final customer =
-                        (item['customer_name'] ??
-                                item['requested_by_name'] ??
-                                '')
-                            .toString()
-                            .toLowerCase();
-
-                    return code.contains(_searchFilter) ||
-                        receipt.contains(_searchFilter) ||
-                        title.contains(_searchFilter) ||
-                        customer.contains(_searchFilter);
-                  }
-
-                  return true;
-                }).toList();
-
-                if (filtered.isEmpty) {
-                  return const Center(
-                    child: Padding(
-                      padding: EdgeInsets.all(32),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            Icons.receipt_long_outlined,
-                            size: 48,
-                            color: AppColors.textMuted,
-                          ),
-                          SizedBox(height: 12),
-                          Text(
-                            'Tidak ada aktivitas keuangan yang cocok.',
-                            style: TextStyle(color: AppColors.textMuted),
-                          ),
-                        ],
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.dark,
+      child: Scaffold(
+        backgroundColor: AppColors.canvas,
+        appBar: const RentCoreAppBar(title: 'Buku Aktivitas Keuangan (Ledger)'),
+        body: Column(
+          children: [
+            // Search & Filter Bar
+            Container(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+              color: AppColors.canvas,
+              child: Column(
+                children: [
+                  TextField(
+                    controller: _searchController,
+                    decoration: InputDecoration(
+                      hintText: 'Cari kode TX / Struk / Booking / Catatan...',
+                      prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                      suffixIcon: _searchController.text.isNotEmpty
+                          ? IconButton(
+                              icon: const Icon(Icons.clear_rounded, size: 18),
+                              onPressed: () {
+                                _searchController.clear();
+                                setState(() => _searchFilter = '');
+                              },
+                            )
+                          : null,
+                      filled: true,
+                      fillColor: AppColors.surface,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(AppRadius.control),
+                        borderSide: const BorderSide(
+                          color: AppColors.hairlineBorder,
+                        ),
+                      ),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
                       ),
                     ),
-                  );
-                }
-
-                return ListView.separated(
-                  padding: const EdgeInsets.all(16),
-                  itemCount: filtered.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 10),
-                  itemBuilder: (ctx, idx) =>
-                      _buildLedgerTile(ctx, filtered[idx]),
-                );
-              },
+                    onChanged: (val) => setState(
+                      () => _searchFilter = val.trim().toLowerCase(),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  _buildDateFilterRow(),
+                  const SizedBox(height: 10),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.only(right: 16),
+                    child: Row(
+                      children: [
+                        _buildFilterChip('all', 'Semua Aktivitas'),
+                        _buildFilterChip('inflow', 'Pemasukan (In)'),
+                        _buildFilterChip('expense', 'Beban Cabang (Out)'),
+                        _buildFilterChip('refund', 'Refund Deposit (Out)'),
+                        _buildFilterChip('void', 'Dibatalkan (Void)'),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
+            const Divider(height: 1, color: AppColors.hairlineBorder),
+
+            // Ledger Activity List
+            Expanded(
+              child: closingAsync.when(
+                loading: () => const PhysicalUnitsTabSkeleton(count: 5),
+                error: (e, _) => Center(
+                  child: Text(
+                    'Gagal memuat buku kas: $e',
+                    style: const TextStyle(color: AppColors.danger),
+                  ),
+                ),
+                data: (closingData) {
+                  final recentTx =
+                      (closingData['recent_transactions'] as List?) ?? [];
+                  final expensesList =
+                      (expensesAsync.value?['expenses'] as List?) ?? [];
+
+                  // Combine transactions & expenses into a unified ledger stream
+                  final ledgerItems = <Map<String, dynamic>>[];
+
+                  for (final tx in recentTx) {
+                    if (tx is Map) {
+                      final txMap = Map<String, dynamic>.from(tx);
+                      txMap['item_kind'] = 'transaction';
+                      ledgerItems.add(txMap);
+                    }
+                  }
+
+                  for (final exp in expensesList) {
+                    if (exp is Map) {
+                      final expMap = Map<String, dynamic>.from(exp);
+                      expMap['item_kind'] = 'expense';
+                      expMap['transacted_at'] =
+                          exp['disbursed_at'] ?? exp['created_at'];
+                      ledgerItems.add(expMap);
+                    }
+                  }
+
+                  // Sort by date descending
+                  ledgerItems.sort((a, b) {
+                    final tA = a['transacted_at']?.toString() ?? '';
+                    final tB = b['transacted_at']?.toString() ?? '';
+                    return tB.compareTo(tA);
+                  });
+
+                  // Apply Search & Type Filtering
+                  final filtered = ledgerItems.where((item) {
+                    final kind = item['item_kind'];
+                    final isTx = kind == 'transaction';
+                    final txType = item['type']?.toString().toLowerCase();
+                    final direction = item['direction']
+                        ?.toString()
+                        .toLowerCase();
+                    final status = item['status']?.toString().toLowerCase();
+                    final isVoidStatus = status == 'void' || status == 'voided';
+
+                    // Type Filter
+                    if (_selectedType == 'inflow') {
+                      if (!isTx ||
+                          direction == 'outflow' ||
+                          txType == 'refund' ||
+                          isVoidStatus) {
+                        return false;
+                      }
+                    } else if (_selectedType == 'expense') {
+                      if (kind != 'expense') return false;
+                    } else if (_selectedType == 'refund') {
+                      if (!isTx ||
+                          (txType != 'refund' && direction != 'outflow')) {
+                        return false;
+                      }
+                    } else if (_selectedType == 'void') {
+                      if (!isVoidStatus) return false;
+                    }
+
+                    // Search Filter
+                    if (_searchFilter.isNotEmpty) {
+                      final code =
+                          (item['transaction_code'] ??
+                                  item['expense_number'] ??
+                                  '')
+                              .toString()
+                              .toLowerCase();
+                      final receipt = (item['receipt_number'] ?? '')
+                          .toString()
+                          .toLowerCase();
+                      final title =
+                          (item['title'] ?? item['booking_code'] ?? '')
+                              .toString()
+                              .toLowerCase();
+                      final customer =
+                          (item['customer_name'] ??
+                                  item['requested_by_name'] ??
+                                  '')
+                              .toString()
+                              .toLowerCase();
+
+                      return code.contains(_searchFilter) ||
+                          receipt.contains(_searchFilter) ||
+                          title.contains(_searchFilter) ||
+                          customer.contains(_searchFilter);
+                    }
+
+                    return true;
+                  }).toList();
+
+                  return Column(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 2),
+                        child: _buildSummaryStrip(ledgerItems),
+                      ),
+                      Expanded(
+                        child: filtered.isEmpty
+                            ? const Center(
+                                child: Padding(
+                                  padding: EdgeInsets.all(32),
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Icon(
+                                        Icons.receipt_long_outlined,
+                                        size: 48,
+                                        color: AppColors.inkMuted,
+                                      ),
+                                      SizedBox(height: 12),
+                                      Text(
+                                        'Tidak ada aktivitas keuangan yang cocok.',
+                                        style: TextStyle(
+                                          color: AppColors.inkMuted,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              )
+                            : ListView.separated(
+                                padding: const EdgeInsets.all(16),
+                                itemCount: filtered.length,
+                                separatorBuilder: (_, _) =>
+                                    const SizedBox(height: 10),
+                                itemBuilder: (ctx, idx) =>
+                                    _buildLedgerTile(ctx, filtered[idx]),
+                              ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSummaryStrip(List<Map<String, dynamic>> items) {
+    var income = 0.0;
+    var expense = 0.0;
+    for (final item in items) {
+      final status = (item['status'] ?? '').toString().toLowerCase();
+      if (status == 'void' || status == 'voided') continue;
+      final amount = CurrencyFormatter.parse(item['amount']);
+      final isOutflow =
+          item['item_kind'] == 'expense' ||
+          item['type'] == 'refund' ||
+          item['direction'] == 'outflow';
+      if (isOutflow) {
+        expense += amount;
+      } else {
+        income += amount;
+      }
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        border: Border.all(color: AppColors.hairlineBorder),
+      ),
+      child: Row(
+        children: [
+          _buildSummaryItem('Pemasukan', income, AppColors.success),
+          const _SummaryDivider(),
+          _buildSummaryItem('Pengeluaran', expense, AppColors.danger),
+          const _SummaryDivider(),
+          _buildSummaryItem(
+            'Selisih Bersih',
+            income - expense,
+            AppColors.inkPrimary,
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildSummaryItem(String label, double value, Color color) {
+    return Expanded(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+                color: AppColors.inkMuted,
+              ),
+            ),
+            const SizedBox(height: 2),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                CurrencyFormatter.format(value),
+                maxLines: 1,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                  color: color,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -236,18 +341,21 @@ class _FinancialActivityLedgerScreenState
     return Padding(
       padding: const EdgeInsets.only(right: 8),
       child: FilterChip(
-        label: Text(
-          label,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-          ),
-        ),
+        label: Text(label),
         selected: isSelected,
-        selectedColor: AppColors.obsidian,
-        checkmarkColor: Colors.white,
+        showCheckmark: false,
+        selectedColor: AppColors.accentSoft,
+        backgroundColor: AppColors.canvas,
+        side: BorderSide(
+          color: isSelected ? AppColors.accentBorder : AppColors.hairlineBorder,
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.control),
+        ),
         labelStyle: TextStyle(
-          color: isSelected ? Colors.white : AppColors.textPrimary,
+          fontSize: 12,
+          fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+          color: isSelected ? AppColors.accent : AppColors.inkSecondary,
         ),
         onSelected: (sel) {
           if (sel) setState(() => _selectedType = key);
@@ -301,51 +409,60 @@ class _FinancialActivityLedgerScreenState
                 );
           }),
           const SizedBox(width: 8),
-          ActionChip(
-            avatar: const Icon(Icons.date_range_rounded, size: 14),
-            label: Text(
-              activeLabel != 'Hari Ini' &&
-                      activeLabel != 'Kemarin' &&
-                      activeLabel != 'Bulan Ini'
-                  ? activeLabel
-                  : 'Rentang Kustom',
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.bold,
-                color:
-                    (activeLabel != 'Hari Ini' &&
-                        activeLabel != 'Kemarin' &&
-                        activeLabel != 'Bulan Ini')
-                    ? Colors.white
-                    : AppColors.textPrimary,
-              ),
-            ),
-            backgroundColor:
-                (activeLabel != 'Hari Ini' &&
-                    activeLabel != 'Kemarin' &&
-                    activeLabel != 'Bulan Ini')
-                ? AppColors.obsidian
-                : AppColors.background,
-            onPressed: () async {
-              final picked = await showDateRangePicker(
-                context: context,
-                firstDate: DateTime(2024),
-                lastDate: DateTime.now().add(const Duration(days: 30)),
-              );
-              if (picked != null) {
-                final startStr = picked.start.toIso8601String().substring(
-                  0,
-                  10,
-                );
-                final endStr = picked.end.toIso8601String().substring(0, 10);
-                ref
-                    .read(posDateRangeProvider.notifier)
-                    .setDateRange(
-                      label: '$startStr s/d $endStr',
-                      startDate: startStr,
-                      endDate: endStr,
+          Builder(
+            builder: (_) {
+              final isCustom =
+                  activeLabel != 'Hari Ini' &&
+                  activeLabel != 'Kemarin' &&
+                  activeLabel != 'Bulan Ini';
+              return ActionChip(
+                avatar: Icon(
+                  Icons.date_range_rounded,
+                  size: 14,
+                  color: isCustom ? AppColors.accent : AppColors.inkSecondary,
+                ),
+                label: Text(isCustom ? activeLabel : 'Rentang Kustom'),
+                labelStyle: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: isCustom ? AppColors.accent : AppColors.inkSecondary,
+                ),
+                backgroundColor: isCustom
+                    ? AppColors.accentSoft
+                    : AppColors.canvas,
+                side: BorderSide(
+                  color: isCustom
+                      ? AppColors.accentBorder
+                      : AppColors.hairlineBorder,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppRadius.control),
+                ),
+                onPressed: () async {
+                  final picked = await showDateRangePicker(
+                    context: context,
+                    firstDate: DateTime(2024),
+                    lastDate: DateTime.now().add(const Duration(days: 30)),
+                  );
+                  if (picked != null) {
+                    final startStr = picked.start.toIso8601String().substring(
+                      0,
+                      10,
                     );
-              }
+                    final endStr = picked.end.toIso8601String().substring(
+                      0,
+                      10,
+                    );
+                    ref
+                        .read(posDateRangeProvider.notifier)
+                        .setDateRange(
+                          label: '$startStr s/d $endStr',
+                          startDate: startStr,
+                          endDate: endStr,
+                        );
+                  }
+                },
+              );
             },
           ),
         ],
@@ -355,17 +472,22 @@ class _FinancialActivityLedgerScreenState
 
   Widget _buildDateChip(String label, bool isSelected, VoidCallback onTap) {
     return ChoiceChip(
-      label: Text(
-        label,
-        style: TextStyle(
-          fontSize: 11,
-          fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-          color: isSelected ? Colors.white : AppColors.textPrimary,
-        ),
-      ),
+      label: Text(label),
       selected: isSelected,
-      selectedColor: AppColors.obsidian,
-      backgroundColor: AppColors.background,
+      showCheckmark: false,
+      selectedColor: AppColors.accentSoft,
+      backgroundColor: AppColors.canvas,
+      side: BorderSide(
+        color: isSelected ? AppColors.accentBorder : AppColors.hairlineBorder,
+      ),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.control),
+      ),
+      labelStyle: TextStyle(
+        fontSize: 11,
+        fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+        color: isSelected ? AppColors.accent : AppColors.inkSecondary,
+      ),
       onSelected: (_) => onTap(),
     );
   }
@@ -394,7 +516,9 @@ class _FinancialActivityLedgerScreenState
       barrierDismissible: false,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
           title: Row(
             children: [
               const Icon(Icons.receipt_long_rounded, color: AppColors.obsidian),
@@ -416,7 +540,10 @@ class _FinancialActivityLedgerScreenState
             children: [
               Text(
                 'Item: $title',
-                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                style: const TextStyle(
+                  fontWeight: FontWeight.w600,
+                  fontSize: 13,
+                ),
               ),
               const SizedBox(height: 14),
               const Text(
@@ -483,7 +610,9 @@ class _FinancialActivityLedgerScreenState
                       if (reason.length < 5) {
                         messenger.showSnackBar(
                           const SnackBar(
-                            content: Text('Alasan pembatalan minimal 5 karakter.'),
+                            content: Text(
+                              'Alasan pembatalan minimal 5 karakter.',
+                            ),
                             backgroundColor: AppColors.danger,
                           ),
                         );
@@ -566,17 +695,15 @@ class _FinancialActivityLedgerScreenState
     final sub = isExpense
         ? 'Sumber: ${item['payment_source'] == 'cash_drawer' ? 'Kas Laci' : 'Transfer'} • Oleh: ${item['requested_by_name'] ?? 'Staff'}'
         : 'Metode: ${(item['payment_method'] is Map ? item['payment_method']['name'] : item['payment_method']) ?? 'Tunai'} • Oleh: ${(item['cashier_name'] is Map ? item['cashier_name']['name'] : item['cashier_name']) ?? 'Kasir'}';
-    final timeStr =
-        item['transacted_at']?.toString().split('T').last.split('.').first ??
-        '';
+    final timeStr = _formatLedgerTime(item['transacted_at']);
 
     final isOutflow = isExpense || isRefund;
     final color = isVoid
-        ? AppColors.textMuted
+        ? AppColors.inkMuted
         : (isOutflow ? AppColors.danger : AppColors.success);
 
     return InkWell(
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(AppRadius.card),
       onTap: () {
         if (!isExpense && item['booking_id'] != null) {
           showModalBottomSheet(
@@ -590,29 +717,25 @@ class _FinancialActivityLedgerScreenState
         }
       },
       child: Container(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
           color: AppColors.surface,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: isVoid
-                ? AppColors.border
-                : (isOutflow
-                      ? AppColors.danger.withValues(alpha: 0.2)
-                      : AppColors.border),
-          ),
+          borderRadius: BorderRadius.circular(AppRadius.card),
+          border: Border.all(color: AppColors.hairlineBorder),
         ),
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Container(
-              padding: const EdgeInsets.all(10),
+              width: 40,
+              height: 40,
               decoration: BoxDecoration(
                 color: isVoid
                     ? AppColors.surfaceMuted
                     : (isOutflow
                           ? AppColors.dangerLight
                           : AppColors.successLight),
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(AppRadius.control),
               ),
               child: Icon(
                 isVoid
@@ -632,90 +755,138 @@ class _FinancialActivityLedgerScreenState
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        code,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 13,
-                          fontFamily: 'monospace',
-                        ),
-                      ),
-                      if (timeStr.isNotEmpty)
-                        Text(
-                          timeStr,
+                      Expanded(
+                        child: Text(
+                          code,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            fontSize: 10,
-                            color: AppColors.textMuted,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 12,
+                            fontFamily: 'monospace',
+                            color: AppColors.inkPrimary,
+                            fontFeatures: [FontFeature.tabularFigures()],
                           ),
                         ),
+                      ),
+                      if (timeStr.isNotEmpty) ...[
+                        const SizedBox(width: 8),
+                        Text(
+                          timeStr,
+                          maxLines: 1,
+                          style: const TextStyle(
+                            fontSize: 10,
+                            color: AppColors.inkMuted,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
                     ],
                   ),
-                  const SizedBox(height: 3),
+                  const SizedBox(height: 4),
                   Text(
                     title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontWeight: FontWeight.w700,
                       fontSize: 12,
-                      color: isVoid
-                          ? AppColors.textMuted
-                          : AppColors.textPrimary,
+                      color: isVoid ? AppColors.inkMuted : AppColors.inkPrimary,
                       decoration: isVoid ? TextDecoration.lineThrough : null,
                     ),
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    sub,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      color: AppColors.textMuted,
-                    ),
+                  const SizedBox(height: 6),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          sub,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 10.5,
+                            color: AppColors.inkMuted,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(
+                            '${isOutflow ? '-' : '+'}${CurrencyFormatter.format(amount)}',
+                            maxLines: 1,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 13,
+                              color: color,
+                              decoration: isVoid
+                                  ? TextDecoration.lineThrough
+                                  : null,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: isVoid
+                                  ? AppColors.surfaceMuted
+                                  : (isOutflow
+                                        ? AppColors.dangerLight
+                                        : AppColors.successLight),
+                              borderRadius: BorderRadius.circular(
+                                AppRadius.badge,
+                              ),
+                            ),
+                            child: Text(
+                              isVoid
+                                  ? 'VOID'
+                                  : (isExpense ? 'DISETUJUI' : 'BERHASIL'),
+                              style: TextStyle(
+                                fontSize: 9,
+                                fontWeight: FontWeight.w700,
+                                color: color,
+                                letterSpacing: 0.2,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
                 ],
               ),
-            ),
-            const SizedBox(width: 10),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  '${isOutflow ? '-' : '+'}${CurrencyFormatter.format(amount)}',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 13,
-                    color: color,
-                    decoration: isVoid ? TextDecoration.lineThrough : null,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: isVoid
-                        ? AppColors.surfaceMuted
-                        : (isOutflow
-                              ? AppColors.dangerLight
-                              : AppColors.successLight),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: Text(
-                    isVoid ? 'VOID' : (isExpense ? 'DISETUJUI' : 'BERHASIL'),
-                    style: TextStyle(
-                      fontSize: 9,
-                      fontWeight: FontWeight.bold,
-                      color: color,
-                    ),
-                  ),
-                ),
-              ],
             ),
           ],
         ),
       ),
     );
+  }
+
+  String _formatLedgerTime(dynamic value) {
+    final dt = DateFormatter.parseLocal(value);
+    if (dt == null) return '';
+    final now = DateTime.now();
+    final isToday =
+        dt.year == now.year && dt.month == now.month && dt.day == now.day;
+    final time = DateFormatter.formatTime(dt);
+    return isToday ? '$time WIB' : '${DateFormatter.formatDayMonth(dt)}, $time';
+  }
+}
+
+class _SummaryDivider extends StatelessWidget {
+  const _SummaryDivider();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(width: 1, height: 28, color: AppColors.hairlineBorder);
   }
 }

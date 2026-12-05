@@ -162,9 +162,10 @@ void main() {
         expect(find.text('Rp 35.000 / hari'), findsOneWidget);
         expect(find.text('Rp 300.000 / hari'), findsOneWidget);
 
-        // 2. Verify Single Action Row: Edit Tarif (left) and + Tambah Unit (right)
-        expect(find.widgetWithText(OutlinedButton, 'Edit Tarif'), findsNWidgets(4));
+        // 2. Verify single compact + Tambah Unit action and no visible Edit Tarif button clutter
+        expect(find.byIcon(Icons.more_vert_rounded), findsNWidgets(4));
         expect(find.widgetWithText(ElevatedButton, '+ Tambah Unit'), findsNWidgets(4));
+        expect(find.widgetWithText(OutlinedButton, 'Edit Tarif'), findsNothing);
         expect(find.text('Belum ada unit fisik terdaftar'), findsNWidgets(4));
 
         // 3. Verify old stacked buttons are removed
@@ -277,7 +278,7 @@ void main() {
         expect(tester.takeException(), isNull);
         expect(find.text('Sony Alpha A7 IV'), findsOneWidget);
         expect(find.text('Rp 250.000 / hari'), findsOneWidget);
-        expect(find.text('Edit Tarif'), findsWidgets);
+        expect(find.byIcon(Icons.more_vert_rounded), findsWidgets);
         expect(find.text('+ Tambah Unit'), findsWidgets);
       },
     );
@@ -292,7 +293,9 @@ void main() {
       await tester.pumpWidget(buildCatalogScreen(products: sampleProducts));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Edit Tarif').first);
+      await tester.tap(find.byIcon(Icons.more_vert_rounded).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Edit Tarif'));
       await tester.pumpAndSettle();
 
       expect(find.text('Edit Model & Tarif Sewa'), findsOneWidget);

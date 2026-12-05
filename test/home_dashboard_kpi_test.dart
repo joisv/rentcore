@@ -139,9 +139,16 @@ void main() {
       // Verify dashboard content rendered cleanly
       expect(find.text('STATUS INVENTARIS CABANG'), findsOneWidget);
       expect(find.text('RINGKASAN OPERASIONAL & KASIR HARI INI'), findsOneWidget);
-      expect(find.text('1 Unit Terlambat'), findsOneWidget);
-      expect(find.textContaining('Detail'), findsOneWidget);
-      expect(find.textContaining('Budi Siregar'), findsOneWidget);
+
+      // Top overdue alert banner is gone; the 4-metric grid and queue remain.
+      expect(find.text('1 Unit Terlambat'), findsNothing);
+      expect(find.textContaining('Budi Siregar'), findsNothing);
+      expect(find.text('Pendapatan'), findsOneWidget);
+      expect(find.text('Sewa Aktif'), findsOneWidget);
+      expect(find.text('Pengembalian'), findsOneWidget);
+      expect(find.text('Unit Tersedia'), findsOneWidget);
+      expect(find.text('1 terlambat • 2 hari ini'), findsOneWidget);
+      expect(find.text('Antrean Sewa Cabang'), findsOneWidget);
     });
 
     testWidgets('renders empty tenant fallback state without throwing exception', (tester) async {

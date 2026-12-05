@@ -144,14 +144,7 @@ class PosTransactionDetailSheet extends ConsumerWidget {
     final discount = CurrencyFormatter.parse(b['discount_amount']);
 
     double totalPaid = calculateNetRentalPaid(b);
-    double penaltyPaid = 0.0;
-    for (final p in payments) {
-      final pStatus = p['status']?.toString().toLowerCase();
-      if (pStatus == 'void' || pStatus == 'voided') continue;
-      if (p['type']?.toString().toLowerCase() == 'penalty') {
-        penaltyPaid += CurrencyFormatter.parse(p['amount']);
-      }
-    }
+    final penaltyPaid = calculatePenaltyPaid(b);
     if (totalPaid == 0 && isPaid) {
       totalPaid = totalBill;
     }

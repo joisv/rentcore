@@ -6,6 +6,7 @@ import '../../../../core/network/api_client.dart';
 import '../../../../core/utils/collateral_helper.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/date_formatter.dart';
+import '../../../../core/utils/idempotency_helper.dart';
 import '../../../../shared/widgets/collateral_picker_section.dart';
 import '../../../auth/providers/business_provider.dart';
 import '../../providers/booking_provider.dart';
@@ -50,8 +51,17 @@ class _CheckInHandoverSheetState extends ConsumerState<CheckInHandoverSheet> {
   int? _selectedUnitId;
   bool _isSubmitting = false;
   bool _keepOriginalEndAt = false;
+  String? _attemptKey;
 
   bool get _isFloating => widget.booking['asset_unit_id'] == null;
+
+  int? get _bookingBranchId {
+    final raw = widget.booking['affiliate_id'] ??
+        widget.booking['branch_id'] ??
+        (widget.booking['affiliate'] as Map?)?['id'];
+    if (raw is num) return raw.toInt();
+    return int.tryParse(raw?.toString() ?? '');
+  }
 
   DateTime? get _scheduledStartAt =>
       DateTime.tryParse(widget.booking['start_at']?.toString() ?? '')?.toLocal();
@@ -362,6 +372,7 @@ class _CheckInHandoverSheetState extends ConsumerState<CheckInHandoverSheet> {
     final resolved = _resolveHandoverCollateral();
     final collateralEnabled = resolved['enabled'] == true;
     final deposit = collateralEnabled ? resolved['deposit'] as double : 0.0;
+    _attemptKey ??= IdempotencyHelper.generateUuidV4();
 
     try {
       final res = await ref.read(bookingRepositoryProvider).checkInBooking(
@@ -381,7 +392,10 @@ class _CheckInHandoverSheetState extends ConsumerState<CheckInHandoverSheet> {
                 collateralEnabled && deposit > 0 ? deposit : null,
             startNow: _isEarlyPickup,
             keepOriginalEndAt: _isEarlyPickup && _keepOriginalEndAt,
+            idempotencyKey: _attemptKey,
+            branchId: _bookingBranchId,
           );
+      _attemptKey = null;
       if (!mounted) return;
       Navigator.pop(context);
       widget.onCompleted();

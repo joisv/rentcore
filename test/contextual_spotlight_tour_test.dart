@@ -477,12 +477,18 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        final resetAllFinder = find.byKey(const Key('menu_reset_all_screen_tours'));
+        final guidesRow = find.byKey(const Key('menu_help_guides'));
         await tester.scrollUntilVisible(
-          resetAllFinder,
+          guidesRow,
           200,
           scrollable: find.byType(Scrollable).first,
         );
+        await tester.ensureVisible(guidesRow);
+        await tester.pumpAndSettle();
+        await tester.tap(guidesRow);
+        await tester.pumpAndSettle();
+
+        final resetAllFinder = find.byKey(const Key('menu_reset_all_screen_tours'));
         expect(find.text('Putar Ulang Semua Panduan Layar'), findsOneWidget);
 
         await tester.tap(resetAllFinder);
