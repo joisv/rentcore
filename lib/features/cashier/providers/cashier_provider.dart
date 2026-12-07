@@ -91,6 +91,21 @@ final posDateRangeProvider =
       PosDateRangeNotifier.new,
     );
 
+/// Single-branch, today-only closing summary exclusively for the Kasir shift tab.
+/// Never reads `posDateRangeProvider` or `all_branches` so Omset filters cannot leak into drawer reconciliation.
+final cashierShiftSummaryProvider = FutureProvider.autoDispose
+    .family<Map<String, dynamic>, int?>((ref, branchId) async {
+      ref.watch(businessProvider.select((s) => s.activeBusinessId));
+      final repo = ref.watch(cashierRepositoryProvider);
+      final todayStr = DateTime.now().toIso8601String().substring(0, 10);
+      return repo.fetchClosingSummary(
+        branchId: branchId,
+        allBranches: false,
+        startDate: todayStr,
+        endDate: todayStr,
+      );
+    });
+
 final closingSummaryProvider = FutureProvider.autoDispose<Map<String, dynamic>>(
   (ref) async {
     final bizState = ref.watch(businessProvider);
@@ -162,6 +177,14 @@ final bookingDetailProvider = FutureProvider.autoDispose
       final repo = ref.watch(cashierRepositoryProvider);
       return repo.fetchBookingDetail(bookingId);
     });
+
+final bookingDetailByBranchProvider = FutureProvider.autoDispose
+    .family<Map<String, dynamic>, ({dynamic bookingId, int? branchId})>(
+      (ref, args) async {
+        final repo = ref.watch(cashierRepositoryProvider);
+        return repo.fetchBookingDetail(args.bookingId, branchId: args.branchId);
+      },
+    );
 
 final cashierExpensesProvider =
     FutureProvider.autoDispose<Map<String, dynamic>>((ref) async {

@@ -39,9 +39,11 @@ class RentCoreApp extends ConsumerWidget {
       title: 'SewaKasir',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
-      home: const AppConfigGateObserver(child: AuthRoutingGate()),
+      builder: (context, child) =>
+          AppConfigGateObserver(child: child ?? const SizedBox.shrink()),
+      home: const AuthRoutingGate(),
       routes: {
-        '/login': (context) => const AppConfigGateObserver(child: AuthRoutingGate()),
+        '/login': (context) => const AuthRoutingGate(),
       },
     );
   }

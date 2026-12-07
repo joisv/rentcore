@@ -152,6 +152,7 @@ class _FakeBookingRepository extends BookingRepository {
     dynamic bookingId, {
     bool startNow = false,
     bool keepOriginalEndAt = false,
+    int? branchId,
   }) async {
     return availableUnitsForCheckIn;
   }

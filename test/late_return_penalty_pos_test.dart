@@ -126,7 +126,10 @@ class _FakeCashierRepository extends CashierRepository {
   }
 
   @override
-  Future<Map<String, dynamic>> fetchBookingDetail(dynamic bookingId) async {
+  Future<Map<String, dynamic>> fetchBookingDetail(
+    dynamic bookingId, {
+    int? branchId,
+  }) async {
     return {
       'id': 2,
       'booking_code': 'BK-LATE-001',

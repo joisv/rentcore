@@ -54,7 +54,10 @@ class _FakeBookingRepo extends BookingRepository {
   }) async => bookings;
 
   @override
-  Future<Map<String, dynamic>> fetchBookingDetail(dynamic bookingId) async =>
+  Future<Map<String, dynamic>> fetchBookingDetail(
+    dynamic bookingId, {
+    int? branchId,
+  }) async =>
       bookings.firstWhere(
         (b) => b['id'].toString() == bookingId.toString(),
         orElse: () => bookings.first,
@@ -185,6 +188,7 @@ void main() {
             dashboardRepositoryProvider.overrideWithValue(_FakeDashboardRepo()),
             bookingRepositoryProvider.overrideWithValue(bookingRepo),
             bookingDetailProvider(701).overrideWith((ref) => Future.value(bookingWithAddons)),
+            bookingDetailProvider(702).overrideWith((ref) => Future.value(bookingWithoutAddons)),
             businessProvider.overrideWith(() => _TestBusinessNotifier()),
             authProvider.overrideWith(() => _TestAuthNotifier()),
           ],

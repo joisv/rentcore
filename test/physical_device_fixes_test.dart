@@ -128,6 +128,8 @@ class _RecordingCashierRepo extends CashierRepository {
     String? endDate,
     int? branchId,
     bool allBranches = false,
+    int page = 1,
+    int perPage = 50,
   }) async {
     historyCalls.add(branchId);
     return [
@@ -354,6 +356,7 @@ class _Paginated203BookingRepo extends BookingRepository {
   Future<Map<String, dynamic>> fetchAvailableReplacements(
     dynamic bookingId, {
     dynamic assetId,
+    int? branchId,
   }) async => mockReplacements;
 
   @override

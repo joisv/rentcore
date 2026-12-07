@@ -11,7 +11,11 @@ class _FakeExchangeBookingRepository extends BookingRepository {
   Map<String, dynamic>? lastPayload;
 
   @override
-  Future<Map<String, dynamic>> fetchAvailableReplacements(dynamic bookingId, {dynamic assetId}) async {
+  Future<Map<String, dynamic>> fetchAvailableReplacements(
+    dynamic bookingId, {
+    dynamic assetId,
+    int? branchId,
+  }) async {
     final isCoral = assetId == 2;
     return {
       'booking_id': 101,

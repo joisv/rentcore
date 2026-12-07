@@ -111,10 +111,13 @@ class _AddProductSheetState extends ConsumerState<AddProductSheet> {
         for (final t in tiers) {
           if (t is Map<String, dynamic>) {
             final pr = t['price'];
+            final rawPrice = pr?.toString().trim() ?? '';
             _rates.add(_RateItem(
               unit: t['duration_unit']?.toString() ?? 'day',
               value: (t['duration_value'] ?? 1).toString(),
-              price: pr != null ? (pr is num ? pr.toInt().toString() : pr.toString()) : '',
+              price: rawPrice.isNotEmpty
+                  ? CurrencyFormatter.parse(pr).round().toString()
+                  : '',
             ));
           }
         }

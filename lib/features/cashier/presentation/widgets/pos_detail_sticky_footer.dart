@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/network/api_client.dart';
 import '../../../../core/services/thermal_printer_service.dart';
 import '../../../../shared/widgets/thermal_receipt_preview_dialog.dart';
 import '../../../auth/providers/business_provider.dart';
@@ -38,7 +39,10 @@ class PosDetailStickyFooter extends ConsumerWidget {
       final receiptId =
           latestTx?['receipt_number'] ?? latestTx?['id'] ?? b['id'];
 
-      final receiptData = await repo.fetchReceipt(receiptId);
+      final receiptData = await repo.fetchReceipt(
+        receiptId,
+        branchId: RentalQueueActions.resolveBookingBranchId(b),
+      );
       if (!context.mounted) return;
 
       final bizState = ref.read(businessProvider);
@@ -63,7 +67,9 @@ class PosDetailStickyFooter extends ConsumerWidget {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Gagal mencetak struk: $e'),
+          content: Text(
+            'Gagal mencetak struk: ${ApiClient.extractErrorMessage(e)}',
+          ),
           backgroundColor: AppColors.danger,
         ),
       );

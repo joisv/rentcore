@@ -95,3 +95,31 @@ final readyAssetsAllBranchesProvider = FutureProvider.autoDispose<List<Map<Strin
   final repo = ref.watch(bookingRepositoryProvider);
   return repo.fetchAllReadyAssets();
 });
+
+final readyAddonAssetsProvider = FutureProvider.autoDispose.family<
+    List<Map<String, dynamic>>,
+    ({int? branchId, bool allBranches, String search})>((ref, args) async {
+  final bizState = ref.watch(businessProvider);
+  if (bizState.activeBusinessId == null || bizState.businesses.isEmpty) {
+    return [];
+  }
+  final effectiveBranchId = args.allBranches
+      ? null
+      : (args.branchId ?? bizState.activeBranchId);
+  if (!args.allBranches && effectiveBranchId == null) {
+    return [];
+  }
+  final repo = ref.watch(bookingRepositoryProvider);
+  final cancelToken = CancelToken();
+  ref.onDispose(() {
+    if (!cancelToken.isCancelled) {
+      cancelToken.cancel('Superseded by newer addon query');
+    }
+  });
+  return repo.fetchReadyAddons(
+    branchId: effectiveBranchId,
+    allBranches: args.allBranches,
+    search: args.search.trim().isEmpty ? null : args.search.trim(),
+    cancelToken: cancelToken,
+  );
+});

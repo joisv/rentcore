@@ -16,6 +16,7 @@ class InventoryFileParser {
   static const int maxUncompressedEntryBytes = 25 * 1024 * 1024; // 25 MB
   static const int maxImportRows = 2000;
   static const int maxImportUnits = 2000;
+  static const int maxImportColumns = 100;
 
   /// Parses a `.csv` or `.xlsx` file from raw bytes (or UTF-8 string for CSV).
   static List<BulkImportDraftItem> parseBytes({
@@ -49,13 +50,9 @@ class InventoryFileParser {
         'Ukuran konten Excel melebihi batas maksimum yang diizinkan.',
       );
     }
-    final content = file.content;
-    if (content.length > maxUncompressedEntryBytes) {
-      throw const FormatException(
-        'Ukuran konten Excel melebihi batas maksimum yang diizinkan.',
-      );
-    }
-    return utf8.decode(content, allowMalformed: true);
+    final output = _BoundedMemoryOutputStream(maxUncompressedEntryBytes);
+    file.writeContent(output, freeMemory: true);
+    return utf8.decode(output.toBytes(), allowMalformed: true);
   }
 
   /// Parses CSV text content (supporting both comma `,` and semicolon `;` delimiters)
@@ -123,6 +120,11 @@ class InventoryFileParser {
         final colIndex = refAttr != null
             ? (_columnIndexFromCellRef(refAttr) ?? sequentialCol)
             : sequentialCol;
+        if (colIndex > maxImportColumns) {
+          throw const FormatException(
+            'Jumlah kolom Excel melebihi batas maksimum 100 kolom.',
+          );
+        }
         sequentialCol = colIndex + 1;
         if (colIndex > maxCol) maxCol = colIndex;
 
@@ -690,4 +692,58 @@ class _HeaderColumnMap {
     this.conditionCol,
     this.quantityCol,
   });
+}
+
+class _BoundedMemoryOutputStream extends OutputStream {
+  final int maxBytes;
+  final OutputMemoryStream _inner = OutputMemoryStream();
+
+  _BoundedMemoryOutputStream(this.maxBytes)
+      : super(byteOrder: ByteOrder.littleEndian);
+
+  @override
+  int get length => _inner.length;
+
+  void _ensureWithinLimit(int incoming) {
+    if (_inner.length + incoming > maxBytes) {
+      throw const FormatException(
+        'Ukuran konten Excel melebihi batas maksimum yang diizinkan.',
+      );
+    }
+  }
+
+  @override
+  void clear() => _inner.clear();
+
+  @override
+  void flush() => _inner.flush();
+
+  @override
+  void writeByte(int value) {
+    _ensureWithinLimit(1);
+    _inner.writeByte(value);
+  }
+
+  @override
+  void writeBytes(List<int> bytes, {int? length}) {
+    final count = length ?? bytes.length;
+    if (count <= 0) return;
+    _ensureWithinLimit(count);
+    _inner.writeBytes(bytes, length: count);
+  }
+
+  @override
+  void writeStream(InputStream stream) {
+    const chunkSize = 64 * 1024;
+    while (!stream.isEOS) {
+      final chunk = stream.readBytes(chunkSize).toUint8List();
+      if (chunk.isEmpty) break;
+      writeBytes(chunk);
+    }
+  }
+
+  @override
+  Uint8List subset(int start, [int? end]) => _inner.subset(start, end);
+
+  Uint8List toBytes() => _inner.getBytes();
 }

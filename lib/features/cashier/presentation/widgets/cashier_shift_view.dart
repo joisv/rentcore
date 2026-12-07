@@ -9,6 +9,7 @@ import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/date_formatter.dart';
 import '../../../../core/widgets/skeleton_loading.dart';
 import '../../../../core/widgets/spotlight_tour_overlay.dart';
+import '../../../../shared/widgets/branch_target_dropdown.dart';
 import '../../../../shared/widgets/thermal_receipt_preview_dialog.dart';
 import '../../../auth/providers/auth_provider.dart';
 import '../../../auth/providers/business_provider.dart';
@@ -41,6 +42,7 @@ class _CashierShiftViewState extends ConsumerState<CashierShiftView> {
 
   Timer? _spotlightSettleTimer;
   bool _spotlightCheckScheduled = false;
+  int? _explicitBranchId;
 
   @override
   void initState() {
@@ -65,7 +67,22 @@ class _CashierShiftViewState extends ConsumerState<CashierShiftView> {
         ScreenTourManager.dismissActiveTour();
       }
     } else if (!_spotlightCheckScheduled) {
-      final closingAsync = ref.read(closingSummaryProvider);
+      final bizState = ref.read(businessProvider);
+      final posBranchFilter = ref.read(posFilterBranchIdProvider);
+      final activeBranches = bizState.activeBranches;
+      final hasValidExplicitBranch = _explicitBranchId != null &&
+          activeBranches.any(
+            (b) => parseEntityIntId(b['id']) == _explicitBranchId,
+          );
+      final int? effBranch = (posBranchFilter != null && posBranchFilter > 0)
+          ? posBranchFilter
+          : (!bizState.isConsolidated
+                ? bizState.activeBranchId
+                : (hasValidExplicitBranch ? _explicitBranchId : null));
+      if (bizState.isConsolidated && effBranch == null && activeBranches.isNotEmpty) {
+        return;
+      }
+      final closingAsync = ref.read(cashierShiftSummaryProvider(effBranch));
       _maybeScheduleCashierSpotlightTour(hasData: closingAsync.hasValue);
     }
   }
@@ -190,6 +207,16 @@ class _CashierShiftViewState extends ConsumerState<CashierShiftView> {
   }
 
   void _openAddExpenseModal(BuildContext context, int? branchId) {
+    final bizState = ref.read(businessProvider);
+    if (bizState.isConsolidated && branchId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Pilih cabang operasional terlebih dahulu.'),
+          backgroundColor: AppColors.danger,
+        ),
+      );
+      return;
+    }
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -197,6 +224,7 @@ class _CashierShiftViewState extends ConsumerState<CashierShiftView> {
       builder: (_) => AddBranchExpenseModal(
         branchId: branchId,
         onExpenseCreated: () {
+          ref.invalidate(cashierShiftSummaryProvider);
           ref.invalidate(closingSummaryProvider);
           ref.invalidate(cashierExpensesProvider);
           ref.invalidate(shiftHistoryProvider);
@@ -211,6 +239,16 @@ class _CashierShiftViewState extends ConsumerState<CashierShiftView> {
     double expectedCash,
     int? branchId,
   ) {
+    final bizState = ref.read(businessProvider);
+    if (bizState.isConsolidated && branchId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Pilih cabang operasional terlebih dahulu.'),
+          backgroundColor: AppColors.danger,
+        ),
+      );
+      return;
+    }
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -220,8 +258,10 @@ class _CashierShiftViewState extends ConsumerState<CashierShiftView> {
         expectedDrawerCash: expectedCash,
         branchId: branchId,
         onShiftUpdated: () {
+          ref.invalidate(cashierShiftSummaryProvider);
           ref.invalidate(closingSummaryProvider);
           ref.invalidate(currentShiftProvider);
+          ref.invalidate(currentShiftByBranchProvider);
           ref.invalidate(shiftHistoryProvider);
         },
       ),
@@ -230,31 +270,54 @@ class _CashierShiftViewState extends ConsumerState<CashierShiftView> {
 
   @override
   Widget build(BuildContext context) {
-    final closingAsync = ref.watch(closingSummaryProvider);
-    final currentShiftAsync = ref.watch(currentShiftProvider);
     final authState = ref.watch(authProvider);
     final bizState = ref.watch(businessProvider);
     final posBranchFilter = ref.watch(posFilterBranchIdProvider);
-    final int? effBranch = resolveEffectiveCashierBranchId(
-      bizState,
-      posBranchFilter,
-    );
+    final activeBranches = bizState.activeBranches;
+    final hasValidExplicitBranch = _explicitBranchId != null &&
+        activeBranches.any(
+          (b) => parseEntityIntId(b['id']) == _explicitBranchId,
+        );
+    final int? effBranch = (posBranchFilter != null && posBranchFilter > 0)
+        ? posBranchFilter
+        : (!bizState.isConsolidated
+              ? bizState.activeBranchId
+              : (hasValidExplicitBranch ? _explicitBranchId : null));
+    final bool needsExplicitBranchPicker =
+        widget.embedded &&
+        bizState.isConsolidated &&
+        (posBranchFilter == null || posBranchFilter == -1) &&
+        activeBranches.isNotEmpty;
+    final bool awaitingBranchSelection =
+        bizState.isConsolidated && effBranch == null && activeBranches.isNotEmpty;
+
+    final AsyncValue<Map<String, dynamic>> closingAsync = awaitingBranchSelection
+        ? const AsyncValue.data(<String, dynamic>{})
+        : ref.watch(cashierShiftSummaryProvider(effBranch));
+    final AsyncValue<Map<String, dynamic>> currentShiftAsync =
+        awaitingBranchSelection
+        ? const AsyncValue.data(<String, dynamic>{})
+        : ref.watch(currentShiftByBranchProvider(effBranch));
+
     final selectedBranchMap = effBranch != null
-        ? bizState.activeBranches
+        ? activeBranches
             .where((b) => parseEntityIntId(b['id']) == effBranch)
             .firstOrNull
         : null;
     final selectedBranchDisplayName =
         selectedBranchMap?['name']?.toString().trim() ?? '';
 
-    _maybeScheduleCashierSpotlightTour(hasData: closingAsync.hasValue);
+    _maybeScheduleCashierSpotlightTour(
+      hasData: !awaitingBranchSelection && closingAsync.hasValue,
+    );
 
     return ColoredBox(
       color: Colors.white,
       child: RefreshIndicator(
         onRefresh: () async {
-          ref.invalidate(closingSummaryProvider);
-          ref.invalidate(currentShiftProvider);
+          if (awaitingBranchSelection) return;
+          ref.invalidate(cashierShiftSummaryProvider(effBranch));
+          ref.invalidate(currentShiftByBranchProvider(effBranch));
         },
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -267,9 +330,30 @@ class _CashierShiftViewState extends ConsumerState<CashierShiftView> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (widget.embedded &&
+              if (needsExplicitBranchPicker)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                  child: Container(
+                    key: const Key('cashier_consolidated_branch_bar'),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF8FAFC),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                    ),
+                    child: BranchTargetDropdown(
+                      dropdownKey: const Key('cashier_shift_branch_dropdown'),
+                      label: 'Cabang Operasional Kasir *',
+                      hintText: 'Pilih cabang untuk kelola shift & kas laci...',
+                      branches: activeBranches,
+                      selectedBranchId: effBranch,
+                      onChanged: (val) => setState(() => _explicitBranchId = val),
+                    ),
+                  ),
+                )
+              else if (widget.embedded &&
                   bizState.isConsolidated &&
-                  bizState.activeBranches.isNotEmpty)
+                  activeBranches.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                   child: Container(
@@ -312,6 +396,44 @@ class _CashierShiftViewState extends ConsumerState<CashierShiftView> {
                     ),
                   ),
                 ),
+              if (awaitingBranchSelection)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: ReportHairlineCard(
+                    child: const Padding(
+                      padding: EdgeInsets.all(20),
+                      child: Column(
+                        children: [
+                          Icon(
+                            Icons.storefront_outlined,
+                            size: 32,
+                            color: Color(0xFF64748B),
+                          ),
+                          SizedBox(height: 10),
+                          Text(
+                            'Pilih Cabang Operasional',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF0F172A),
+                            ),
+                          ),
+                          SizedBox(height: 4),
+                          Text(
+                            'Rekonsiliasi laci kas, buka/tutup shift, dan catat kas keluar hanya berlaku per cabang. Pilih cabang spesifik di atas terlebih dahulu.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: Color(0xFF64748B),
+                              height: 1.4,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                )
+              else
               closingAsync.when(
                 loading: () => const Padding(
                   padding: EdgeInsets.symmetric(horizontal: 16),
@@ -339,7 +461,8 @@ class _CashierShiftViewState extends ConsumerState<CashierShiftView> {
                         TextButton.icon(
                           icon: const Icon(Icons.refresh_rounded, size: 16),
                           label: const Text('Coba Lagi'),
-                          onPressed: () => ref.refresh(closingSummaryProvider),
+                          onPressed: () =>
+                              ref.refresh(cashierShiftSummaryProvider(effBranch)),
                         ),
                       ],
                     ),

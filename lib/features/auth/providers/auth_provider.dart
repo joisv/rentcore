@@ -363,8 +363,10 @@ class AuthNotifier extends Notifier<AuthState> {
     ref.invalidate(currentShiftProvider);
     ref.invalidate(currentShiftByBranchProvider);
     ref.invalidate(closingSummaryProvider);
+    ref.invalidate(cashierShiftSummaryProvider);
     ref.invalidate(cashierBookingsProvider);
     ref.invalidate(bookingDetailProvider);
+    ref.invalidate(bookingDetailByBranchProvider);
     ref.invalidate(cashierExpensesProvider);
     if (ref.exists(shiftHistoryDateRangeProvider)) {
       try { ref.read(shiftHistoryDateRangeProvider.notifier).reset(); } catch (_) {}
@@ -390,6 +392,7 @@ class AuthNotifier extends Notifier<AuthState> {
     ref.invalidate(readyAssetsProvider);
     ref.invalidate(readyAssetsByBranchProvider);
     ref.invalidate(readyAssetsAllBranchesProvider);
+    ref.invalidate(readyAddonAssetsProvider);
     if (ref.exists(bookingFilterStatusProvider)) {
       try { ref.read(bookingFilterStatusProvider.notifier).setFilter('rented'); } catch (_) {}
     }

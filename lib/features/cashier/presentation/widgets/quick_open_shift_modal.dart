@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/utils/currency_formatter.dart';
+import '../../../../core/utils/idempotency_helper.dart';
 import '../../providers/cashier_provider.dart';
 
 /// Clean in-place modal bottom sheet for cashiers to quickly open an active shift
@@ -13,11 +14,7 @@ class QuickOpenShiftModal extends ConsumerStatefulWidget {
   final int? branchId;
   final VoidCallback? onShiftOpened;
 
-  const QuickOpenShiftModal({
-    super.key,
-    this.branchId,
-    this.onShiftOpened,
-  });
+  const QuickOpenShiftModal({super.key, this.branchId, this.onShiftOpened});
 
   /// Helper static method to display this modal bottom sheet cleanly.
   static Future<bool?> show(
@@ -29,15 +26,14 @@ class QuickOpenShiftModal extends ConsumerStatefulWidget {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => QuickOpenShiftModal(
-        branchId: branchId,
-        onShiftOpened: onShiftOpened,
-      ),
+      builder: (_) =>
+          QuickOpenShiftModal(branchId: branchId, onShiftOpened: onShiftOpened),
     );
   }
 
   @override
-  ConsumerState<QuickOpenShiftModal> createState() => _QuickOpenShiftModalState();
+  ConsumerState<QuickOpenShiftModal> createState() =>
+      _QuickOpenShiftModalState();
 }
 
 class _QuickOpenShiftModalState extends ConsumerState<QuickOpenShiftModal> {
@@ -47,6 +43,7 @@ class _QuickOpenShiftModalState extends ConsumerState<QuickOpenShiftModal> {
 
   bool _isLoading = false;
   String? _errorMessage;
+  String? _openShiftIdempotencyKey;
 
   static const List<double> _quickAmounts = [0, 100000, 250000, 500000];
 
@@ -80,7 +77,9 @@ class _QuickOpenShiftModalState extends ConsumerState<QuickOpenShiftModal> {
       return;
     }
     final val = double.tryParse(cleanDigits) ?? 0.0;
-    final formatted = CurrencyFormatter.format(val).replaceAll('Rp ', '').trim();
+    final formatted = CurrencyFormatter.format(val)
+        .replaceAll('Rp ', '')
+        .trim();
     _floatController.value = TextEditingValue(
       text: formatted,
       selection: TextSelection.collapsed(offset: formatted.length),
@@ -115,12 +114,16 @@ class _QuickOpenShiftModalState extends ConsumerState<QuickOpenShiftModal> {
         openingCashFloat: rawFloat,
         branchId: widget.branchId,
         notes: 'Dibuka via Quick-Open dari Layar Pembayaran',
+        idempotencyKey: _openShiftIdempotencyKey ??=
+            IdempotencyHelper.generateUuidV4(),
       );
+      _openShiftIdempotencyKey = null;
 
       if (!mounted) return;
 
       ref.invalidate(currentShiftProvider);
       ref.invalidate(closingSummaryProvider);
+      ref.invalidate(cashierShiftSummaryProvider);
       ref.invalidate(shiftHistoryProvider);
       if (widget.branchId != null) {
         ref.invalidate(currentShiftByBranchProvider(widget.branchId));
@@ -132,7 +135,9 @@ class _QuickOpenShiftModalState extends ConsumerState<QuickOpenShiftModal> {
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Shift kasir berhasil dibuka! Silakan lanjutkan konfirmasi pembayaran.'),
+          content: Text(
+            'Shift kasir berhasil dibuka! Silakan lanjutkan konfirmasi pembayaran.',
+          ),
           backgroundColor: AppColors.success,
         ),
       );
@@ -205,7 +210,11 @@ class _QuickOpenShiftModalState extends ConsumerState<QuickOpenShiftModal> {
                     ),
                   ),
                   IconButton(
-                    icon: const Icon(Icons.close_rounded, size: 20, color: Colors.grey),
+                    icon: const Icon(
+                      Icons.close_rounded,
+                      size: 20,
+                      color: Colors.grey,
+                    ),
                     splashRadius: 18,
                     padding: EdgeInsets.zero,
                     constraints: const BoxConstraints(),
@@ -230,7 +239,11 @@ class _QuickOpenShiftModalState extends ConsumerState<QuickOpenShiftModal> {
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.error_outline_rounded, color: Color(0xFFDC2626), size: 18),
+                      const Icon(
+                        Icons.error_outline_rounded,
+                        color: Color(0xFFDC2626),
+                        size: 18,
+                      ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
@@ -280,7 +293,10 @@ class _QuickOpenShiftModalState extends ConsumerState<QuickOpenShiftModal> {
                   ),
                   filled: true,
                   fillColor: const Color(0xFFF8FAFC),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 14,
+                  ),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(8),
                     borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
@@ -291,7 +307,10 @@ class _QuickOpenShiftModalState extends ConsumerState<QuickOpenShiftModal> {
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(8),
-                    borderSide: const BorderSide(color: Color(0xFF18181B), width: 1.5),
+                    borderSide: const BorderSide(
+                      color: Color(0xFF18181B),
+                      width: 1.5,
+                    ),
                   ),
                 ),
                 validator: (val) {
@@ -311,8 +330,11 @@ class _QuickOpenShiftModalState extends ConsumerState<QuickOpenShiftModal> {
                 children: _quickAmounts.map((amt) {
                   final label = amt == 0
                       ? 'Rp 0'
-                      : CurrencyFormatter.format(amt).replaceAll('Rp ', '').trim();
-                  final currentVal = double.tryParse(
+                      : CurrencyFormatter.format(amt)
+                            .replaceAll('Rp ', '')
+                            .trim();
+                  final currentVal =
+                      double.tryParse(
                         _floatController.text.replaceAll(RegExp(r'[^0-9]'), ''),
                       ) ??
                       0.0;
@@ -324,15 +346,21 @@ class _QuickOpenShiftModalState extends ConsumerState<QuickOpenShiftModal> {
                     onSelected: (_) => _setQuickAmount(amt),
                     labelStyle: TextStyle(
                       fontSize: 11,
-                      fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                      color: isSelected ? Colors.white : const Color(0xFF334155),
+                      fontWeight: isSelected
+                          ? FontWeight.bold
+                          : FontWeight.w500,
+                      color: isSelected
+                          ? Colors.white
+                          : const Color(0xFF334155),
                     ),
                     selectedColor: const Color(0xFF18181B),
                     backgroundColor: const Color(0xFFF1F5F9),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(8),
                       side: BorderSide(
-                        color: isSelected ? const Color(0xFF18181B) : const Color(0xFFE2E8F0),
+                        color: isSelected
+                            ? const Color(0xFF18181B)
+                            : const Color(0xFFE2E8F0),
                       ),
                     ),
                     visualDensity: VisualDensity.compact,
@@ -349,17 +377,23 @@ class _QuickOpenShiftModalState extends ConsumerState<QuickOpenShiftModal> {
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF18181B),
                   foregroundColor: Colors.white,
-                  disabledBackgroundColor: const Color(0xFF18181B).withValues(alpha: 0.5),
+                  disabledBackgroundColor: const Color(0xFF18181B)
+                      .withValues(alpha: 0.5),
                   disabledForegroundColor: Colors.white.withValues(alpha: 0.7),
                   minimumSize: const Size.fromHeight(48),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
                   elevation: 0,
                 ),
                 child: _isLoading
                     ? const SizedBox(
                         height: 20,
                         width: 20,
-                        child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                        child: CircularProgressIndicator(
+                          color: Colors.white,
+                          strokeWidth: 2,
+                        ),
                       )
                     : const Text(
                         'Buka Shift & Lanjutkan Bayar',

@@ -80,6 +80,7 @@ class _DurationAdjustmentSheetBodyState
   bool _isVoucherFeedbackError = false;
   String? _submitIdempotencyKey;
   String? _submitAttemptSignature;
+  int _voucherValidationSeq = 0;
 
   final _pinController = TextEditingController();
   final _reasonController = TextEditingController();
@@ -131,18 +132,23 @@ class _DurationAdjustmentSheetBodyState
             .trim()
             .toUpperCase();
     if (codeToValidate.isEmpty || targetSubtotal <= 0) {
+      _voucherValidationSeq++;
       setState(() {
         _appliedVoucherCode = null;
         _appliedVoucherId = null;
         _appliedVoucherDiscount = 0.0;
         _voucherFeedbackMessage = null;
         _isVoucherFeedbackError = false;
+        _isValidatingVoucher = false;
       });
       return;
     }
 
+    final seq = ++_voucherValidationSeq;
     setState(() {
       _isValidatingVoucher = true;
+      // Drop the previous subtotal's discount so a stale value can never be submitted.
+      _appliedVoucherDiscount = 0.0;
       _voucherFeedbackMessage = null;
       _isVoucherFeedbackError = false;
     });
@@ -155,7 +161,7 @@ class _DurationAdjustmentSheetBodyState
         branchId: _rawBranchId,
         customerId: _rawCustomerId,
       );
-      if (!mounted) return;
+      if (!mounted || seq != _voucherValidationSeq) return;
       final calcDiscount = CurrencyFormatter.parse(
         result['calculated_discount'] ?? result['discount_amount'] ?? 0,
       );
@@ -174,7 +180,7 @@ class _DurationAdjustmentSheetBodyState
         _isValidatingVoucher = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || seq != _voucherValidationSeq) return;
       final readableError = ApiClient.extractErrorMessage(
         e,
         fallback: e.toString().replaceAll('Exception: ', ''),
@@ -874,14 +880,17 @@ class _DurationAdjustmentSheetBodyState
                   key: const Key('extension_voucher_remove_button'),
                   onTap: _isSubmitting
                       ? null
-                      : () => setState(() {
-                          _appliedVoucherCode = null;
-                          _appliedVoucherId = null;
-                          _appliedVoucherDiscount = 0.0;
-                          _voucherFeedbackMessage = null;
-                          _isVoucherFeedbackError = false;
-                          _voucherController.clear();
-                        }),
+                      : () {
+                          _voucherValidationSeq++;
+                          setState(() {
+                            _appliedVoucherCode = null;
+                            _appliedVoucherId = null;
+                            _appliedVoucherDiscount = 0.0;
+                            _voucherFeedbackMessage = null;
+                            _isVoucherFeedbackError = false;
+                            _voucherController.clear();
+                          });
+                        },
                   borderRadius: BorderRadius.circular(8),
                   child: Container(
                     padding: const EdgeInsets.symmetric(
@@ -1295,7 +1304,7 @@ class _DurationAdjustmentSheetBodyState
                       ),
                       elevation: 0,
                     ),
-                    onPressed: _isSubmitting
+                    onPressed: (_isSubmitting || _isValidatingVoucher)
                         ? null
                         : () => _submitFreeVoucherExtension(
                             activeTarget,
@@ -1332,7 +1341,7 @@ class _DurationAdjustmentSheetBodyState
                       ),
                       elevation: 0,
                     ),
-                    onPressed: _isSubmitting
+                    onPressed: (_isSubmitting || _isValidatingVoucher)
                         ? null
                         : () => _proceedToExtensionPayment(
                             activeTarget,
@@ -1365,7 +1374,7 @@ class _DurationAdjustmentSheetBodyState
                         borderRadius: BorderRadius.circular(12),
                       ),
                     ),
-                    onPressed: _isSubmitting
+                    onPressed: (_isSubmitting || _isValidatingVoucher)
                         ? null
                         : () => _confirmAndSubmitPayLaterExtension(
                             activeTarget,

@@ -124,6 +124,7 @@ class _PosVoidTransactionDialogState
       final messenger = ScaffoldMessenger.of(context);
       Navigator.pop(context);
       container.invalidate(bookingDetailProvider(widget.bookingId));
+      container.invalidate(bookingDetailByBranchProvider);
       RentalQueueActions.invalidatePostTransactionProvidersWithContainer(
         container,
       );

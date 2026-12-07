@@ -34,21 +34,96 @@ class TransfersScreen extends ConsumerStatefulWidget {
 }
 
 class _TransfersScreenState extends ConsumerState<TransfersScreen> {
+  static const int _pageSize = 50;
+
+  final List<Map<String, dynamic>> _extraTransfers = [];
+  int _currentPage = 1;
+  bool? _hasMore;
+  bool _isLoadingMore = false;
+  String? _lastScopeKey;
+
+  void _resetPagination() {
+    _extraTransfers.clear();
+    _currentPage = 1;
+    _hasMore = null;
+    _isLoadingMore = false;
+  }
+
   void _invalidateAllInventoryAndTransfers() {
+    _resetPagination();
     ref.invalidate(transfersListProvider);
     RentalQueueActions.invalidatePostTransactionProviders(ref);
+  }
+
+  Future<void> _loadMoreTransfers(
+    List<Map<String, dynamic>> pageOneTransfers,
+  ) async {
+    if (_isLoadingMore || _hasMore == false) return;
+    setState(() => _isLoadingMore = true);
+    try {
+      final bizState = ref.read(businessProvider);
+      final direction = ref.read(selectedTransferDirectionProvider);
+      final status = ref.read(selectedTransferStatusProvider);
+      final repo = ref.read(transferRepositoryProvider);
+
+      final nextPage = _currentPage + 1;
+      final res = await repo.fetchTransfersPaginated(
+        direction: direction == 'all' ? null : direction,
+        status: status,
+        branchId: bizState.activeBranchId,
+        allBranches: bizState.isConsolidated,
+        page: nextPage,
+        perPage: _pageSize,
+      );
+      if (!mounted) return;
+
+      final existingIds = <dynamic>{
+        for (final t in pageOneTransfers)
+          if (t['id'] != null) t['id'],
+        for (final t in _extraTransfers)
+          if (t['id'] != null) t['id'],
+      };
+      final uniqueNew = res.items.where((item) {
+        final id = item['id'];
+        return id == null || existingIds.add(id);
+      }).toList();
+
+      setState(() {
+        _currentPage = nextPage;
+        _hasMore = res.hasMore && uniqueNew.isNotEmpty;
+        _extraTransfers.addAll(uniqueNew);
+        _isLoadingMore = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isLoadingMore = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Gagal memuat mutasi lainnya: ${ApiClient.extractErrorMessage(e)}',
+          ),
+          backgroundColor: AppColors.danger,
+        ),
+      );
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final selectedDirection = ref.watch(selectedTransferDirectionProvider);
     final selectedStatus = ref.watch(selectedTransferStatusProvider);
+    final bizState = ref.watch(businessProvider);
+    final scopeKey =
+        '${bizState.activeBusinessId}|${bizState.activeBranchId}|$selectedDirection|$selectedStatus';
+    if (_lastScopeKey != null && _lastScopeKey != scopeKey) {
+      _resetPagination();
+    }
+    _lastScopeKey = scopeKey;
+
     final transfersAsync = ref.watch(transfersListProvider);
 
     final authState = ref.watch(authProvider);
     final currentUserId = authState.user?['id']?.toString();
-
-    final bizState = ref.watch(businessProvider);
     final currentBiz = bizState.businesses
         .whereType<Map>()
         .where(
@@ -91,7 +166,10 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
               size: 22,
             ),
             tooltip: 'Segarkan',
-            onPressed: () => ref.invalidate(transfersListProvider),
+            onPressed: () {
+              setState(_resetPagination);
+              ref.invalidate(transfersListProvider);
+            },
           ),
         ],
       ),
@@ -213,14 +291,62 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
                   );
                 }
 
+                final seenIds = <dynamic>{};
+                final allTransfers = <Map<String, dynamic>>[];
+                for (final t in [...transfers, ..._extraTransfers]) {
+                  final id = t['id'];
+                  if (id == null || seenIds.add(id)) {
+                    allTransfers.add(t);
+                  }
+                }
+                final showLoadMore =
+                    _hasMore == true ||
+                    (_hasMore == null && transfers.length >= _pageSize);
+
                 return RefreshIndicator(
-                  onRefresh: () async => ref.invalidate(transfersListProvider),
+                  onRefresh: () async {
+                    setState(_resetPagination);
+                    ref.invalidate(transfersListProvider);
+                  },
                   child: ListView.separated(
                     padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
-                    itemCount: transfers.length,
+                    itemCount: allTransfers.length + (showLoadMore ? 1 : 0),
                     separatorBuilder: (_, index) => const SizedBox(height: 12),
                     itemBuilder: (context, index) {
-                      final item = transfers[index];
+                      if (index == allTransfers.length) {
+                        return OutlinedButton(
+                          key: const Key('transfers_load_more_button'),
+                          onPressed: _isLoadingMore
+                              ? null
+                              : () => _loadMoreTransfers(transfers),
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(double.infinity, 44),
+                            backgroundColor: Colors.white,
+                            foregroundColor: const Color(0xFF0F172A),
+                            side: const BorderSide(color: Color(0xFFE2E8F0)),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                          child: _isLoadingMore
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Color(0xFF0F172A),
+                                  ),
+                                )
+                              : const Text(
+                                  'Muat Lebih Banyak',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                        );
+                      }
+                      final item = allTransfers[index];
                       return _buildTransferCard(context, item, currentUserId, isOwner);
                     },
                   ),

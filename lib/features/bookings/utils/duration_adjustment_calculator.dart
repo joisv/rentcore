@@ -141,7 +141,10 @@ double calculateBookingRemainingBalance(Map<String, dynamic> booking) {
   }
 
   final totalBill = CurrencyFormatter.parse(
-    booking['total_bill'] ?? booking['total_price'] ?? 0,
+    booking['total_bill'] ??
+        booking['total_amount'] ??
+        booking['total_price'] ??
+        0,
   );
   if (totalBill <= 0) return 0.0;
 

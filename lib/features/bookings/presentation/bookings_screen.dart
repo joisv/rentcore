@@ -20,7 +20,6 @@ import 'direct_rental_screen.dart';
 import 'exchange_history_sheet.dart';
 import 'exchange_wizard_screen.dart';
 import 'rental_queue_actions.dart';
-import 'return_wizard_screen.dart';
 
 IconData _getItemCategoryIcon({
   Map<String, dynamic>? model,
@@ -639,7 +638,8 @@ class _BookingsScreenState extends ConsumerState<BookingsScreen> {
                       final graceAt = DateFormatter.parseLocal(
                         item['grace_extended_until'] ?? item['grace_expires_at'],
                       );
-                      final isReturned = statusLower == 'returned';
+                      final isReturned = statusLower == 'returned' ||
+                          statusLower == 'completed';
                       final isNoShow = statusLower == 'no_show' ||
                           statusLower == 'expired' ||
                           statusLower == 'cancelled';
@@ -1732,16 +1732,14 @@ class _BookingsScreenState extends ConsumerState<BookingsScreen> {
                                         ),
                                         elevation: 0,
                                       ),
-                                      onPressed: () {
-                                        Navigator.push(
-                                          context,
-                                          MaterialPageRoute(
-                                            builder: (_) => ReturnWizardScreen(
-                                              booking: item,
-                                            ),
+                                      onPressed: () =>
+                                          RentalQueueActions.openReturnWizard(
+                                            context,
+                                            ref,
+                                            item,
+                                            onRefresh: () =>
+                                                ref.invalidate(bookingsListProvider),
                                           ),
-                                        );
-                                      },
                                       child: const Text(
                                         'Kembalikan',
                                         style: TextStyle(

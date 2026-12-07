@@ -74,7 +74,11 @@ class _FakePolishBookingRepository extends BookingRepository {
   }
 
   @override
-  Future<Map<String, dynamic>> fetchAvailableReplacements(dynamic bookingId, {dynamic assetId}) async {
+  Future<Map<String, dynamic>> fetchAvailableReplacements(
+    dynamic bookingId, {
+    dynamic assetId,
+    int? branchId,
+  }) async {
     return {
       'booking_id': 501,
       'booking_code': 'RC-261128-0001-PCQ',

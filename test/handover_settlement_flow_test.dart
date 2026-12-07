@@ -149,6 +149,7 @@ class _FakeHandoverBookingRepository extends BookingRepository {
     dynamic bookingId, {
     bool startNow = false,
     bool keepOriginalEndAt = false,
+    int? branchId,
   }) async => [
     {
       'id': 33,

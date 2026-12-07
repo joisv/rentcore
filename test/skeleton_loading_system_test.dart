@@ -312,7 +312,9 @@ void main() {
         ProviderScope(
           overrides: [
             closingSummaryProvider.overrideWith((ref) => Completer<Map<String, dynamic>>().future),
+            cashierShiftSummaryProvider.overrideWith((ref, _) => Completer<Map<String, dynamic>>().future),
             currentShiftProvider.overrideWith((ref) => Completer<Map<String, dynamic>>().future),
+            currentShiftByBranchProvider.overrideWith((ref, _) => Completer<Map<String, dynamic>>().future),
             shiftHistoryProvider.overrideWith((ref) => Completer<List<Map<String, dynamic>>>().future),
           ],
           child: const MaterialApp(

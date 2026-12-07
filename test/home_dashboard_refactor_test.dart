@@ -64,7 +64,10 @@ class _FakeBookingRepoForDashboard extends BookingRepository {
   }
 
   @override
-  Future<Map<String, dynamic>> fetchBookingDetail(dynamic bookingId) async {
+  Future<Map<String, dynamic>> fetchBookingDetail(
+    dynamic bookingId, {
+    int? branchId,
+  }) async {
     return bookings.firstWhere(
       (b) => b['id'] == bookingId || b['booking_code'] == bookingId,
       orElse: () => <String, dynamic>{},

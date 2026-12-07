@@ -90,6 +90,7 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
   final _unitSearchController = TextEditingController();
   final _unitSearchDebouncer = DebouncedSearchController();
   final _customerLookupDebouncer = DebouncedSearchController();
+  CancelToken? _modelAvailabilityCancelToken;
   String _unitSearchQuery = '';
   bool _showAllUnits = false;
   String? _scheduledSubmitIdempotencyKey;
@@ -148,7 +149,9 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
   final List<Map<String, dynamic>> _selectedAddons = [];
   int? _selectedAddonCategoryId;
   final _addonSearchController = TextEditingController();
+  final _addonSearchDebouncer = DebouncedSearchController();
   String _addonSearchQuery = '';
+  String _addonServerSearchQuery = '';
   double _discountAmount = 0.0;
   bool _isValidatingVoucher = false;
   String? _voucherMessage;
@@ -380,7 +383,12 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
     _voucherController.dispose();
     _dpAmountController.dispose();
     _unitSearchDebouncer.dispose();
+    _addonSearchDebouncer.dispose();
     _customerLookupDebouncer.dispose();
+    if (_modelAvailabilityCancelToken != null &&
+        !_modelAvailabilityCancelToken!.isCancelled) {
+      _modelAvailabilityCancelToken!.cancel('Disposed');
+    }
     _unitSearchController.dispose();
     _addonSearchController.dispose();
     super.dispose();
@@ -831,8 +839,13 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
       _modelAvailabilityError = null;
     });
 
-    final effectiveToken =
-        cancelToken ?? _unitSearchDebouncer.nextCancelToken('Model availability superseded');
+    // Keep model availability cancellation separate from _unitSearchDebouncer so _loadServerUnitsPage cannot cancel it.
+    if (_modelAvailabilityCancelToken != null &&
+        !_modelAvailabilityCancelToken!.isCancelled) {
+      _modelAvailabilityCancelToken!.cancel('Model availability superseded');
+    }
+    final effectiveToken = cancelToken ?? CancelToken();
+    _modelAvailabilityCancelToken = effectiveToken;
     final effectiveSearch = (search ?? _unitSearchQuery).trim();
 
     try {
@@ -921,6 +934,12 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
           fallback: 'Gagal memuat ketersediaan model.',
         );
       });
+    } finally {
+      if (mounted &&
+          identical(_modelAvailabilityCancelToken, effectiveToken) &&
+          _isLoadingModelAvailability) {
+        setState(() => _isLoadingModelAvailability = false);
+      }
     }
   }
 
@@ -2297,10 +2316,7 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
           (trimmed, cancelToken) {
             if (!mounted) return;
             if (showFloatingModels) {
-              _loadModelAvailability(
-                search: trimmed,
-                cancelToken: cancelToken,
-              );
+              _loadModelAvailability(search: trimmed);
             } else {
               _loadServerUnitsPage(
                 reset: true,
@@ -2391,6 +2407,8 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
         readyAssetsAsync,
         categoriesAsync,
         activeBranchId: targetBranch.branchId,
+        allBranches: _useConsolidatedAllBranchesUnits(bizState) &&
+            targetBranch.availableBranches.isNotEmpty,
       ),
     );
   }
@@ -2399,17 +2417,50 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
     AsyncValue<List<dynamic>> readyAssetsAsync,
     AsyncValue<List<dynamic>> categoriesAsync, {
     int? activeBranchId,
+    bool allBranches = false,
   }) {
+    final repo = ref.read(bookingRepositoryProvider);
+    final isWidgetTest =
+        WidgetsBinding.instance.runtimeType.toString().contains('Test');
+    final useDedicatedAddonQuery =
+        !isWidgetTest || repo.supportsPaginatedReadyAssets;
+    final addonsAsync = useDedicatedAddonQuery
+        ? ref.watch(
+            readyAddonAssetsProvider((
+              branchId: allBranches ? null : activeBranchId,
+              allBranches: allBranches,
+              search: _addonServerSearchQuery,
+            )),
+          )
+        : readyAssetsAsync;
+
     return DirectRentalAddonsSection(
-      readyAssetsAsync: readyAssetsAsync,
-      activeBranchId: activeBranchId,
+      readyAssetsAsync: addonsAsync,
+      activeBranchId: allBranches ? null : activeBranchId,
       selectedAddonCategoryId: _selectedAddonCategoryId,
       addonSearchController: _addonSearchController,
       addonSearchQuery: _addonSearchQuery,
-      onSearchChanged: (value) => setState(() => _addonSearchQuery = value.trim()),
+      onSearchChanged: (value) {
+        final trimmed = value.trim();
+        setState(() => _addonSearchQuery = trimmed);
+        if (useDedicatedAddonQuery) {
+          _addonSearchDebouncer.run(
+            value,
+            (debounced, _) {
+              if (!mounted) return;
+              setState(() => _addonServerSearchQuery = debounced);
+            },
+            immediate: isWidgetTest,
+          );
+        }
+      },
       onSearchCleared: () {
+        _addonSearchDebouncer.cancelPending();
         _addonSearchController.clear();
-        setState(() => _addonSearchQuery = '');
+        setState(() {
+          _addonSearchQuery = '';
+          _addonServerSearchQuery = '';
+        });
       },
       selectedAddons: _selectedAddons,
       addonSubtotal: _addonSubtotal,

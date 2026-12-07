@@ -33,7 +33,10 @@ final selectedTransferStatusProvider = NotifierProvider<TransferStatusNotifier, 
 );
 
 final transfersListProvider = FutureProvider.autoDispose<List<Map<String, dynamic>>>((ref) async {
-  ref.watch(businessProvider.select((s) => (s.activeBusinessId, s.activeBranchId)));
+  final bizState = ref.watch(businessProvider);
+  if (bizState.activeBusinessId == null) {
+    return const [];
+  }
   final repo = ref.watch(transferRepositoryProvider);
   final direction = ref.watch(selectedTransferDirectionProvider);
   final status = ref.watch(selectedTransferStatusProvider);
@@ -41,6 +44,8 @@ final transfersListProvider = FutureProvider.autoDispose<List<Map<String, dynami
   return repo.fetchTransfers(
     direction: direction == 'all' ? null : direction,
     status: status,
+    branchId: bizState.activeBranchId,
+    allBranches: bizState.isConsolidated,
   );
 });
 

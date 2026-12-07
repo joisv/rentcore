@@ -52,7 +52,10 @@ class _FakeCashierRepository extends CashierRepository {
   _FakeCashierRepository(this.bookings);
 
   @override
-  Future<Map<String, dynamic>> fetchBookingDetail(dynamic bookingId) async {
+  Future<Map<String, dynamic>> fetchBookingDetail(
+    dynamic bookingId, {
+    int? branchId,
+  }) async {
     return bookings.firstWhere(
       (b) => b['id'] == bookingId,
       orElse: () => <String, dynamic>{},
@@ -79,7 +82,10 @@ class _FakeBookingRepository extends BookingRepository {
   }
 
   @override
-  Future<Map<String, dynamic>> fetchBookingDetail(dynamic bookingId) async {
+  Future<Map<String, dynamic>> fetchBookingDetail(
+    dynamic bookingId, {
+    int? branchId,
+  }) async {
     return bookings.firstWhere(
       (b) => b['id'] == bookingId,
       orElse: () => <String, dynamic>{},
@@ -91,6 +97,7 @@ class _FakeBookingRepository extends BookingRepository {
     dynamic bookingId, {
     int additionalMinutes = 30,
     String? idempotencyKey,
+    int? branchId,
   }) async {
     lastExtendedBookingId = (bookingId as num).toInt();
     lastExtendedMinutes = additionalMinutes;

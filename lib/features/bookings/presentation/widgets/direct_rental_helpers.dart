@@ -118,10 +118,33 @@ List<RentalTierOption> getAvailableTiersForModel(Map<String, dynamic>? model) {
   final tiers = (model['pricing_tiers'] as List?) ?? (model['pricingTiers'] as List?) ?? [];
   final list = <RentalTierOption>[];
   for (final t in tiers) {
+    if (t is! Map || t['is_active'] == false) continue;
     final tierId = t['id'] != null ? int.tryParse(t['id'].toString()) : null;
-    final unit = (t['duration_unit']?.toString() ?? 'hour').toLowerCase();
-    final hours = int.tryParse(t['duration_hours']?.toString() ?? '0') ?? 0;
-    final val = int.tryParse(t['duration_value']?.toString() ?? '') ?? hours;
+    final unit = switch ((t['duration_unit']?.toString() ?? 'hour').toLowerCase()) {
+      'hari' => 'day',
+      'minggu' => 'week',
+      'bulan' => 'month',
+      final u => u,
+    };
+    final rawHours = int.tryParse(t['duration_hours']?.toString() ?? '') ?? 0;
+    var val = int.tryParse(t['duration_value']?.toString() ?? '') ?? 0;
+    var hours = rawHours;
+    if (hours <= 0 && val > 0) {
+      hours = switch (unit) {
+        'day' => val * 24,
+        'week' => val * 168,
+        'month' => val * 720,
+        _ => val,
+      };
+    }
+    if (val <= 0 && hours > 0) {
+      val = switch (unit) {
+        'day' => hours ~/ 24,
+        'week' => hours ~/ 168,
+        'month' => hours ~/ 720,
+        _ => hours,
+      };
+    }
     final price = CurrencyFormatter.parse(t['price']);
     if (hours > 0) {
       list.add(RentalTierOption(
@@ -133,13 +156,6 @@ List<RentalTierOption> getAvailableTiersForModel(Map<String, dynamic>? model) {
         label: RentalTierOption.formatLabel(unit, val, hours),
       ));
     }
-  }
-  if (list.isEmpty) {
-    return const [
-      RentalTierOption(unit: 'hour', value: 12, hours: 12, price: 200000.0, label: '12 Jam'),
-      RentalTierOption(unit: 'day', value: 1, hours: 24, price: 350000.0, label: '1 Hari (24 Jam)'),
-      RentalTierOption(unit: 'day', value: 2, hours: 48, price: 650000.0, label: '2 Hari (48 Jam)'),
-    ];
   }
   list.sort((a, b) => a.hours.compareTo(b.hours));
   return list;

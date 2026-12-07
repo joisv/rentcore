@@ -85,7 +85,10 @@ class _FakeCashierRepo extends CashierRepository {
   _FakeCashierRepo(this.receiptPayload);
 
   @override
-  Future<Map<String, dynamic>> fetchReceipt(dynamic receiptId) async {
+  Future<Map<String, dynamic>> fetchReceipt(
+    dynamic receiptId, {
+    int? branchId,
+  }) async {
     return receiptPayload;
   }
 

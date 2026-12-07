@@ -308,7 +308,10 @@ class _DeniedPermDriver extends MockPrinterDriver {
 
 class _FakeCashierRepo extends CashierRepository {
   @override
-  Future<Map<String, dynamic>> fetchReceipt(dynamic receiptId) async {
+  Future<Map<String, dynamic>> fetchReceipt(
+    dynamic receiptId, {
+    int? branchId,
+  }) async {
     return {
       'receipt_number': 'INV-0042',
       'outlet_name': 'Cabang Kemang',

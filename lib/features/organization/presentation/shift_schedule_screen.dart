@@ -123,12 +123,12 @@ class _ShiftScheduleScreenState extends ConsumerState<ShiftScheduleScreen> {
         }
       }
 
-      await repo.updateShiftSchedule(payload);
-
-      ref.invalidate(shiftScheduleProvider);
-      ref.invalidate(currentShiftProvider);
+      await repo.updateShiftSchedule(payload, branchId: _selectedBranchId);
 
       if (!mounted) return;
+      _isInitialized = false;
+      ref.invalidate(shiftScheduleProvider);
+      ref.invalidate(currentShiftProvider);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Jadwal operasional shift berhasil diperbarui.'),
@@ -165,8 +165,7 @@ class _ShiftScheduleScreenState extends ConsumerState<ShiftScheduleScreen> {
             .toList() ??
         [];
 
-    final effectiveBranchId = _selectedBranchId ?? bState.activeBranchId;
-    final scheduleAsync = ref.watch(shiftScheduleProvider(effectiveBranchId));
+    final scheduleAsync = ref.watch(shiftScheduleProvider(_selectedBranchId));
 
     return Scaffold(
       backgroundColor: AirySettingsColors.canvas,

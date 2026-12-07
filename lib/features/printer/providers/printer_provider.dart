@@ -14,6 +14,18 @@ const String _kPrefPrinterName = 'printer_name';
 const String _kPrefPaperWidth = 'paper_width';
 const String _kPrefExtraFeedLines = 'extra_feed_lines';
 const String _kPrefUseRasterQr = 'use_raster_qr';
+const List<String> _kStoreBrandingFields = [
+  'customShopName',
+  'customSlogan',
+  'customBranchName',
+  'storeAddress',
+  'storePhone',
+  'customFooterMessage',
+];
+
+/// Receipt settings are tenant branding; unscoped keys leak headers across businesses.
+String _printerSettingsKeyFor(int? businessId) =>
+    businessId == null ? _kPrinterSettingsKey : '${_kPrinterSettingsKey}_b$businessId';
 
 class PrinterState {
   final ThermalPrinterDevice? connectedDevice;
@@ -201,7 +213,19 @@ class PrinterNotifier extends Notifier<PrinterState> {
       if (!ref.mounted) return;
 
       // 1. Load saved customization settings & hydrate explicit flat keys
-      final settingsJson = prefs.getString(_kPrinterSettingsKey);
+      final businessId = ref.exists(businessProvider)
+          ? ref.read(businessProvider).activeBusinessId
+          : prefs.getInt('active_business_id');
+      final scopedSettingsKey = _printerSettingsKeyFor(businessId);
+      var settingsJson = prefs.getString(scopedSettingsKey);
+      if (settingsJson == null) {
+        // Migrate legacy unscoped settings to the active business once.
+        settingsJson = prefs.getString(_kPrinterSettingsKey);
+        if (settingsJson != null && businessId != null) {
+          await prefs.setString(scopedSettingsKey, settingsJson);
+          await prefs.remove(_kPrinterSettingsKey);
+        }
+      }
       ReceiptCustomizationSettings settings = const ReceiptCustomizationSettings();
       if (settingsJson != null) {
         try {
@@ -443,7 +467,13 @@ class PrinterNotifier extends Notifier<PrinterState> {
     state = state.copyWith(settings: newSettings);
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_kPrinterSettingsKey, json.encode(newSettings.toJson()));
+      final businessId = ref.exists(businessProvider)
+          ? ref.read(businessProvider).activeBusinessId
+          : prefs.getInt('active_business_id');
+      await prefs.setString(
+        _printerSettingsKeyFor(businessId),
+        json.encode(newSettings.toJson()),
+      );
       await prefs.setInt(
         _kPrefPaperWidth,
         newSettings.paperWidth == ReceiptPaperWidth.mm80 ? 80 : 58,
@@ -599,5 +629,29 @@ class PrinterNotifier extends Notifier<PrinterState> {
   void reset() {
     _service.setConnectedDevice(null);
     state = const PrinterState();
+    _purgeLegacyBrandingFields();
+  }
+
+  /// Removes tenant branding that older builds saved in the unscoped key so the
+  /// next user at this device never sees the previous store's receipt header.
+  Future<void> _purgeLegacyBrandingFields() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_kPrinterSettingsKey);
+      if (raw == null || raw.trim().isEmpty) return;
+      final decoded = json.decode(raw);
+      if (decoded is! Map) return;
+      final present = _kStoreBrandingFields.where(
+        (key) => decoded[key]?.toString().trim().isNotEmpty == true,
+      );
+      if (present.isEmpty) return;
+      final cleaned = Map<String, dynamic>.from(decoded);
+      for (final key in present) {
+        cleaned[key] = '';
+      }
+      await prefs.setString(_kPrinterSettingsKey, json.encode(cleaned));
+    } catch (e) {
+      debugPrint('[PrinterNotifier] purge legacy branding error: $e');
+    }
   }
 }

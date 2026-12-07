@@ -928,14 +928,19 @@ class HomeActiveQueueSection extends ConsumerWidget {
               final statusStr = (booking['status'] ?? '')
                   .toString()
                   .toLowerCase();
+              final isNoShowLike =
+                  statusStr == 'no_show' || statusStr == 'expired';
               final isCompleted =
                   isReturned ||
                   statusStr == 'completed' ||
-                  statusStr == 'no_show';
+                  statusStr == 'cancelled' ||
+                  statusStr == 'canceled' ||
+                  isNoShowLike;
               final isAwaitingHandover =
                   statusStr == 'pending' ||
                   statusStr == 'confirmed' ||
                   statusStr == 'waiting_handover' ||
+                  statusStr == 'late_pickup' ||
                   statusStr == 'booked' ||
                   statusStr == 'reserved';
 
@@ -943,7 +948,7 @@ class HomeActiveQueueSection extends ConsumerWidget {
               final VoidCallback onPrimaryTap;
               final Color primaryColor;
 
-              if (statusStr == 'no_show') {
+              if (isNoShowLike) {
                 primaryLabel = 'Rincian No-Show';
                 primaryColor = const Color(0xFF0F172A);
                 onPrimaryTap = () => RentalQueueActions.openTransactionDetail(

@@ -65,7 +65,10 @@ class BookingRepository {
     return headers.isEmpty ? null : Options(headers: headers);
   }
 
-  int? _extractBranchId(int? explicitBranchId, [Map<String, dynamic>? payload]) {
+  int? _extractBranchId(
+    int? explicitBranchId, [
+    Map<String, dynamic>? payload,
+  ]) {
     if (explicitBranchId != null) return explicitBranchId;
     final raw = payload?['branch_id'] ?? payload?['affiliate_id'];
     if (raw is num) return raw.toInt();
@@ -79,9 +82,7 @@ class BookingRepository {
     bool allBranches = false,
     CancelToken? cancelToken,
   }) async {
-    final queryParams = <String, dynamic>{
-      'per_page': '50',
-    };
+    final queryParams = <String, dynamic>{'per_page': '50'};
     if (status != null) queryParams['status'] = status;
     if (search != null) queryParams['search'] = search;
     if (allBranches) {
@@ -104,7 +105,9 @@ class BookingRepository {
       return rawData.whereType<Map<String, dynamic>>().toList();
     }
     if (rawData is Map && rawData['data'] is List) {
-      return (rawData['data'] as List).whereType<Map<String, dynamic>>().toList();
+      return (rawData['data'] as List)
+          .whereType<Map<String, dynamic>>()
+          .toList();
     }
     return [];
   }
@@ -144,10 +147,12 @@ class BookingRepository {
 
       final rawData = response.data['data'];
       if (rawData is Map) {
-        final items = (rawData['data'] as List?)
-            ?.whereType<Map>()
-            .map((e) => Map<String, dynamic>.from(e))
-            .toList() ?? [];
+        final items =
+            (rawData['data'] as List?)
+                ?.whereType<Map>()
+                .map((e) => Map<String, dynamic>.from(e))
+                .toList() ??
+            [];
         final currentPage = (rawData['current_page'] as num?)?.toInt() ?? page;
         final lastPage = (rawData['last_page'] as num?)?.toInt() ?? 1;
         final total = (rawData['total'] as num?)?.toInt() ?? items.length;
@@ -162,7 +167,10 @@ class BookingRepository {
         );
       }
       if (rawData is List) {
-        final items = rawData.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+        final items = rawData
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList();
         return PaginatedResult(
           items: items,
           currentPage: 1,
@@ -198,7 +206,9 @@ class BookingRepository {
       return rawData.whereType<Map<String, dynamic>>().toList();
     }
     if (rawData is Map && rawData['data'] is List) {
-      return (rawData['data'] as List).whereType<Map<String, dynamic>>().toList();
+      return (rawData['data'] as List)
+          .whereType<Map<String, dynamic>>()
+          .toList();
     }
     return [];
   }
@@ -214,6 +224,59 @@ class BookingRepository {
       options: Options(headers: const {'X-Branch-Id': ''}),
     );
     final rawData = response.data['data'];
+    if (rawData is List) {
+      return rawData
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+    }
+    if (rawData is Map && rawData['data'] is List) {
+      return (rawData['data'] as List)
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+    }
+    return [];
+  }
+
+  /// Dedicated server query for ready add-on units (`is_addon=1`), preventing
+  /// add-ons from disappearing when a branch has more than 30 primary units.
+  Future<List<Map<String, dynamic>>> fetchReadyAddons({
+    int? branchId,
+    bool allBranches = false,
+    String? search,
+    int perPage = 50,
+    CancelToken? cancelToken,
+  }) async {
+    if (!allBranches && branchId == null) {
+      return [];
+    }
+    final queryParams = <String, dynamic>{
+      'status': 'ready',
+      'is_addon': '1',
+      'per_page': perPage.clamp(1, 50),
+    };
+    if (allBranches) {
+      queryParams['all_branches'] = '1';
+    } else if (branchId != null) {
+      queryParams['branch_id'] = branchId.toString();
+    }
+    if (search != null && search.trim().isNotEmpty) {
+      queryParams['search'] = search.trim();
+    }
+
+    final response = await _dio.get(
+      ApiConstants.assets,
+      queryParameters: queryParams,
+      options: _branchOverrideOptions(
+        branchId: branchId,
+        allBranches: allBranches,
+      ),
+      cancelToken: cancelToken,
+    );
+    final rawData = response.data is Map
+        ? response.data['data']
+        : response.data;
     if (rawData is List) {
       return rawData
           .whereType<Map>()
@@ -283,9 +346,12 @@ class BookingRepository {
       cancelToken: cancelToken,
     );
 
-    final rawData = response.data is Map ? response.data['data'] : response.data;
+    final rawData = response.data is Map
+        ? response.data['data']
+        : response.data;
     if (rawData is Map) {
-      final items = (rawData['data'] as List?)
+      final items =
+          (rawData['data'] as List?)
               ?.whereType<Map>()
               .map((e) => Map<String, dynamic>.from(e))
               .toList() ??
@@ -390,9 +456,7 @@ class BookingRepository {
     String? idempotencyKey,
     int? branchId,
   }) async {
-    final data = <String, dynamic>{
-      'additional_hours': additionalHours,
-    };
+    final data = <String, dynamic>{'additional_hours': additionalHours};
     if (fee != null) data['additional_fee'] = fee;
     if (extensionSubtotal != null) {
       data['extension_subtotal'] = extensionSubtotal;
@@ -472,7 +536,9 @@ class BookingRepository {
       data['external_reference'] = ref;
       data['payment_reference'] = ref;
     }
-    if (managerPin != null && managerPin.isNotEmpty) data['manager_pin'] = managerPin;
+    if (managerPin != null && managerPin.isNotEmpty) {
+      data['manager_pin'] = managerPin;
+    }
     if (reason != null && reason.isNotEmpty) data['reason'] = reason;
     if (notes != null && notes.isNotEmpty) data['notes'] = notes;
     final effectiveKey =
@@ -516,14 +582,24 @@ class BookingRepository {
     return response.data['data'];
   }
 
-  Future<Map<String, dynamic>> fetchBookingDetail(dynamic bookingId) async {
-    final response = await _dio.get(ApiConstants.bookingDetail(bookingId));
+  Future<Map<String, dynamic>> fetchBookingDetail(
+    dynamic bookingId, {
+    int? branchId,
+  }) async {
+    final response = await _dio.get(
+      ApiConstants.bookingDetail(bookingId),
+      options: _branchOverrideOptions(branchId: branchId),
+    );
     return response.data['data'];
   }
 
-  Future<Map<String, dynamic>> fetchLateFeePreview(dynamic bookingId) async {
+  Future<Map<String, dynamic>> fetchLateFeePreview(
+    dynamic bookingId, {
+    int? branchId,
+  }) async {
     final response = await _dio.get(
       ApiConstants.bookingLateFeePreview(bookingId),
+      options: _branchOverrideOptions(branchId: branchId),
     );
     final raw = response.data;
     if (raw is Map) {
@@ -535,9 +611,14 @@ class BookingRepository {
     return {};
   }
 
-  Future<Map<String, dynamic>> fetchAvailableReplacements(dynamic bookingId, {dynamic assetId}) async {
+  Future<Map<String, dynamic>> fetchAvailableReplacements(
+    dynamic bookingId, {
+    dynamic assetId,
+    int? branchId,
+  }) async {
     final response = await _dio.get(
       ApiConstants.availableReplacements(bookingId, assetId: assetId),
+      options: _branchOverrideOptions(branchId: branchId),
     );
     return response.data['data'] as Map<String, dynamic>;
   }
@@ -573,7 +654,9 @@ class BookingRepository {
     CancelToken? cancelToken,
   }) async {
     if (branchId == null) {
-      throw Exception('Cabang aktif wajib dipilih sebelum mengecek ketersediaan booking.');
+      throw Exception(
+        'Cabang aktif wajib dipilih sebelum mengecek ketersediaan booking.',
+      );
     }
     final queryParams = <String, dynamic>{
       'start_at': DateFormatter.formatIsoWithOffset(startAt),
@@ -615,6 +698,7 @@ class BookingRepository {
     dynamic bookingId, {
     bool startNow = false,
     bool keepOriginalEndAt = false,
+    int? branchId,
   }) async {
     final response = await _dio.get(
       ApiConstants.bookingAvailableUnits(bookingId),
@@ -622,6 +706,7 @@ class BookingRepository {
         if (startNow) 'start_now': true,
         if (keepOriginalEndAt) 'keep_original_end_at': true,
       },
+      options: _branchOverrideOptions(branchId: branchId),
     );
     final rawData = response.data['data'];
     if (rawData is List) {
@@ -683,7 +768,9 @@ class BookingRepository {
     );
     final raw = response.data;
     final data = raw is Map ? raw['data'] : null;
-    final result = data is Map ? Map<String, dynamic>.from(data) : <String, dynamic>{};
+    final result = data is Map
+        ? Map<String, dynamic>.from(data)
+        : <String, dynamic>{};
     if (raw is Map && raw['notice'] != null) {
       result['_notice'] = raw['notice'].toString();
     }
@@ -694,13 +781,23 @@ class BookingRepository {
     dynamic bookingId, {
     required DateTime newStartAt,
     bool keepOriginalEndAt = false,
+    String? idempotencyKey,
+    int? branchId,
   }) async {
+    final payload = <String, dynamic>{
+      'new_start_at': newStartAt.toUtc().toIso8601String(),
+      'keep_original_end_at': keepOriginalEndAt,
+    };
+    final effectiveKey =
+        _resolveIdempotencyKey(idempotencyKey, payload) ??
+        IdempotencyHelper.generateUuidV4();
     final response = await _dio.patch(
       ApiConstants.rescheduleBooking(bookingId),
-      data: {
-        'new_start_at': newStartAt.toUtc().toIso8601String(),
-        'keep_original_end_at': keepOriginalEndAt,
-      },
+      data: _attachIdempotencyKey(payload, effectiveKey),
+      options: _mutationOptions(
+        idempotencyKey: effectiveKey,
+        branchId: branchId,
+      ),
     );
     final data = response.data['data'];
     return data is Map ? Map<String, dynamic>.from(data) : {};
@@ -796,6 +893,7 @@ class BookingRepository {
     dynamic bookingId, {
     int additionalMinutes = 30,
     String? idempotencyKey,
+    int? branchId,
   }) async {
     final effectiveKey =
         _resolveIdempotencyKey(idempotencyKey, const {}) ??
@@ -806,7 +904,10 @@ class BookingRepository {
         'additional_minutes': additionalMinutes,
         'idempotency_key': effectiveKey,
       },
-      options: _mutationOptions(idempotencyKey: effectiveKey),
+      options: _mutationOptions(
+        idempotencyKey: effectiveKey,
+        branchId: branchId,
+      ),
     );
     final data = response.data['data'];
     return data is Map ? Map<String, dynamic>.from(data) : {};

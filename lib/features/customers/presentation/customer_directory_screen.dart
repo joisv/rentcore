@@ -355,7 +355,8 @@ class _CustomerDirectoryScreenState extends ConsumerState<CustomerDirectoryScree
                                 ),
                               ),
                             ),
-                            if (primaryId != null) ...[
+                            if (primaryId != null &&
+                                primaryId['is_verified'] == true) ...[
                               const SizedBox(width: 6),
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),

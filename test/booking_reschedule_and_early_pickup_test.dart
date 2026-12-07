@@ -156,6 +156,7 @@ class _FakeRescheduleBookingRepository extends BookingRepository {
     dynamic bookingId, {
     bool startNow = false,
     bool keepOriginalEndAt = false,
+    int? branchId,
   }) async {
     lastFetchUnitsStartNow = startNow;
     lastFetchUnitsKeepOriginalEndAt = keepOriginalEndAt;
@@ -175,6 +176,8 @@ class _FakeRescheduleBookingRepository extends BookingRepository {
     dynamic bookingId, {
     required DateTime newStartAt,
     bool keepOriginalEndAt = false,
+    String? idempotencyKey,
+    int? branchId,
   }) async {
     rescheduleCalls++;
     lastNewStartAt = newStartAt;
@@ -183,7 +186,9 @@ class _FakeRescheduleBookingRepository extends BookingRepository {
       throw DioException(
         requestOptions: RequestOptions(path: '/bookings/$bookingId/reschedule'),
         response: Response(
-          requestOptions: RequestOptions(path: '/bookings/$bookingId/reschedule'),
+          requestOptions: RequestOptions(
+            path: '/bookings/$bookingId/reschedule',
+          ),
           statusCode: 422,
           data: {'message': 'Unit/slot model penuh pada jadwal baru tersebut.'},
         ),
@@ -280,7 +285,11 @@ void main() {
       'affiliate': {'id': 1, 'name': 'Cabang Pusat'},
       'payments': paymentStatus == 'paid'
           ? [
-              {'type': 'settlement', 'amount': totalBill, 'status': 'completed'},
+              {
+                'type': 'settlement',
+                'amount': totalBill,
+                'status': 'completed',
+              },
             ]
           : [],
     };
@@ -292,7 +301,9 @@ void main() {
   }) {
     return ProviderScope(
       overrides: [
-        businessProvider.overrideWith(() => _FakeBusinessNotifier(businessState)),
+        businessProvider.overrideWith(
+          () => _FakeBusinessNotifier(businessState),
+        ),
         bookingRepositoryProvider.overrideWithValue(bookingRepo),
         cashierRepositoryProvider.overrideWithValue(cashierRepo),
         paymentMethodsProvider.overrideWith(
@@ -314,9 +325,7 @@ void main() {
           PaymentRepository(cashierRepo: cashierRepo, bookingRepo: bookingRepo),
         ),
       ],
-      child: const MaterialApp(
-        home: BookingsScreen(initialFilter: 'booked'),
-      ),
+      child: const MaterialApp(home: BookingsScreen(initialFilter: 'booked')),
     );
   }
 
@@ -358,7 +367,9 @@ void main() {
 
       expect(find.text('Konfirmasi Ubah Jadwal'), findsOneWidget);
       expect(
-        find.text('Jadwal Baru: 18 Nov 2026, 18:00 • Selesai: 19 Nov 2026, 18:00'),
+        find.text(
+          'Jadwal Baru: 18 Nov 2026, 18:00 • Selesai: 19 Nov 2026, 18:00',
+        ),
         findsOneWidget,
       );
 
@@ -400,15 +411,17 @@ void main() {
         0,
       );
       final scheduledEnd = scheduledStart.add(const Duration(hours: 24));
-      final futureBooking = buildFutureNov20Booking(
-        paymentStatus: 'paid',
-        totalBill: 350000,
-        remainingBalance: 0,
-      )
-        ..['start_at'] = scheduledStart.toIso8601String()
-        ..['end_at'] = scheduledEnd.toIso8601String()
-        ..['grace_expires_at'] =
-            scheduledStart.add(const Duration(hours: 1)).toIso8601String();
+      final futureBooking =
+          buildFutureNov20Booking(
+              paymentStatus: 'paid',
+              totalBill: 350000,
+              remainingBalance: 0,
+            )
+            ..['start_at'] = scheduledStart.toIso8601String()
+            ..['end_at'] = scheduledEnd.toIso8601String()
+            ..['grace_expires_at'] = scheduledStart
+                .add(const Duration(hours: 1))
+                .toIso8601String();
 
       final bookingRepo = _FakeRescheduleBookingRepository([futureBooking]);
       final cashierRepo = _FakeRescheduleCashierRepository();
@@ -452,7 +465,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(bookingRepo.lastFetchUnitsKeepOriginalEndAt, isTrue);
-      expect(find.byKey(const Key('handover_remaining_balance_row')), findsOneWidget);
+      expect(
+        find.byKey(const Key('handover_remaining_balance_row')),
+        findsOneWidget,
+      );
       expect(find.text('Bayar & Serahkan Unit'), findsOneWidget);
 
       // Switch back to default "Mulai sekarang, durasi tetap" and complete direct check-in

@@ -139,7 +139,10 @@ class _MockCashierRepository extends CashierRepository {
   }
 
   @override
-  Future<Map<String, dynamic>> fetchBookingDetail(dynamic bookingId) async {
+  Future<Map<String, dynamic>> fetchBookingDetail(
+    dynamic bookingId, {
+    int? branchId,
+  }) async {
     return {
       'id': bookingId,
       'booking_code': 'BK-PST-101',

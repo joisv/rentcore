@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 
 import '../../../core/constants/api_constants.dart';
+import '../../../core/models/paginated_result.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/utils/idempotency_helper.dart';
 
@@ -285,10 +286,14 @@ class CashierRepository {
   }
 
   Future<Map<String, dynamic>> fetchReceipt(
-    dynamic transactionOrReceiptId,
-  ) async {
+    dynamic transactionOrReceiptId, {
+    int? branchId,
+  }) async {
     final response = await _dio.get(
       ApiConstants.cashierReceipt(transactionOrReceiptId),
+      options: branchId != null
+          ? Options(headers: {'X-Branch-Id': branchId.toString()})
+          : null,
     );
     final data = response.data['data'];
     if (data is Map) {
@@ -333,9 +338,15 @@ class CashierRepository {
     return [];
   }
 
-  Future<Map<String, dynamic>> fetchBookingDetail(dynamic bookingId) async {
+  Future<Map<String, dynamic>> fetchBookingDetail(
+    dynamic bookingId, {
+    int? branchId,
+  }) async {
     final response = await _dio.get(
       '${ApiConstants.bookings}/$bookingId',
+      options: branchId != null
+          ? Options(headers: {'X-Branch-Id': branchId.toString()})
+          : null,
     );
     final data = response.data['data'];
     if (data is Map) {
@@ -545,8 +556,33 @@ class CashierRepository {
     bool allBranches = false,
     String? startDate,
     String? endDate,
+    int page = 1,
+    int perPage = 50,
   }) async {
-    final queryParams = <String, dynamic>{'per_page': 50};
+    final res = await fetchShiftHistoryPaginated(
+      branchId: branchId,
+      allBranches: allBranches,
+      startDate: startDate,
+      endDate: endDate,
+      page: page,
+      perPage: perPage,
+    );
+    return res.items;
+  }
+
+  Future<PaginatedResult<Map<String, dynamic>>> fetchShiftHistoryPaginated({
+    int? branchId,
+    bool allBranches = false,
+    String? startDate,
+    String? endDate,
+    int page = 1,
+    int perPage = 50,
+  }) async {
+    final cappedPerPage = perPage.clamp(1, 50);
+    final queryParams = <String, dynamic>{
+      'page': page,
+      'per_page': cappedPerPage,
+    };
     final headers = <String, dynamic>{};
 
     if (allBranches) {
@@ -565,16 +601,44 @@ class CashierRepository {
       queryParams['end_date'] = endDate;
     }
 
-    List<Map<String, dynamic>> extractShiftList(dynamic rawResponseData) {
+    PaginatedResult<Map<String, dynamic>> parseResponse(
+      dynamic rawResponseData,
+    ) {
       final data = rawResponseData is Map ? rawResponseData['data'] : null;
-      if (data is List) {
-        return data.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (data is Map && data['data'] is List) {
-        return (data['data'] as List)
-            .map((e) => Map<String, dynamic>.from(e as Map))
+      if (data is Map && data['data'] is List) {
+        final items = (data['data'] as List)
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
             .toList();
+        final currentPage = (data['current_page'] as num?)?.toInt() ?? page;
+        final lastPage = (data['last_page'] as num?)?.toInt() ?? currentPage;
+        final total = (data['total'] as num?)?.toInt() ?? items.length;
+        final actualPerPage =
+            (data['per_page'] as num?)?.toInt() ?? cappedPerPage;
+        return PaginatedResult(
+          items: items,
+          currentPage: currentPage,
+          lastPage: lastPage,
+          total: total,
+          perPage: actualPerPage,
+          hasMore: currentPage < lastPage,
+        );
       }
-      return [];
+      if (data is List) {
+        final items = data
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList();
+        return PaginatedResult(
+          items: items,
+          currentPage: page,
+          lastPage: items.length >= cappedPerPage ? page + 1 : page,
+          total: items.length,
+          perPage: cappedPerPage,
+          hasMore: items.length >= cappedPerPage,
+        );
+      }
+      return PaginatedResult.empty();
     }
 
     try {
@@ -583,7 +647,7 @@ class CashierRepository {
         queryParameters: queryParams.isNotEmpty ? queryParams : null,
         options: headers.isNotEmpty ? Options(headers: headers) : null,
       );
-      return extractShiftList(response.data);
+      return parseResponse(response.data);
     } on DioException catch (e) {
       if (e.response?.statusCode != 404) rethrow;
       final response = await _dio.get(
@@ -591,7 +655,7 @@ class CashierRepository {
         queryParameters: queryParams.isNotEmpty ? queryParams : null,
         options: headers.isNotEmpty ? Options(headers: headers) : null,
       );
-      return extractShiftList(response.data);
+      return parseResponse(response.data);
     }
   }
 
@@ -616,11 +680,19 @@ class CashierRepository {
   }
 
   Future<Map<String, dynamic>> updateShiftSchedule(
-    Map<String, dynamic> payload,
-  ) async {
+    Map<String, dynamic> payload, {
+    int? branchId,
+  }) async {
+    final rawBranchId = branchId ?? payload['branch_id'];
+    final effectiveBranchId = rawBranchId is num
+        ? rawBranchId.toInt()
+        : int.tryParse(rawBranchId?.toString().trim() ?? '');
     final response = await _dio.put(
       ApiConstants.shiftSchedule,
       data: payload,
+      options: effectiveBranchId != null
+          ? Options(headers: {'X-Branch-Id': effectiveBranchId.toString()})
+          : null,
     );
     final data = response.data['data'];
     if (data is Map) {

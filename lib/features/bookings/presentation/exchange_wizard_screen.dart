@@ -157,7 +157,11 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
           activeItem?['asset_id'] ??
           activeItem?['asset']?['id'];
 
-      final data = await repo.fetchAvailableReplacements(bookingId, assetId: activeAssetId);
+      final data = await repo.fetchAvailableReplacements(
+        bookingId,
+        assetId: activeAssetId,
+        branchId: _bookingBranchId,
+      );
 
       if (mounted) {
         setState(() {

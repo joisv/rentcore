@@ -19,6 +19,7 @@ class _FakeExchangeBookingRepo extends BookingRepository {
   Future<Map<String, dynamic>> fetchAvailableReplacements(
     dynamic bookingId, {
     dynamic assetId,
+    int? branchId,
   }) async {
     return {
       'current_asset': {

@@ -148,6 +148,8 @@ class _FakeFinancialRepo extends CashierRepository {
     bool allBranches = false,
     String? startDate,
     String? endDate,
+    int page = 1,
+    int perPage = 50,
   }) async => [
     {
       'id': 76,

@@ -125,6 +125,7 @@ class _CheckInHandoverSheetState extends ConsumerState<CheckInHandoverSheet> {
             bookingId,
             startNow: _isEarlyPickup,
             keepOriginalEndAt: _isEarlyPickup && _keepOriginalEndAt,
+            branchId: _bookingBranchId,
           );
       if (!mounted) return;
       setState(() {

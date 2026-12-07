@@ -222,7 +222,8 @@ class _VoucherScreenState extends ConsumerState<VoucherScreen> {
                   return const CatalogTabSkeleton(count: 4);
                 }
 
-                if (voucherState.error != null) {
+                if (voucherState.error != null &&
+                    voucherState.vouchers.isEmpty) {
                   return Center(
                     child: Padding(
                       padding: const EdgeInsets.all(24),

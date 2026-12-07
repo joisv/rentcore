@@ -139,6 +139,7 @@ class _AddBranchExpenseModalState extends ConsumerState<AddBranchExpenseModal> {
       if (!mounted) return;
 
       ref.invalidate(closingSummaryProvider);
+      ref.invalidate(cashierShiftSummaryProvider);
       ref.invalidate(cashierExpensesProvider);
       ref.invalidate(currentShiftProvider);
       if (effectiveBranch != null) {

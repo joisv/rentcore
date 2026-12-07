@@ -71,8 +71,11 @@ class RevenueReportView extends ConsumerStatefulWidget {
 class _RevenueReportViewState extends ConsumerState<RevenueReportView> {
   @override
   Widget build(BuildContext context) {
-    final closingAsync = ref.watch(closingSummaryProvider);
     final bizState = ref.watch(businessProvider);
+    final closingAsync = ref.watch(closingSummaryProvider);
+    final currentShiftAsync = bizState.isCurrentUserOwner
+        ? const AsyncValue<Map<String, dynamic>>.data(<String, dynamic>{})
+        : ref.watch(currentShiftProvider);
     final posBranchFilter = ref.watch(posFilterBranchIdProvider);
     final dateState = ref.watch(posDateRangeProvider);
 
@@ -143,12 +146,32 @@ class _RevenueReportViewState extends ConsumerState<RevenueReportView> {
                     ),
                   ),
                 ),
-                data: (data) => _buildRevenueContent(
-                  data: data,
-                  branches: branches,
-                  isConsolidated: isConsolidated,
-                  dateState: dateState,
-                ),
+                data: (data) {
+                  final recon = data['cash_reconciliation'] is Map
+                      ? (data['cash_reconciliation'] as Map)
+                      : const {};
+                  final reconShift = recon['active_shift'] is Map
+                      ? (recon['active_shift'] as Map)
+                      : null;
+                  final shiftPayload = currentShiftAsync.asData?.value;
+                  final dynamic rawShift =
+                      shiftPayload?['shift'] ?? shiftPayload?['data']?['shift'];
+                  final currentShift = rawShift is Map ? rawShift : reconShift;
+                  final hasOpenShift =
+                      currentShift != null && currentShift['status'] == 'open';
+                  final isBlindClose = !bizState.isCurrentUserOwner &&
+                      (data['is_blind_close'] == true ||
+                          recon['is_blind_close'] == true ||
+                          (hasOpenShift && currentShift['is_blind_close'] == true));
+
+                  return _buildRevenueContent(
+                    data: data,
+                    branches: branches,
+                    isConsolidated: isConsolidated,
+                    dateState: dateState,
+                    isBlindClose: isBlindClose,
+                  );
+                },
               ),
             ],
           ),
@@ -282,6 +305,7 @@ class _RevenueReportViewState extends ConsumerState<RevenueReportView> {
     required List<Map<String, dynamic>> branches,
     required bool isConsolidated,
     required PosDateRangeState dateState,
+    required bool isBlindClose,
   }) {
     final totalRev = CurrencyFormatter.parse(data['total_revenue']);
     final totalTx =
@@ -310,6 +334,7 @@ class _RevenueReportViewState extends ConsumerState<RevenueReportView> {
           nonCashTotal: nonCashTotal,
           formattedDate: formattedDate,
           isConsolidated: isConsolidated,
+          isBlindClose: isBlindClose,
         ),
 
         // 2. SUMBER PENDAPATAN (Hairline card with neutral icons)
@@ -324,7 +349,10 @@ class _RevenueReportViewState extends ConsumerState<RevenueReportView> {
           _buildBranchContributionBreakdown(data['breakdown_by_branch'] as List),
 
         // 4. RINCIAN METODE PEMBAYARAN (Exclusive to Omset)
-        ReportPaymentMethodList(breakdown: breakdown),
+        ReportPaymentMethodList(
+          breakdown: breakdown,
+          isBlindClose: isBlindClose,
+        ),
 
         // 5. TRANSAKSI TERBARU (Exclusive to Omset)
         if (data['recent_transactions'] is List &&
@@ -345,6 +373,7 @@ class _RevenueReportViewState extends ConsumerState<RevenueReportView> {
     required double nonCashTotal,
     required String formattedDate,
     required bool isConsolidated,
+    required bool isBlindClose,
   }) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -435,12 +464,19 @@ class _RevenueReportViewState extends ConsumerState<RevenueReportView> {
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        CurrencyFormatter.format(cashTotal),
-                        style: const TextStyle(
-                          color: Colors.white,
+                        isBlindClose
+                            ? 'Disembunyikan'
+                            : CurrencyFormatter.format(cashTotal),
+                        key: isBlindClose
+                            ? const Key('omset_hero_cash_hidden')
+                            : null,
+                        style: TextStyle(
+                          color: isBlindClose
+                              ? const Color(0xFF94A3B8)
+                              : Colors.white,
                           fontWeight: FontWeight.w700,
-                          fontSize: 14,
-                          fontFeatures: [FontFeature.tabularFigures()],
+                          fontSize: isBlindClose ? 13 : 14,
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,

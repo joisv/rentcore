@@ -44,24 +44,25 @@ class PaymentCashSheet extends ConsumerWidget {
 
     return StatefulBuilder(
       builder: (context, setSheetState) {
+        final effectiveAmountDue = amountDue.roundToDouble();
         final cashReceived = CurrencyFormatter.parse(
           cashReceivedController.text,
         );
         final cashShortage = CashPaymentSuggestionHelper.calculateShortage(
-          amountDue: amountDue,
+          amountDue: effectiveAmountDue,
           cashReceived: cashReceived,
         );
         final cashChange = CashPaymentSuggestionHelper.calculateChange(
-          amountDue: amountDue,
+          amountDue: effectiveAmountDue,
           cashReceived: cashReceived,
         );
 
         final suggestions = CashPaymentSuggestionHelper.getSuggestedAmounts(
-          amountDue,
+          effectiveAmountDue,
         );
         final displaySuggestions = suggestions.isNotEmpty
             ? suggestions
-            : [amountDue.toInt(), (amountDue * 2).toInt()];
+            : [effectiveAmountDue.toInt(), (effectiveAmountDue * 2).toInt()];
 
         return SafeArea(
           child: Padding(

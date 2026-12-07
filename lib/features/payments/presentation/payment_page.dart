@@ -94,7 +94,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
   final _externalRefController = TextEditingController();
 
   String _formatEditableAmount(double amount) {
-    return amount % 1 == 0 ? amount.toInt().toString() : amount.toStringAsFixed(2);
+    return amount.round().toString();
   }
 
   int? _selectedMethodId;
@@ -343,28 +343,35 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
     });
 
     if (_completedResult != null) {
-      return Scaffold(
-        backgroundColor: const Color(0xFFFFFFFF),
-        appBar: AppBar(
+      return PopScope<PaymentResult>(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, result) {
+          if (didPop) return;
+          Navigator.pop(context, _completedResult);
+        },
+        child: Scaffold(
           backgroundColor: const Color(0xFFFFFFFF),
-          elevation: 0,
-          scrolledUnderElevation: 0,
-          surfaceTintColor: Colors.transparent,
-          leading: IconButton(
-            icon: const Icon(Icons.close_rounded, color: Color(0xFF0F172A)),
-            onPressed: () => Navigator.pop(context, _completedResult),
-          ),
-          title: const Text(
-            'Pembayaran Sukses',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.3,
-              color: Color(0xFF0F172A),
+          appBar: AppBar(
+            backgroundColor: const Color(0xFFFFFFFF),
+            elevation: 0,
+            scrolledUnderElevation: 0,
+            surfaceTintColor: Colors.transparent,
+            leading: IconButton(
+              icon: const Icon(Icons.close_rounded, color: Color(0xFF0F172A)),
+              onPressed: () => Navigator.pop(context, _completedResult),
+            ),
+            title: const Text(
+              'Pembayaran Sukses',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.3,
+                color: Color(0xFF0F172A),
+              ),
             ),
           ),
+          body: _buildSuccessView(context, _completedResult!),
         ),
-        body: _buildSuccessView(context, _completedResult!),
       );
     }
 
@@ -801,6 +808,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
     required bool isCashEnabled,
     required List<Map<String, dynamic>> paymentMethods,
   }) {
+    var submitted = false;
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -815,6 +823,8 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
         requiresOpenShift: _requiresOpenShift,
         buildShiftWarningBanner: _buildShiftWarningBanner,
         onConfirmPayment: () {
+          if (submitted) return;
+          submitted = true;
           Navigator.pop(sheetContext);
           if (!isCashEnabled) {
             ScaffoldMessenger.of(context).showSnackBar(
@@ -850,6 +860,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
     PaymentContext ctx,
     double amountDue,
   ) {
+    var submitted = false;
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -870,6 +881,8 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
           if (mounted) setState(() {});
         },
         onProcessPayment: () async {
+          if (submitted) return;
+          submitted = true;
           Navigator.pop(sheetContext);
           await _executePaymentProcess(amountDue);
         },
@@ -892,6 +905,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
         ? QrisService.generateDynamicQris(_qrisRawPayload!, amountDue.round())
         : null;
 
+    var submitted = false;
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -911,6 +925,8 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
         requiresOpenShift: _requiresOpenShift,
         buildShiftWarningBanner: _buildShiftWarningBanner,
         onProcessPayment: () async {
+          if (submitted) return;
+          submitted = true;
           Navigator.pop(sheetContext);
           await _executePaymentProcess(amountDue);
         },
@@ -934,6 +950,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
     required bool isOvoEnabled,
     required bool isGopayEnabled,
   }) {
+    var submitted = false;
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -962,6 +979,8 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
         requiresOpenShift: _requiresOpenShift,
         buildShiftWarningBanner: _buildShiftWarningBanner,
         onProcessPayment: () async {
+          if (submitted) return;
+          submitted = true;
           Navigator.pop(sheetContext);
           await _executePaymentProcess(amountDue);
         },

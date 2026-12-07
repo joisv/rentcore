@@ -93,7 +93,10 @@ class _ReturnWizardScreenState extends ConsumerState<ReturnWizardScreen> {
     }
 
     try {
-      final breakdown = await repo.fetchLateFeePreview(bookingId);
+      final breakdown = await repo.fetchLateFeePreview(
+        bookingId,
+        branchId: RentalQueueActions.resolveBookingBranchId(widget.booking),
+      );
       if (mounted && breakdown.isNotEmpty) {
         setState(() => _liveBreakdown = breakdown);
       }

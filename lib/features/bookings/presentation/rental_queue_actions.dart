@@ -22,7 +22,6 @@ import 'return_wizard_screen.dart';
 import 'widgets/check_in_handover_sheet.dart';
 import 'widgets/duration_adjustment_sheet.dart';
 
-
 /// Shared rental queue actions used by Beranda (Dashboard) and Bookings views.
 class RentalQueueActions {
   RentalQueueActions._();
@@ -79,10 +78,7 @@ class RentalQueueActions {
       ],
       icon: Icons.sports_esports_rounded,
     ),
-    (
-      keywords: ['tablet', 'ipad', 'tab'],
-      icon: Icons.tablet_mac_rounded,
-    ),
+    (keywords: ['tablet', 'ipad', 'tab'], icon: Icons.tablet_mac_rounded),
     (
       keywords: ['audio', 'speaker', 'sound', 'headphone', 'headset', 'mic'],
       icon: Icons.headphones_rounded,
@@ -106,10 +102,7 @@ class RentalQueueActions {
       ],
       icon: Icons.phone_iphone_rounded,
     ),
-    (
-      keywords: ['alat', 'gear', 'aksesoris'],
-      icon: Icons.inventory_2_outlined,
-    ),
+    (keywords: ['alat', 'gear', 'aksesoris'], icon: Icons.inventory_2_outlined),
   ];
 
   /// Maps asset category, model name, and asset code to a display icon.
@@ -142,11 +135,22 @@ class RentalQueueActions {
     ref.invalidate(dashboardKpiProvider);
   }
 
+  static int? resolveBookingBranchId(Map<String, dynamic> booking) {
+    final raw =
+        booking['affiliate_id'] ??
+        booking['branch_id'] ??
+        (booking['affiliate'] is Map ? booking['affiliate']['id'] : null);
+    if (raw is num) return raw.toInt();
+    return int.tryParse(raw?.toString() ?? '');
+  }
+
   static void invalidatePostTransactionProviders(WidgetRef ref) {
     invalidateQueueProviders(ref);
     ref.invalidate(inventoryListProvider);
     ref.invalidate(readyAssetsProvider);
+    ref.invalidate(readyAddonAssetsProvider);
     ref.invalidate(closingSummaryProvider);
+    ref.invalidate(cashierShiftSummaryProvider);
     ref.invalidate(cashierBookingsProvider);
     ref.invalidate(currentShiftProvider);
     ref.invalidate(currentShiftByBranchProvider);
@@ -160,7 +164,9 @@ class RentalQueueActions {
     container.invalidate(dashboardKpiProvider);
     container.invalidate(inventoryListProvider);
     container.invalidate(readyAssetsProvider);
+    container.invalidate(readyAddonAssetsProvider);
     container.invalidate(closingSummaryProvider);
+    container.invalidate(cashierShiftSummaryProvider);
     container.invalidate(cashierBookingsProvider);
     container.invalidate(currentShiftProvider);
     container.invalidate(currentShiftByBranchProvider);
@@ -215,12 +221,7 @@ class RentalQueueActions {
       double.infinity,
     );
 
-    final totalBill = CurrencyFormatter.parse(booking['total_bill']);
-    final rentalPaid = calculateNetRentalPaid(booking);
-    final remainingRental = (totalBill - rentalPaid).clamp(
-      0.0,
-      double.infinity,
-    );
+    final remainingRental = calculateBookingRemainingBalance(booking);
 
     if (remainingRental <= 0 && remainingPenalty <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -254,6 +255,7 @@ class RentalQueueActions {
           final bookingId = booking['id'] ?? booking['booking_id'];
           if (bookingId != null) {
             ref.invalidate(bookingDetailProvider(bookingId));
+            ref.invalidate(bookingDetailByBranchProvider);
           }
           onRefresh?.call();
         },
@@ -274,7 +276,10 @@ class RentalQueueActions {
           latestTx?['receipt_number'] ?? latestTx?['id'] ?? booking['id'];
 
       final repo = ref.read(cashierRepositoryProvider);
-      final receiptData = await repo.fetchReceipt(receiptId);
+      final receiptData = await repo.fetchReceipt(
+        receiptId,
+        branchId: resolveBookingBranchId(booking),
+      );
 
       if (!context.mounted) return;
       final bizState = ref.read(businessProvider);
@@ -357,7 +362,10 @@ class RentalQueueActions {
     try {
       final fullBooking = await ref
           .read(bookingRepositoryProvider)
-          .fetchBookingDetail(bookingId);
+          .fetchBookingDetail(
+            bookingId,
+            branchId: resolveBookingBranchId(booking),
+          );
       if (context.mounted) {
         Navigator.pop(context);
         await Navigator.push(
@@ -406,49 +414,52 @@ class RentalQueueActions {
           invalidatePostTransactionProvidersWithContainer(effectiveContainer);
           onRefresh?.call();
         },
-        onProceedToHandoverPayment: ({
-          required double remainingAmount,
-          int? assetUnitId,
-          String? collateralTypeId,
-          String? collateralTypeName,
-          String? collateralType,
-          required String collateralStorageSlot,
-          double? collateralDepositAmount,
-          bool startNow = false,
-          bool keepOriginalEndAt = false,
-          double? adjustedContractTotal,
-        }) {
-          final paymentContext = PaymentContext.settlement(
-            booking: booking,
-            remainingDue: remainingAmount,
-            isHandoverSettlement: true,
-            assetUnitId: assetUnitId,
-            collateralTypeId:
-                collateralTypeId ?? booking['collateral_type_id']?.toString(),
-            collateralTypeName:
-                collateralTypeName ?? booking['collateral_type_name']?.toString(),
-            collateralType:
-                collateralType ?? booking['collateral_type']?.toString(),
-            collateralStorageSlot: collateralStorageSlot,
-            collateralDepositAmount: collateralDepositAmount,
-            startNow: startNow,
-            keepOriginalEndAt: keepOriginalEndAt,
-            contractTotalOverride: adjustedContractTotal,
-          );
-          navigator.push(
-            MaterialPageRoute(
-              builder: (_) => PaymentPage(
-                paymentContext: paymentContext,
-                onPaymentSuccess: () {
-                  invalidatePostTransactionProvidersWithContainer(
-                    effectiveContainer,
-                  );
-                  onRefresh?.call();
-                },
-              ),
-            ),
-          );
-        },
+        onProceedToHandoverPayment:
+            ({
+              required double remainingAmount,
+              int? assetUnitId,
+              String? collateralTypeId,
+              String? collateralTypeName,
+              String? collateralType,
+              required String collateralStorageSlot,
+              double? collateralDepositAmount,
+              bool startNow = false,
+              bool keepOriginalEndAt = false,
+              double? adjustedContractTotal,
+            }) {
+              final paymentContext = PaymentContext.settlement(
+                booking: booking,
+                remainingDue: remainingAmount,
+                isHandoverSettlement: true,
+                assetUnitId: assetUnitId,
+                collateralTypeId:
+                    collateralTypeId ??
+                    booking['collateral_type_id']?.toString(),
+                collateralTypeName:
+                    collateralTypeName ??
+                    booking['collateral_type_name']?.toString(),
+                collateralType:
+                    collateralType ?? booking['collateral_type']?.toString(),
+                collateralStorageSlot: collateralStorageSlot,
+                collateralDepositAmount: collateralDepositAmount,
+                startNow: startNow,
+                keepOriginalEndAt: keepOriginalEndAt,
+                contractTotalOverride: adjustedContractTotal,
+              );
+              navigator.push(
+                MaterialPageRoute(
+                  builder: (_) => PaymentPage(
+                    paymentContext: paymentContext,
+                    onPaymentSuccess: () {
+                      invalidatePostTransactionProvidersWithContainer(
+                        effectiveContainer,
+                      );
+                      onRefresh?.call();
+                    },
+                  ),
+                ),
+              );
+            },
       ),
     );
   }
@@ -462,8 +473,10 @@ class RentalQueueActions {
   }) {
     final status = (booking['status'] ?? '').toString().toLowerCase();
     final isReturned = status == 'returned' || status == 'completed';
-    final isNoShow = status == 'no_show' || status == 'cancelled' || status == 'expired';
-    final isAwaitingHandover = status == 'booked' ||
+    final isNoShow =
+        status == 'no_show' || status == 'cancelled' || status == 'expired';
+    final isAwaitingHandover =
+        status == 'booked' ||
         status == 'reserved' ||
         status == 'confirmed' ||
         status == 'waiting_handover' ||
@@ -488,12 +501,7 @@ class RentalQueueActions {
               subtitle: 'Majukan atau geser tanggal & jam ambil',
               onTap: () {
                 Navigator.pop(ctx);
-                openRescheduleFlow(
-                  context,
-                  ref,
-                  booking,
-                  onRefresh: onRefresh,
-                );
+                openRescheduleFlow(context, ref, booking, onRefresh: onRefresh);
               },
             ),
             _buildOverflowActionTile(
@@ -518,12 +526,7 @@ class RentalQueueActions {
               isDanger: true,
               onTap: () {
                 Navigator.pop(ctx);
-                confirmMarkNoShow(
-                  context,
-                  ref,
-                  booking,
-                  onRefresh: onRefresh,
-                );
+                confirmMarkNoShow(context, ref, booking, onRefresh: onRefresh);
               },
             ),
             _buildOverflowActionTile(
@@ -563,12 +566,7 @@ class RentalQueueActions {
               subtitle: 'Tukar unit jika ada kendala perangkat',
               onTap: () {
                 Navigator.pop(ctx);
-                openExchangeWizard(
-                  context,
-                  ref,
-                  booking,
-                  onRefresh: onRefresh,
-                );
+                openExchangeWizard(context, ref, booking, onRefresh: onRefresh);
               },
             ),
             _buildOverflowActionTile(
@@ -727,10 +725,7 @@ class RentalQueueActions {
         subtitle,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: const TextStyle(
-          fontSize: 12.5,
-          color: Color(0xFF64748B),
-        ),
+        style: const TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
       ),
       onTap: onTap,
     );
@@ -750,8 +745,8 @@ class RentalQueueActions {
     final currentStart =
         DateTime.tryParse(booking['start_at']?.toString() ?? '')?.toLocal() ??
         now;
-    final currentEnd =
-        DateTime.tryParse(booking['end_at']?.toString() ?? '')?.toLocal();
+    final currentEnd = DateTime.tryParse(booking['end_at']?.toString() ?? '')
+        ?.toLocal();
     final durationHours =
         ((booking['duration_hours'] as num?)?.toInt() ??
                 (currentEnd != null
@@ -774,9 +769,7 @@ class RentalQueueActions {
           onSurface: Color(0xFF111111),
         ),
         textButtonTheme: TextButtonThemeData(
-          style: TextButton.styleFrom(
-            foregroundColor: const Color(0xFF111111),
-          ),
+          style: TextButton.styleFrom(foregroundColor: const Color(0xFF111111)),
         ),
       );
     }
@@ -815,6 +808,7 @@ class RentalQueueActions {
     final messenger = ScaffoldMessenger.of(context);
     var isSaving = false;
     String? errorMessage;
+    String? attemptKey;
 
     await showDialog<void>(
       context: context,
@@ -925,12 +919,15 @@ class RentalQueueActions {
                         errorMessage = null;
                       });
                       try {
+                        attemptKey ??= IdempotencyHelper.generateUuidV4();
                         await ref
                             .read(bookingRepositoryProvider)
                             .rescheduleBooking(
                               bookingId,
                               newStartAt: newStartAt,
                               keepOriginalEndAt: false,
+                              idempotencyKey: attemptKey,
+                              branchId: resolveBookingBranchId(booking),
                             );
                         if (!dCtx.mounted) return;
                         Navigator.pop(dCtx);
@@ -939,7 +936,9 @@ class RentalQueueActions {
                         onRefresh?.call();
                         messenger.showSnackBar(
                           const SnackBar(
-                            content: Text('Jadwal booking berhasil diperbarui.'),
+                            content: Text(
+                              'Jadwal booking berhasil diperbarui.',
+                            ),
                             backgroundColor: AppColors.success,
                           ),
                         );
@@ -989,10 +988,12 @@ class RentalQueueActions {
             bookingId,
             additionalMinutes: additionalMinutes,
             idempotencyKey: attemptKey,
+            branchId: resolveBookingBranchId(booking),
           );
       _graceAttemptKeys.remove(bookingId);
       invalidateQueueProviders(ref);
       ref.invalidate(bookingDetailProvider(bookingId));
+      ref.invalidate(bookingDetailByBranchProvider);
       onRefresh?.call();
       messenger.showSnackBar(
         SnackBar(
@@ -1101,8 +1102,9 @@ class RentalQueueActions {
                       children: [
                         Expanded(
                           child: GestureDetector(
-                            onTap: () =>
-                                setDialogState(() => dpDisposition = 'forfeited'),
+                            onTap: () => setDialogState(
+                              () => dpDisposition = 'forfeited',
+                            ),
                             child: Container(
                               height: 40,
                               alignment: Alignment.center,
@@ -1128,8 +1130,9 @@ class RentalQueueActions {
                         const SizedBox(width: 4),
                         Expanded(
                           child: GestureDetector(
-                            onTap: () =>
-                                setDialogState(() => dpDisposition = 'refunded'),
+                            onTap: () => setDialogState(
+                              () => dpDisposition = 'refunded',
+                            ),
                             child: Container(
                               height: 40,
                               alignment: Alignment.center,
@@ -1285,7 +1288,9 @@ class RentalQueueActions {
                                     );
                                   } catch (e) {
                                     if (dCtx.mounted) {
-                                      setDialogState(() => isSubmitting = false);
+                                      setDialogState(
+                                        () => isSubmitting = false,
+                                      );
                                     }
                                     messenger.showSnackBar(
                                       SnackBar(
@@ -1366,6 +1371,7 @@ class RentalQueueActions {
       ),
     );
   }
+
   /// Opens the duration adjustment modal (`+ Tambah Jam` / `- Kurangi Jam`).
   static void showDurationAdjustmentDialog(
     BuildContext context,
@@ -1471,7 +1477,9 @@ class _CancelBookingDialogState extends State<_CancelBookingDialog> {
     });
     _attemptKey ??= IdempotencyHelper.generateUuidV4();
     try {
-      await widget.container.read(bookingRepositoryProvider).cancelBooking(
+      await widget.container
+          .read(bookingRepositoryProvider)
+          .cancelBooking(
             widget.bookingId,
             reason: _reasonController.text.trim(),
             refundAmount: refundAmount,
@@ -1585,10 +1593,10 @@ class _CancelBookingDialogState extends State<_CancelBookingDialog> {
                           onChanged: _isSubmitting
                               ? null
                               : (val) => setState(() {
-                                    _refundCash = val;
-                                    _refundError = null;
-                                    _pinError = null;
-                                  }),
+                                  _refundCash = val;
+                                  _refundError = null;
+                                  _pinError = null;
+                                }),
                         ),
                       ],
                     ),

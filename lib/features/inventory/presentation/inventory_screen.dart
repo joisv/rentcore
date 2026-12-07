@@ -442,6 +442,8 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
         if (!mounted) return;
         _resetAssetPagination();
         setState(() => _searchQuery = trimmed);
+        ref.read(assetSearchQueryProvider.notifier).setSearch(trimmed);
+        ref.read(catalogSearchQueryProvider.notifier).setSearch(trimmed);
       },
       immediate: isTestEnvironment,
     );

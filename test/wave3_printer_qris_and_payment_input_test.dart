@@ -454,8 +454,8 @@ void main() {
     });
   });
 
-  group('Wave 3: PaymentPage Decimal Precision & Non-Cash Reference Capture', () {
-    testWidgets('preserves non-zero decimals in Tunai input and captures external_reference from QRIS sheet', (tester) async {
+  group('Wave 3: PaymentPage Decimal Normalization & Non-Cash Reference Capture', () {
+    testWidgets('normalizes fractional Rupiah to whole integer in digitsOnly Tunai input and captures external_reference from QRIS sheet', (tester) async {
       tester.view.physicalSize = const Size(412 * 2, 915 * 2);
       tester.view.devicePixelRatio = 2.0;
       addTearDown(() {
@@ -491,10 +491,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // 1. Open Tunai sheet and confirm cash input preserves '.50'
+      // 1. Open Tunai sheet and confirm cash input normalizes 150000.50 -> 150001 for digitsOnly field
       await tester.tap(find.text('Tunai'));
       await tester.pumpAndSettle();
-      expect(find.text('150000.50'), findsOneWidget);
+      expect(find.text('150001'), findsOneWidget);
 
       // Dismiss Tunai sheet
       await tester.tapAt(const Offset(10, 10));

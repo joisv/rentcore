@@ -289,7 +289,7 @@ class ThermalReceiptEscPosBuilder {
   }
 
   static String sanitizeText(String input) {
-    return input
+    final normalized = input
         .replaceAll('•', '-')
         .replaceAll('—', '-')
         .replaceAll('–', '-')
@@ -297,10 +297,24 @@ class ThermalReceiptEscPosBuilder {
         .replaceAll('’', "'")
         .replaceAll('“', '"')
         .replaceAll('”', '"')
+        .replaceAll('→', '->')
+        .replaceAll('…', '...')
         .replaceAll('\u00A0', ' ');
+    final buffer = StringBuffer();
+    for (final rune in normalized.runes) {
+      if (rune == 0x0A ||
+          rune == 0x0D ||
+          rune == 0x09 ||
+          (rune >= 0x20 && rune <= 0xFF)) {
+        buffer.writeCharCode(rune);
+      } else {
+        buffer.write('?');
+      }
+    }
+    return buffer.toString();
   }
 
   static List<int> encode(String text) {
-    return const Latin1Codec(allowInvalid: true).encode(sanitizeText(text));
+    return const Latin1Codec().encode(sanitizeText(text));
   }
 }

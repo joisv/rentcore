@@ -56,6 +56,16 @@ void main() {
         'id': 1,
         'name': 'iPhone 15 Pro Max 256GB Natural Titanium',
         'category_id': 1,
+        'pricing_tiers': [
+          {
+            'id': 1,
+            'duration_unit': 'day',
+            'duration_value': 1,
+            'duration_hours': 24,
+            'price': 300000.0,
+            'is_active': true,
+          },
+        ],
       },
       'rental_tier': {
         'daily_rate': 300000.0,

@@ -127,6 +127,8 @@ class _OverhaulFakeCashierRepo extends CashierRepository {
     bool allBranches = false,
     String? startDate,
     String? endDate,
+    int page = 1,
+    int perPage = 50,
   }) async {
     return shifts;
   }

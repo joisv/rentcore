@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/network/api_client.dart';
 import '../../../core/utils/collateral_helper.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/date_formatter.dart';
@@ -31,7 +32,20 @@ class PosTransactionDetailSheet extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final bookingId = booking['booking_id'] ?? booking['id'];
-    final detailAsync = ref.watch(bookingDetailProvider(bookingId));
+    final bookingBranchId = RentalQueueActions.resolveBookingBranchId(booking);
+    final activeBranchId = ref.watch(
+      businessProvider.select((s) => s.activeBranchId),
+    );
+    final useBranchScopedProvider =
+        bookingBranchId != null && bookingBranchId != activeBranchId;
+    final detailAsync = useBranchScopedProvider
+        ? ref.watch(
+            bookingDetailByBranchProvider((
+              bookingId: bookingId,
+              branchId: bookingBranchId,
+            )),
+          )
+        : ref.watch(bookingDetailProvider(bookingId));
 
     return Container(
       decoration: const BoxDecoration(
@@ -103,7 +117,21 @@ class PosTransactionDetailSheet extends ConsumerWidget {
               loading: () => booking.isEmpty
                   ? const DetailViewSkeleton()
                   : _buildContent(context, ref, booking, isLoadingDeep: true),
-              error: (_, _) => _buildContent(context, ref, booking),
+              error: (err, _) => _buildErrorState(
+                err,
+                onRetry: () {
+                  if (useBranchScopedProvider) {
+                    ref.invalidate(
+                      bookingDetailByBranchProvider((
+                        bookingId: bookingId,
+                        branchId: bookingBranchId,
+                      )),
+                    );
+                  } else {
+                    ref.invalidate(bookingDetailProvider(bookingId));
+                  }
+                },
+              ),
               data: (deepData) => _buildContent(
                 context,
                 ref,
@@ -112,6 +140,69 @@ class PosTransactionDetailSheet extends ConsumerWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildErrorState(Object err, {required VoidCallback onRetry}) {
+    final message = ApiClient.extractErrorMessage(
+      err,
+      fallback: 'Gagal memuat rincian transaksi.',
+    );
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: const BoxDecoration(
+                color: Color(0xFFFEF2F2),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.error_outline_rounded,
+                size: 30,
+                color: Color(0xFFDC2626),
+              ),
+            ),
+            const SizedBox(height: 14),
+            const Text(
+              'Gagal Memuat Rincian',
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: Color(0xFF0F172A),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              message,
+              key: const Key('pos_detail_error_message'),
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 13,
+                color: Color(0xFF64748B),
+                height: 1.4,
+              ),
+            ),
+            const SizedBox(height: 16),
+            OutlinedButton.icon(
+              key: const Key('pos_detail_retry_button'),
+              onPressed: onRetry,
+              icon: const Icon(Icons.refresh_rounded, size: 16),
+              label: const Text('Coba Lagi'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: const Color(0xFF0F172A),
+                side: const BorderSide(color: Color(0xFFE2E8F0)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/network/api_client.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/date_formatter.dart';
 import '../../../../core/widgets/skeleton_loading.dart';
 import '../../../../shared/widgets/dock_aware_scaffold.dart';
+import '../../../auth/providers/business_provider.dart';
 import '../../providers/cashier_provider.dart';
 import 'report_shared_widgets.dart';
 import 'shift_detail_modal.dart';
@@ -24,14 +26,98 @@ class ShiftHistoryView extends ConsumerStatefulWidget {
 }
 
 class _ShiftHistoryViewState extends ConsumerState<ShiftHistoryView> {
+  static const int _pageSize = 50;
+
+  final List<Map<String, dynamic>> _extraShifts = [];
+  int _currentPage = 1;
+  bool? _hasMore;
+  bool _isLoadingMore = false;
+  String? _lastScopeKey;
+
+  void _resetPagination() {
+    _extraShifts.clear();
+    _currentPage = 1;
+    _hasMore = null;
+    _isLoadingMore = false;
+  }
+
+  Future<void> _loadMoreShifts(List<Map<String, dynamic>> pageOneShifts) async {
+    if (_isLoadingMore || _hasMore == false) return;
+    setState(() => _isLoadingMore = true);
+    try {
+      final bizState = ref.read(businessProvider);
+      final posBranchFilter = ref.read(posFilterBranchIdProvider);
+      final dateRange = ref.read(shiftHistoryDateRangeProvider);
+      final repo = ref.read(cashierRepositoryProvider);
+
+      final bool isConsolidated =
+          posBranchFilter == -1 ||
+          (posBranchFilter == null && bizState.activeBranchId == null);
+      final int? effectiveBranchId = isConsolidated
+          ? null
+          : (posBranchFilter ?? bizState.activeBranchId);
+
+      final nextPage = _currentPage + 1;
+      final res = await repo.fetchShiftHistoryPaginated(
+        branchId: effectiveBranchId,
+        allBranches: isConsolidated,
+        startDate: dateRange.startDate,
+        endDate: dateRange.endDate,
+        page: nextPage,
+        perPage: _pageSize,
+      );
+      if (!mounted) return;
+
+      final existingIds = <dynamic>{
+        for (final s in pageOneShifts)
+          if (s['id'] != null) s['id'],
+        for (final s in _extraShifts)
+          if (s['id'] != null) s['id'],
+      };
+      final uniqueNew = res.items.where((item) {
+        final id = item['id'];
+        return id == null || existingIds.add(id);
+      }).toList();
+
+      setState(() {
+        _currentPage = nextPage;
+        _hasMore = res.hasMore && uniqueNew.isNotEmpty;
+        _extraShifts.addAll(uniqueNew);
+        _isLoadingMore = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isLoadingMore = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Gagal memuat riwayat shift lainnya: ${ApiClient.extractErrorMessage(e)}',
+          ),
+          backgroundColor: AppColors.danger,
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final bizState = ref.watch(businessProvider);
+    final posBranchFilter = ref.watch(posFilterBranchIdProvider);
+    final dateRange = ref.watch(shiftHistoryDateRangeProvider);
+    final scopeKey =
+        '${bizState.activeBusinessId}|${bizState.activeBranchId}|$posBranchFilter|${dateRange.startDate}|${dateRange.endDate}';
+    if (_lastScopeKey != null && _lastScopeKey != scopeKey) {
+      _resetPagination();
+    }
+    _lastScopeKey = scopeKey;
+
     final shiftHistoryAsync = ref.watch(shiftHistoryProvider);
 
     return ColoredBox(
       color: Colors.white,
       child: RefreshIndicator(
         onRefresh: () async {
+          setState(_resetPagination);
           ref.invalidate(shiftHistoryProvider);
         },
         child: SingleChildScrollView(
@@ -115,16 +201,66 @@ class _ShiftHistoryViewState extends ConsumerState<ShiftHistoryView> {
                     );
                   }
 
-                  // shortcut: renders all cards eagerly; list is capped by per_page=50 in fetchShiftHistory, switch to slivers if that cap is raised.
-                  return ListView.separated(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    itemCount: shifts.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 12),
-                    itemBuilder: (context, index) {
-                      return _buildShiftHistoryCard(shifts[index]);
-                    },
+                  final seenIds = <dynamic>{};
+                  final allShifts = <Map<String, dynamic>>[];
+                  for (final s in [...shifts, ..._extraShifts]) {
+                    final id = s['id'];
+                    if (id == null || seenIds.add(id)) {
+                      allShifts.add(s);
+                    }
+                  }
+                  final showLoadMore =
+                      _hasMore == true ||
+                      (_hasMore == null && shifts.length >= _pageSize);
+
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ListView.separated(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        itemCount: allShifts.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 12),
+                        itemBuilder: (context, index) {
+                          return _buildShiftHistoryCard(allShifts[index]);
+                        },
+                      ),
+                      if (showLoadMore)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+                          child: OutlinedButton(
+                            key: const Key('shift_history_load_more_button'),
+                            onPressed: _isLoadingMore
+                                ? null
+                                : () => _loadMoreShifts(shifts),
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(double.infinity, 44),
+                              foregroundColor: const Color(0xFF0F172A),
+                              side: const BorderSide(color: Color(0xFFE2E8F0)),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                            child: _isLoadingMore
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Color(0xFF0F172A),
+                                    ),
+                                  )
+                                : const Text(
+                                    'Muat Lebih Banyak',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                          ),
+                        ),
+                    ],
                   );
                 },
               ),

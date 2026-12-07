@@ -48,6 +48,7 @@ class _PaymentMethodSettingsScreenState
   XFile? _pickedQrisImage;
   Uint8List? _pickedQrisBytes;
   bool _removeQrisImage = false;
+  int _qrisCacheBust = 0;
 
   bool get _hasUploadedQrisImage =>
       !_removeQrisImage &&
@@ -55,6 +56,15 @@ class _PaymentMethodSettingsScreenState
           (_newQrisBase64 != null && _newQrisBase64!.trim().isNotEmpty) ||
           _pickedQrisImage != null ||
           _pickedQrisBytes != null);
+
+  /// Appends a version param after an upload so `Image.network` re-fetches
+  /// instead of serving the previous QRIS bytes cached under the same URL.
+  String? get _qrisImageDisplayUrl {
+    final url = _qrisImageUrl?.trim();
+    if (url == null || url.isEmpty) return null;
+    if (_qrisCacheBust <= 0) return url;
+    return '$url${url.contains('?') ? '&' : '?'}v=$_qrisCacheBust';
+  }
 
   bool get _hasValidQrisPayload =>
       !_removeQrisImage &&
@@ -270,6 +280,8 @@ class _PaymentMethodSettingsScreenState
 
         updatedData = await repo.updatePaymentSettings(payload);
       }
+
+      _qrisCacheBust = DateTime.now().millisecondsSinceEpoch;
 
       if (!mounted) return;
 
@@ -639,7 +651,7 @@ class _PaymentMethodSettingsScreenState
                                               size: 30,
                                             )
                                           : AuthenticatedNetworkImage(
-                                              url: _qrisImageUrl!,
+                                              url: _qrisImageDisplayUrl!,
                                               fit: BoxFit.contain,
                                               loadingBuilder:
                                                   (

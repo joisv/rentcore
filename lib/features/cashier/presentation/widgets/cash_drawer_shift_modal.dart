@@ -30,7 +30,9 @@ Uint8List buildUnifiedClosingShiftSlipBytes({
   final shiftNum =
       (shiftData['shift_number'] ??
               fallbackShift?['shift_number'] ??
-              (shiftData['id'] != null ? 'SHF-${shiftData['id']}' : 'SHF-CLOSING'))
+              (shiftData['id'] != null
+                  ? 'SHF-${shiftData['id']}'
+                  : 'SHF-CLOSING'))
           .toString();
   final openingFloat = CurrencyFormatter.parse(shiftData['opening_cash_float']);
   final cashInflow = CurrencyFormatter.parse(
@@ -53,47 +55,57 @@ Uint8List buildUnifiedClosingShiftSlipBytes({
         shiftData['expected_cash'],
   );
   final diff = CurrencyFormatter.parse(
-    shiftData['cash_difference'] ?? shiftData['variance'] ?? (actual - expected),
+    shiftData['cash_difference'] ??
+        shiftData['variance'] ??
+        (actual - expected),
   );
   final totalTx =
       int.tryParse(shiftData['total_transactions']?.toString() ?? '') ?? 0;
 
-  final resolvedBranchName = (shiftData['branch_name'] ??
-          shiftData['affiliate']?['name'] ??
-          fallbackShift?['branch_name'] ??
-          bizState?.activeBranchName ??
-          authUser?['affiliate']?['name'] ??
-          'Cabang Utama')
-      .toString();
-  final resolvedCashierName = (shiftData['closed_by_name'] ??
-          shiftData['opened_by_name'] ??
-          shiftData['cashier_name'] ??
-          shiftData['cashier']?['name'] ??
-          fallbackShift?['opened_by_name'] ??
-          authUser?['name'] ??
-          'Kasir Bertugas')
-      .toString();
+  final resolvedBranchName =
+      (shiftData['branch_name'] ??
+              shiftData['affiliate']?['name'] ??
+              fallbackShift?['branch_name'] ??
+              bizState?.activeBranchName ??
+              authUser?['affiliate']?['name'] ??
+              'Cabang Utama')
+          .toString();
+  final resolvedCashierName =
+      (shiftData['closed_by_name'] ??
+              shiftData['opened_by_name'] ??
+              shiftData['cashier_name'] ??
+              shiftData['cashier']?['name'] ??
+              fallbackShift?['opened_by_name'] ??
+              authUser?['name'] ??
+              'Kasir Bertugas')
+          .toString();
   final shopName = bizState?.resolvedStoreName ?? '';
-  final branchAddress = (shiftData['affiliate']?['address']?.toString() ??
-          bizState?.resolvedBranchAddress ??
-          '')
-      .trim();
-  final branchPhone = (shiftData['affiliate']?['phone']?.toString() ??
-          bizState?.resolvedBranchPhone ??
-          '')
-      .trim();
+  final branchAddress =
+      (shiftData['affiliate']?['address']?.toString() ??
+              bizState?.resolvedBranchAddress ??
+              '')
+          .trim();
+  final branchPhone =
+      (shiftData['affiliate']?['phone']?.toString() ??
+              bizState?.resolvedBranchPhone ??
+              '')
+          .trim();
 
   String? fmtTime(dynamic raw) {
     if (raw == null || raw.toString().trim().isEmpty) return null;
     final s = raw.toString().trim();
     if (s.endsWith('WIB')) return s;
-    final dt = raw is DateTime ? raw.toLocal() : DateTime.tryParse(s)?.toLocal();
+    final dt = raw is DateTime
+        ? raw.toLocal()
+        : DateTime.tryParse(s)?.toLocal();
     if (dt == null) return s;
     return '${DateFormatter.formatFull(dt)} WIB';
   }
 
   final openedAtFormatted = fmtTime(
-    shiftData['opened_at'] ?? fallbackShift?['opened_at'] ?? shiftData['created_at'],
+    shiftData['opened_at'] ??
+        fallbackShift?['opened_at'] ??
+        shiftData['created_at'],
   );
   final closedAtFormatted = fmtTime(
     shiftData['closed_at'] ?? shiftData['updated_at'],
@@ -128,10 +140,7 @@ Uint8List buildUnifiedClosingShiftSlipBytes({
   );
 }
 
-enum CashCountMode {
-  denominations,
-  directTotal,
-}
+enum CashCountMode { denominations, directTotal }
 
 class CashDrawerShiftModal extends ConsumerStatefulWidget {
   final Map<String, dynamic>? activeShift;
@@ -191,6 +200,7 @@ class _CashDrawerShiftModalState extends ConsumerState<CashDrawerShiftModal> {
   bool _serverRequiresReason = false;
   int? _selectedBranchId;
   String? _errorMessage;
+  String? _openShiftIdempotencyKey;
   String? _closeShiftIdempotencyKey;
 
   bool get _isOpenMode =>
@@ -363,7 +373,10 @@ class _CashDrawerShiftModalState extends ConsumerState<CashDrawerShiftModal> {
         notes: _openNotesController.text.trim().isEmpty
             ? null
             : _openNotesController.text.trim(),
+        idempotencyKey: _openShiftIdempotencyKey ??=
+            IdempotencyHelper.generateUuidV4(),
       );
+      _openShiftIdempotencyKey = null;
 
       if (!mounted) return;
 
@@ -380,6 +393,7 @@ class _CashDrawerShiftModalState extends ConsumerState<CashDrawerShiftModal> {
         ref.invalidate(currentShiftByBranchProvider(effectiveBranchId));
       }
       ref.invalidate(closingSummaryProvider);
+      ref.invalidate(cashierShiftSummaryProvider);
       ref.invalidate(shiftHistoryProvider);
       widget.onShiftUpdated?.call();
 
@@ -480,14 +494,19 @@ class _CashDrawerShiftModalState extends ConsumerState<CashDrawerShiftModal> {
         ref.invalidate(currentShiftByBranchProvider(effectiveBranchId));
       }
       ref.invalidate(closingSummaryProvider);
+      ref.invalidate(cashierShiftSummaryProvider);
       ref.invalidate(shiftHistoryProvider);
       widget.onShiftUpdated?.call();
 
       // Capture parent navigator & provider snapshots before popping this modal.
       final navigator = Navigator.of(context);
       final parentContext = navigator.context;
-      final authUser = ref.exists(authProvider) ? ref.read(authProvider).user : null;
-      final bizState = ref.exists(businessProvider) ? ref.read(businessProvider) : null;
+      final authUser = ref.exists(authProvider)
+          ? ref.read(authProvider).user
+          : null;
+      final bizState = ref.exists(businessProvider)
+          ? ref.read(businessProvider)
+          : null;
       final printerSettings = ref.read(printerProvider).settings;
 
       navigator.pop();
@@ -578,7 +597,11 @@ class _CashDrawerShiftModalState extends ConsumerState<CashDrawerShiftModal> {
     required ReceiptCustomizationSettings printerSettings,
   }) {
     if (!dialogContext.mounted) return;
-    final shiftNum = (shiftData['shift_number'] ?? widget.activeShift?['shift_number'] ?? 'SHF-CLOSING').toString();
+    final shiftNum =
+        (shiftData['shift_number'] ??
+                widget.activeShift?['shift_number'] ??
+                'SHF-CLOSING')
+            .toString();
     final openingFloat = CurrencyFormatter.parse(
       shiftData['opening_cash_float'],
     );
@@ -595,12 +618,13 @@ class _CashDrawerShiftModalState extends ConsumerState<CashDrawerShiftModal> {
         ? 'Pas'
         : (diff < 0 ? 'Kurang' : 'Lebih');
 
-    final resolvedBranchName = (shiftData['branch_name'] ??
-            widget.activeShift?['branch_name'] ??
-            bizState?.activeBranchName ??
-            authUser?['affiliate']?['name'] ??
-            'Cabang Utama')
-        .toString();
+    final resolvedBranchName =
+        (shiftData['branch_name'] ??
+                widget.activeShift?['branch_name'] ??
+                bizState?.activeBranchName ??
+                authUser?['affiliate']?['name'] ??
+                'Cabang Utama')
+            .toString();
     final shopName = bizState?.resolvedStoreName ?? '';
     final branchAddress = bizState?.resolvedBranchAddress ?? '';
     final branchPhone = bizState?.resolvedBranchPhone ?? '';
@@ -783,9 +807,7 @@ class _CashDrawerShiftModalState extends ConsumerState<CashDrawerShiftModal> {
             child: Row(
               children: [
                 Icon(
-                  _isOpenMode
-                      ? Icons.login_rounded
-                      : Icons.lock_clock_rounded,
+                  _isOpenMode ? Icons.login_rounded : Icons.lock_clock_rounded,
                   color: AppColors.obsidian,
                   size: 22,
                 ),
@@ -1019,9 +1041,7 @@ class _CashDrawerShiftModalState extends ConsumerState<CashDrawerShiftModal> {
           backgroundColor: AppColors.obsidian,
           foregroundColor: Colors.white,
           padding: const EdgeInsets.symmetric(vertical: 14),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(8),
-          ),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
           elevation: 0,
         ),
         icon: _isLoading
@@ -1359,8 +1379,9 @@ class _CashDrawerShiftModalState extends ConsumerState<CashDrawerShiftModal> {
                     _countMode = CashCountMode.directTotal;
                     if (_directTotalController.text.isEmpty &&
                         _actualDenominationTotal > 0) {
-                      _directTotalController.text =
-                          _actualDenominationTotal.toInt().toString();
+                      _directTotalController.text = _actualDenominationTotal
+                          .toInt()
+                          .toString();
                     }
                   });
                 }
@@ -1469,10 +1490,7 @@ class _CashDrawerShiftModalState extends ConsumerState<CashDrawerShiftModal> {
         const SizedBox(height: 6),
         const Text(
           'Masukkan total seluruh uang kas fisik yang ada di laci kasir.',
-          style: TextStyle(
-            fontSize: 11,
-            color: AppColors.textMuted,
-          ),
+          style: TextStyle(fontSize: 11, color: AppColors.textMuted),
         ),
       ],
     );
@@ -1690,10 +1708,7 @@ class _CashDrawerShiftModalState extends ConsumerState<CashDrawerShiftModal> {
                 SizedBox(height: 2),
                 Text(
                   'Rekap selisih dihitung oleh sistem saat Tutup Shift',
-                  style: TextStyle(
-                    fontSize: 10,
-                    color: AppColors.textMuted,
-                  ),
+                  style: TextStyle(fontSize: 10, color: AppColors.textMuted),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),

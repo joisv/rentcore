@@ -244,6 +244,10 @@ class _ConsolidatedTransferRepo extends TransferRepository {
   Future<List<Map<String, dynamic>>> fetchTransfers({
     String? direction,
     String? status,
+    int? branchId,
+    bool allBranches = false,
+    int page = 1,
+    int perPage = 50,
   }) async =>
       [];
 
