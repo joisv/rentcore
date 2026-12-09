@@ -118,7 +118,7 @@ void main() {
     activeBranchId: 1,
     activeBranchName: 'Pusat',
     businesses: [
-      {'id': 10, 'name': 'RentCore Store'},
+      {'id': 10, 'name': 'RentCore Store', 'role': 'owner'},
     ],
   );
 

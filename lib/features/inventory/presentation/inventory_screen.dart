@@ -478,6 +478,8 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
   Widget build(BuildContext context) {
     final bizState = ref.watch(businessProvider);
     final hasBusiness = bizState.activeBusinessId != null;
+    final canManageCatalog =
+        bizState.isCurrentUserOwner || bizState.currentUserRole == 'admin';
 
     final statusFilter = ref.watch(selectedAssetStatusFilterProvider);
     final categoryFilter = ref.watch(selectedAssetCategoryFilterProvider);
@@ -595,38 +597,40 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                                 ),
                               ),
                             ),
-                            const SizedBox(width: 6),
-                            SizedBox(
-                              key: _populatedAddModelSpotlightKey,
-                              height: 36,
-                              child: ElevatedButton(
-                                key: const Key('inventory_add_model_button'),
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: AppColors.accent,
-                                  foregroundColor: Colors.white,
-                                  elevation: 0,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
+                            if (canManageCatalog) ...[
+                              const SizedBox(width: 6),
+                              SizedBox(
+                                key: _populatedAddModelSpotlightKey,
+                                height: 36,
+                                child: ElevatedButton(
+                                  key: const Key('inventory_add_model_button'),
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: AppColors.accent,
+                                    foregroundColor: Colors.white,
+                                    elevation: 0,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                    ),
+                                    minimumSize: Size.zero,
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(
+                                        AppRadius.control,
+                                      ),
+                                    ),
                                   ),
-                                  minimumSize: Size.zero,
-                                  tapTargetSize:
-                                      MaterialTapTargetSize.shrinkWrap,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(
-                                      AppRadius.control,
+                                  onPressed: () => _openAddProductSheet(context),
+                                  child: const Text(
+                                    '+ Model Baru',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
                                     ),
                                   ),
                                 ),
-                                onPressed: () => _openAddProductSheet(context),
-                                child: const Text(
-                                  '+ Model Baru',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
                               ),
-                            ),
+                            ],
                           ],
                         ],
                       ),
@@ -1301,14 +1305,6 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
     final modelId = int.tryParse(product['id']?.toString() ?? '');
     if (modelId == null) return;
     final modelName = product['name']?.toString() ?? 'Model ini';
-    final modelBranchId = parseEntityIntId(
-      product['affiliate_id'] ??
-          product['branch_id'] ??
-          (product['affiliate'] is Map
-              ? (product['affiliate'] as Map)['id']
-              : null) ??
-          (product['branch'] is Map ? (product['branch'] as Map)['id'] : null),
-    );
 
     showDialog(
       context: context,
@@ -1319,7 +1315,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
           children: [
             Icon(
               Icons.warning_amber_rounded,
-              color: Color(0xFFDC2626),
+              color: AppColors.danger,
               size: 24,
             ),
             SizedBox(width: 8),
@@ -1329,7 +1325,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
-                  color: Color(0xFF0F172A),
+                  color: AppColors.textPrimary,
                 ),
               ),
             ),
@@ -1337,11 +1333,12 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
         ),
         content: Text(
           'Apakah Anda yakin ingin menghapus model "$modelName"?\n\n'
-          'Model yang masih memiliki unit aktif atau sedang disewa tidak dapat dihapus. Pastikan seluruh unit terkait sudah selesai disewa dan dihapus/diarsipkan terlebih dahulu.',
+          'Model hanya dapat dihapus jika tidak memiliki unit terdaftar sama sekali (termasuk unit yang sudah diarsipkan/Retired) dan tidak memiliki riwayat booking.\n\n'
+          'Unit yang memiliki riwayat sewa tidak dapat dihapus permanen, sehingga model yang masih memilikinya juga tidak dapat dihapus.',
           style: const TextStyle(
             fontSize: 13,
             height: 1.4,
-            color: Color(0xFF475569),
+            color: AppColors.textSecondary,
           ),
         ),
         actions: [
@@ -1349,13 +1346,13 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
             onPressed: () => Navigator.pop(dialogCtx),
             child: const Text(
               'Batal',
-              style: TextStyle(color: Color(0xFF64748B)),
+              style: TextStyle(color: AppColors.inkMuted),
             ),
           ),
           ElevatedButton(
             key: const Key('confirm_delete_model_button'),
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFDC2626),
+              backgroundColor: AppColors.danger,
               foregroundColor: Colors.white,
               elevation: 0,
               shape: RoundedRectangleBorder(
@@ -1368,10 +1365,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
               final messenger = ScaffoldMessenger.of(context);
               try {
                 final repo = ref.read(assetRepositoryProvider);
-                final res = await repo.deleteProduct(
-                  modelId,
-                  branchId: modelBranchId,
-                );
+                final res = await repo.deleteProduct(modelId);
                 if (!mounted) return;
                 RentalQueueActions.invalidatePostTransactionProviders(ref);
                 _refreshAll();
@@ -1393,7 +1387,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                         fallback: 'Gagal menghapus model.',
                       ),
                     ),
-                    backgroundColor: const Color(0xFFDC2626),
+                    backgroundColor: AppColors.danger,
                   ),
                 );
               }
@@ -1456,6 +1450,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                     asset['affiliate_id'] ?? asset['branch_id'],
                   ),
                 );
+                if (!mounted) return;
                 _refreshAll();
                 final msg =
                     res['message']?.toString() ??
@@ -1467,9 +1462,15 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                   ),
                 );
               } catch (e) {
+                if (!mounted) return;
                 messenger.showSnackBar(
                   SnackBar(
-                    content: Text('Gagal menghapus unit: $e'),
+                    content: Text(
+                      ApiClient.extractErrorMessage(
+                        e,
+                        fallback: 'Gagal menghapus unit.',
+                      ),
+                    ),
                     backgroundColor: AppColors.danger,
                   ),
                 );

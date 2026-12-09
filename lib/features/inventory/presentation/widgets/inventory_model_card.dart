@@ -426,19 +426,12 @@ class InventoryModelCard extends StatelessWidget {
     final dailyRateText = extractModelPrimaryRate(product, tiersOverride: tiers);
     final metadataText = _buildModelMetadata(product);
     final modelId = int.tryParse(product['id']?.toString() ?? '');
-    final modelBranchId = parseEntityIntId(
-      product['affiliate_id'] ??
-          product['branch_id'] ??
-          (product['affiliate'] is Map
-              ? (product['affiliate'] as Map)['id']
-              : null) ??
-          (product['branch'] is Map ? (product['branch'] as Map)['id'] : null),
-    );
-    final canDeleteModel = bizState.isCurrentUserOwner &&
-        onDeleteProduct != null &&
-        (modelBranchId == null ||
-            bizState.isConsolidated ||
-            modelBranchId == bizState.activeBranchId);
+    final canManageCatalog =
+        bizState.isCurrentUserOwner || bizState.currentUserRole == 'admin';
+    // Models are business-level; only an id-less orphan group cannot be deleted.
+    final canDeleteModel = modelId != null &&
+        bizState.isCurrentUserOwner &&
+        onDeleteProduct != null;
 
     final visibleUnits = group.visibleUnits;
     final bool effectiveExpanded = forceExpandAll || isExpanded;
@@ -527,41 +520,42 @@ class InventoryModelCard extends StatelessWidget {
                         ],
                       ),
                     ),
-                    PopupMenuButton<String>(
-                      key: Key('model_menu_btn_${modelId ?? group.groupKey}'),
-                      tooltip: 'Opsi Model',
-                      padding: EdgeInsets.zero,
-                      icon: const Icon(
-                        Icons.more_vert_rounded,
-                        size: 20,
-                        color: Color(0xFF64748B),
-                      ),
-                      onSelected: (value) {
-                        if (value == 'edit') {
-                          onEditProduct(product);
-                        } else if (value == 'delete') {
-                          onDeleteProduct?.call(product);
-                        }
-                      },
-                      itemBuilder: (context) => [
-                        PopupMenuItem<String>(
-                          key: Key('edit_model_btn_${modelId ?? group.groupKey}'),
-                          value: 'edit',
-                          child: const Text('Edit Tarif'),
+                    if (canManageCatalog)
+                      PopupMenuButton<String>(
+                        key: Key('model_menu_btn_${modelId ?? group.groupKey}'),
+                        tooltip: 'Opsi Model',
+                        padding: EdgeInsets.zero,
+                        icon: const Icon(
+                          Icons.more_vert_rounded,
+                          size: 20,
+                          color: Color(0xFF64748B),
                         ),
-                        if (canDeleteModel)
+                        onSelected: (value) {
+                          if (value == 'edit') {
+                            onEditProduct(product);
+                          } else if (value == 'delete') {
+                            onDeleteProduct?.call(product);
+                          }
+                        },
+                        itemBuilder: (context) => [
                           PopupMenuItem<String>(
                             key: Key(
-                              'delete_model_btn_${modelId ?? group.groupKey}',
+                              'edit_model_btn_${modelId ?? group.groupKey}',
                             ),
-                            value: 'delete',
-                            child: const Text(
-                              'Hapus Model',
-                              style: TextStyle(color: Color(0xFFDC2626)),
-                            ),
+                            value: 'edit',
+                            child: const Text('Edit Tarif'),
                           ),
-                      ],
-                    ),
+                          if (canDeleteModel)
+                            PopupMenuItem<String>(
+                              key: Key('delete_model_btn_$modelId'),
+                              value: 'delete',
+                              child: const Text(
+                                'Hapus Model',
+                                style: TextStyle(color: Color(0xFFDC2626)),
+                              ),
+                            ),
+                        ],
+                      ),
                   ],
                 ),
                 if (bizState.canRegisterUnits) ...[

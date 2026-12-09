@@ -7,6 +7,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:sewakasir/core/models/paginated_result.dart';
+import 'package:sewakasir/core/network/api_client.dart';
 import 'package:sewakasir/features/auth/data/auth_repository.dart';
 import 'package:sewakasir/features/auth/providers/auth_provider.dart';
 import 'package:sewakasir/features/auth/providers/business_provider.dart';
@@ -56,6 +57,8 @@ class _FakeAuthRepo extends AuthRepository {
 
 class _RecordingAssetRepo extends AssetRepository {
   bool failCreateWithValidation = false;
+  Object? deleteProductError;
+  int deleteProductCalls = 0;
   Map<String, dynamic>? lastCreateAssetPayload;
   int? lastDeletedProductId;
   int? lastDeletedProductBranchId;
@@ -80,8 +83,11 @@ class _RecordingAssetRepo extends AssetRepository {
 
   @override
   Future<Map<String, dynamic>> deleteProduct(int id, {int? branchId}) async {
+    deleteProductCalls++;
     lastDeletedProductId = id;
     lastDeletedProductBranchId = branchId;
+    final err = deleteProductError;
+    if (err != null) throw err;
     return {'message': 'Model berhasil dihapus.'};
   }
 
@@ -405,6 +411,35 @@ class _StubOrganizationNotifier extends OrganizationNotifier {
   }
 }
 
+DioException _deleteProductError(int statusCode, String message, String code) {
+  final options = RequestOptions(path: '/products/77');
+  return DioException(
+    requestOptions: options,
+    response: Response(
+      requestOptions: options,
+      statusCode: statusCode,
+      data: {'message': message, 'code': code},
+    ),
+    type: DioExceptionType.badResponse,
+  );
+}
+
+const Map<String, dynamic> _model77 = {
+  'id': 77,
+  'name': 'Sony A7 IV',
+  'brand': 'Sony',
+  'category': {'id': 2, 'name': 'Kamera'},
+  'pricing_tiers': [
+    {
+      'id': 1,
+      'duration_unit': 'day',
+      'duration_value': 1,
+      'duration_hours': 24,
+      'price': 250000,
+    },
+  ],
+};
+
 BusinessState _consolidatedOwnerBiz() => const BusinessState(
   activeBusinessId: 1,
   activeBusinessName: 'SewaKasir HQ',
@@ -626,25 +661,56 @@ void main() {
   });
 
   group('Fix #3: Delete Model button with safe confirmation', () {
-    testWidgets('InventoryScreen shows Hapus Model button, confirmation dialog, and calls deleteProduct', (tester) async {
+    const staffBiz = BusinessState(
+      activeBusinessId: 1,
+      activeBusinessName: 'SewaKasir HQ',
+      activeBranchId: 10,
+      activeBranchName: 'Cabang Pusat',
+      businesses: [
+        {
+          'id': 1,
+          'name': 'SewaKasir HQ',
+          'role': 'staff',
+          'branches': [
+            {'id': 10, 'name': 'Cabang Pusat', 'is_active': true},
+          ],
+        },
+      ],
+    );
+    const adminBiz = BusinessState(
+      activeBusinessId: 1,
+      activeBusinessName: 'SewaKasir HQ',
+      activeBranchId: 10,
+      activeBranchName: 'Cabang Pusat',
+      businesses: [
+        {
+          'id': 1,
+          'name': 'SewaKasir HQ',
+          'role': 'admin',
+          'branches': [
+            {'id': 10, 'name': 'Cabang Pusat', 'is_active': true},
+          ],
+        },
+      ],
+    );
+
+    testWidgets('Owner deletes a model, refreshes providers, and sees the success snackbar', (tester) async {
       final assetRepo = _RecordingAssetRepo();
+      var productsFetches = 0;
+      var inventoryFetches = 0;
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
             businessProvider.overrideWith(() => _StaticBusinessNotifier(_consolidatedOwnerBiz())),
             assetRepositoryProvider.overrideWithValue(assetRepo),
-            productsProvider.overrideWith((_) async => [
-              {
-                'id': 77,
-                'name': 'Sony A7 IV',
-                'brand': 'Sony',
-                'category': {'id': 2, 'name': 'Kamera'},
-                'pricing_tiers': [
-                  {'id': 1, 'duration_unit': 'day', 'duration_value': 1, 'duration_hours': 24, 'price': 250000},
-                ],
-              },
-            ]),
-            inventoryListProvider.overrideWith((_) async => []),
+            productsProvider.overrideWith((_) async {
+              productsFetches++;
+              return [_model77];
+            }),
+            inventoryListProvider.overrideWith((_) async {
+              inventoryFetches++;
+              return [];
+            }),
             categoriesProvider.overrideWith((_) async => [
               {'id': 2, 'name': 'Kamera'},
             ]),
@@ -654,59 +720,37 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final menuBtn = find.byKey(const Key('model_menu_btn_77'));
-      expect(menuBtn, findsOneWidget);
+      final productsBefore = productsFetches;
+      final inventoryBefore = inventoryFetches;
 
-      await tester.tap(menuBtn);
+      await tester.tap(find.byKey(const Key('model_menu_btn_77')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Hapus Model'));
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('unit aktif atau sedang disewa tidak dapat dihapus'), findsOneWidget);
+      expect(
+        find.textContaining('termasuk unit yang sudah diarsipkan/Retired'),
+        findsOneWidget,
+      );
       await tester.tap(find.byKey(const Key('confirm_delete_model_button')));
       await tester.pumpAndSettle();
 
+      expect(assetRepo.deleteProductCalls, 1);
       expect(assetRepo.lastDeletedProductId, 77);
       expect(assetRepo.lastDeletedProductBranchId, isNull);
+      expect(productsFetches, greaterThan(productsBefore));
+      expect(inventoryFetches, greaterThan(inventoryBefore));
+      expect(find.text('Model berhasil dihapus.'), findsOneWidget);
     });
 
-    testWidgets('InventoryScreen hides Hapus Model for non-owner staff while keeping the overflow menu', (tester) async {
+    testWidgets('Staff sees no Hapus Model, Edit Tarif, or + Model Baru', (tester) async {
       final assetRepo = _RecordingAssetRepo();
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
-            businessProvider.overrideWith(
-              () => _StaticBusinessNotifier(
-                const BusinessState(
-                  activeBusinessId: 1,
-                  activeBusinessName: 'SewaKasir HQ',
-                  activeBranchId: 10,
-                  activeBranchName: 'Cabang Pusat',
-                  businesses: [
-                    {
-                      'id': 1,
-                      'name': 'SewaKasir HQ',
-                      'role': 'staff',
-                      'branches': [
-                        {'id': 10, 'name': 'Cabang Pusat', 'is_active': true},
-                      ],
-                    },
-                  ],
-                ),
-              ),
-            ),
+            businessProvider.overrideWith(() => _StaticBusinessNotifier(staffBiz)),
             assetRepositoryProvider.overrideWithValue(assetRepo),
-            productsProvider.overrideWith((_) async => [
-              {
-                'id': 77,
-                'name': 'Sony A7 IV',
-                'brand': 'Sony',
-                'category': {'id': 2, 'name': 'Kamera'},
-                'pricing_tiers': [
-                  {'id': 1, 'duration_unit': 'day', 'duration_value': 1, 'price': 250000},
-                ],
-              },
-            ]),
+            productsProvider.overrideWith((_) async => [_model77]),
             inventoryListProvider.overrideWith((_) async => []),
             categoriesProvider.overrideWith((_) async => [
               {'id': 2, 'name': 'Kamera'},
@@ -718,11 +762,180 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.widgetWithText(ElevatedButton, '+ Tambah Unit'), findsOneWidget);
+      expect(find.byKey(const Key('inventory_add_model_button')), findsNothing);
+      expect(find.text('+ Model Baru'), findsNothing);
+      expect(find.byKey(const Key('model_menu_btn_77')), findsNothing);
+      expect(find.text('Edit Tarif'), findsNothing);
+      expect(find.text('Hapus Model'), findsNothing);
+    });
+
+    testWidgets('Admin sees Edit Tarif but not Hapus Model', (tester) async {
+      final assetRepo = _RecordingAssetRepo();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            businessProvider.overrideWith(() => _StaticBusinessNotifier(adminBiz)),
+            assetRepositoryProvider.overrideWithValue(assetRepo),
+            productsProvider.overrideWith((_) async => [_model77]),
+            inventoryListProvider.overrideWith((_) async => []),
+            categoriesProvider.overrideWith((_) async => [
+              {'id': 2, 'name': 'Kamera'},
+            ]),
+          ],
+          child: const MaterialApp(home: InventoryScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('inventory_add_model_button')), findsOneWidget);
       await tester.tap(find.byKey(const Key('model_menu_btn_77')));
       await tester.pumpAndSettle();
 
       expect(find.text('Edit Tarif'), findsOneWidget);
       expect(find.text('Hapus Model'), findsNothing);
+    });
+
+    testWidgets('MODEL_HAS_UNITS failure shows the mapped snackbar without refreshing', (tester) async {
+      final assetRepo = _RecordingAssetRepo()
+        ..deleteProductError = _deleteProductError(
+          422,
+          'Model tidak dapat dihapus karena masih memiliki unit terdaftar.',
+          'MODEL_HAS_UNITS',
+        );
+      var productsFetches = 0;
+      var inventoryFetches = 0;
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            businessProvider.overrideWith(() => _StaticBusinessNotifier(_consolidatedOwnerBiz())),
+            assetRepositoryProvider.overrideWithValue(assetRepo),
+            productsProvider.overrideWith((_) async {
+              productsFetches++;
+              return [_model77];
+            }),
+            inventoryListProvider.overrideWith((_) async {
+              inventoryFetches++;
+              return [];
+            }),
+            categoriesProvider.overrideWith((_) async => [
+              {'id': 2, 'name': 'Kamera'},
+            ]),
+          ],
+          child: const MaterialApp(home: InventoryScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final productsBefore = productsFetches;
+      final inventoryBefore = inventoryFetches;
+
+      await tester.tap(find.byKey(const Key('model_menu_btn_77')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Hapus Model'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('confirm_delete_model_button')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Model tidak dapat dihapus karena masih memiliki unit terdaftar.'),
+        findsOneWidget,
+      );
+      expect(productsFetches, productsBefore);
+      expect(inventoryFetches, inventoryBefore);
+    });
+
+    testWidgets('OWNER_REQUIRED failure shows the mapped snackbar without refreshing', (tester) async {
+      final assetRepo = _RecordingAssetRepo()
+        ..deleteProductError = _deleteProductError(
+          403,
+          'Hanya Owner yang dapat menghapus model.',
+          'OWNER_REQUIRED',
+        );
+      var productsFetches = 0;
+      var inventoryFetches = 0;
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            businessProvider.overrideWith(() => _StaticBusinessNotifier(_consolidatedOwnerBiz())),
+            assetRepositoryProvider.overrideWithValue(assetRepo),
+            productsProvider.overrideWith((_) async {
+              productsFetches++;
+              return [_model77];
+            }),
+            inventoryListProvider.overrideWith((_) async {
+              inventoryFetches++;
+              return [];
+            }),
+            categoriesProvider.overrideWith((_) async => [
+              {'id': 2, 'name': 'Kamera'},
+            ]),
+          ],
+          child: const MaterialApp(home: InventoryScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final productsBefore = productsFetches;
+      final inventoryBefore = inventoryFetches;
+
+      await tester.tap(find.byKey(const Key('model_menu_btn_77')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Hapus Model'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('confirm_delete_model_button')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Hanya Owner yang dapat menghapus model.'), findsOneWidget);
+      expect(productsFetches, productsBefore);
+      expect(inventoryFetches, inventoryBefore);
+    });
+
+    testWidgets('Orphan model group without an id hides Hapus Model', (tester) async {
+      final assetRepo = _RecordingAssetRepo();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            businessProvider.overrideWith(() => _StaticBusinessNotifier(_consolidatedOwnerBiz())),
+            assetRepositoryProvider.overrideWithValue(assetRepo),
+            productsProvider.overrideWith((_) async => []),
+            inventoryListProvider.overrideWith((_) async => [
+              {
+                'id': 500,
+                'asset_code': 'AST-ORPHAN',
+                'status': 'ready',
+                'model_id': null,
+              },
+            ]),
+            categoriesProvider.overrideWith((_) async => []),
+          ],
+          child: const MaterialApp(home: InventoryScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('model_menu_btn_orphan_ast-orphan')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Edit Tarif'), findsOneWidget);
+      expect(find.text('Hapus Model'), findsNothing);
+      expect(
+        find.byKey(const Key('delete_model_btn_orphan_ast-orphan')),
+        findsNothing,
+      );
+    });
+
+    test('extractErrorMessage maps HTTP 405 to a friendly feature-unavailable message', () {
+      final error = _deleteProductError(
+        405,
+        'The DELETE method is not supported for route api/v1/products/77. '
+            'Supported methods: GET, HEAD, PUT, PATCH.',
+        'METHOD_NOT_ALLOWED',
+      );
+
+      expect(
+        ApiClient.extractErrorMessage(error),
+        'Fitur ini belum tersedia di server. Silakan perbarui server.',
+      );
     });
   });
 

@@ -122,6 +122,14 @@ class ApiException implements Exception {
           type: error.type,
           originalError: error,
         );
+      case 405:
+        return ApiException(
+          message:
+              'Fitur ini belum tersedia di server. Silakan perbarui server.',
+          statusCode: 405,
+          type: error.type,
+          originalError: error,
+        );
       case 422:
         final validationMsg = payloadMap != null
             ? ApiClient.extractMessageFromResponseData(
