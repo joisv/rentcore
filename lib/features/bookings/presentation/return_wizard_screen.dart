@@ -938,7 +938,7 @@ class _ReturnWizardScreenState extends ConsumerState<ReturnWizardScreen> {
       return;
     }
 
-    final inspectionTime = DateTime.now().toUtc();
+    final inspectionTime = DateTime.now();
     final isApple = _category == RentalDeviceCategory.apple;
     final isMobile = _category == RentalDeviceCategory.mobile;
 
@@ -987,7 +987,7 @@ class _ReturnWizardScreenState extends ConsumerState<ReturnWizardScreen> {
     final waiveReason = _waiverReasonController.text.trim();
     final returnedAddonIds = _addonItems.expand((a) => a.itemIds).toList();
     final payload = <String, dynamic>{
-      'returned_at': inspectionTime.toIso8601String(),
+      'returned_at': DateFormatter.formatIsoWithOffset(inspectionTime),
       'condition_grade': _conditionGrade,
       'late_fee': penaltyAmount,
       'final_late_fee': penaltyAmount,

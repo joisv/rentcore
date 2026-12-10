@@ -1,17 +1,17 @@
-# Graph Report - sewakasir  (2026-12-07)
+# Graph Report - sewakasir  (2026-12-10)
 
 ## Corpus Check
-- 340 files · ~383,080 words
+- 343 files · ~382,933 words
 - Verdict: corpus is large enough that graph structure adds value.
-- Unclassified: 54 file(s) not represented in the graph (top: .xml 9, .xcconfig 8, (none) 7)
+- Unclassified: 58 file(s) not represented in the graph (top: .xml 13, .xcconfig 8, (none) 7)
 
 ## Summary
-- 6955 nodes · 11713 edges · 274 communities (219 shown, 55 thin omitted)
+- 7009 nodes · 11809 edges · 287 communities (229 shown, 58 thin omitted)
 - Extraction: 100% EXTRACTED · 0% INFERRED · 0% AMBIGUOUS · INFERRED: 24 edges (avg confidence: 0.83)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `91fc330b`
+- Built from commit: `bd7f1198`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -39,7 +39,7 @@
 - payment_page.dart
 - bulk_inventory_import_screen.dart
 - Printer Bluetooth Driver Module
-- thermal_receipt_preview_dialog.dart
+- receipt_customization_screen.dart
 - Home Dashboard & Analytics
 - shift_schedule_screen.dart
 - Rental Return Processing
@@ -51,19 +51,19 @@
 - business_provider.dart
 - duration_adjustment_sheet.dart
 - direct_rental_helpers.dart
-- rentcore_app_bar.dart
-- reports_laporan_overhaul_test.dart
+- EdgeInsets
+- package:flutter/material.dart
 - Windows Native Desktop Runner
 - secure_token_storage.dart
-- auth_provider.dart
+- main.dart
 - home_active_queue_section.dart
 - payment_success_view.dart
 - physical_device_fixes_test.dart
-- ../../../core/utils/idempotency_helper.dart
+- package:sewakasir/features/cashier/data/cashier_repository.dart
 - notification_item.dart
 - Booking Management System
 - Authentication & User Session
-- scheduled_dp_payment_flow_test.dart
+- inventory_model_lazy_load_test.dart
 - status_badge.dart
 - Windows Native Desktop Runner
 - asset_provider.dart
@@ -72,7 +72,7 @@
 - Inventory & Asset Catalog
 - audit_must_fix_batch1_test.dart
 - payment_page_test.dart
-- edit_asset_sheet.dart
+- ../../core/constants/app_colors.dart
 - payment_method_settings_screen.dart
 - booking_provider.dart
 - exchange_wizard_screen.dart
@@ -81,15 +81,15 @@
 - collateral_settings_screen.dart
 - Flutter Web Shell Platform
 - api_client.dart
-- store_branch_single_source_of_truth_test.dart
+- store_profile_screen.dart
 - booking_reschedule_and_early_pickup_test.dart
 - handover_settlement_flow_test.dart
 - direct_rental_step3_summary.dart
-- revenue_report_and_shift_split_test.dart
+- package:flutter/material.dart
 - customer_provider.dart
 - direct_rental_chrome_widgets.dart
 - store_settings_screen.dart
-- voucher_management_test.dart
+- wave3_printer_qris_and_payment_input_test.dart
 - authenticated_network_image.dart
 - Cashier POS & Register
 - consolidated_branch_write_forms_test.dart
@@ -135,86 +135,86 @@
 - Flutter Web Shell Platform
 - receipt_document_data.dart
 - report_shared_widgets.dart
-- onboarding_provider.dart
-- adjust_rental_duration_sheet_test.dart
+- login_screen.dart
+- package:flutter_riverpod/flutter_riverpod.dart
 - inventory_model_card.dart
 - spotlight_tour_overlay.dart
 - resignation_two_way_feedback_test.dart
 - notification_center_screen.dart
 - _
-- batch13_should_fix_and_edge_cases_test.dart
-- transfers_test.dart
+- batch12_must_fix_audit_test.dart
+- auth_provider.dart
 - check_in_handover_sheet.dart
-- thermal_printer_service_test.dart
-- BusinessState
+- new_booking_schedule_selection_preservation_test.dart
+- dynamic_qris_end_to_end_test.dart
 - organization_members_section.dart
 - _
 - notification_and_branch_switcher_simplification_test.dart
 - app_gate_overlay.dart
-- new_booking_schedule_selection_preservation_test.dart
-- customer_directory_screen.dart
-- ../../auth/providers/business_provider.dart
-- dart:convert
+- scheduled_dp_payment_flow_test.dart
+- package:sewakasir/features/cashier/providers/cashier_provider.dart
+- ../../auth/providers/auth_provider.dart
+- onboarding_provider.dart
 - quick_open_shift_modal.dart
 - cashier_screen.dart
 - batch6_must_fix_audit_test.dart
-- rental_duration_multiplier_test.dart
+- notification_center_test.dart
 - inventory_file_parser.dart
 - package:sewakasir/features/cashier/data/cashier_repository.dart
 - package:sewakasir/features/organization/providers/organization_provider.dart
 - CashierRepository
 - State
-- BusinessNotifier
+- inventory_live_payload_test.dart
 - _
+- cashier_shift_view.dart
+- package:dio/dio.dart
+- voucher_screen.dart
+- package:shared_preferences/shared_preferences.dart
 - auth_relogin_circular_dependency_test.dart
-- BookingRepository
-- late_return_penalty_pos_test.dart
-- CashierRepository
-- app_config.dart
-- direct_rental_step2_customer.dart
-- wave3_printer_qris_and_payment_input_test.dart
-- cashier_shift_and_rental_queue_refactor_test.dart
-- unit_thumbnail.dart
+- ../../core/constants/app_colors.dart
+- _invalidateTenantAndUserData
+- bookingRepositoryProvider
+- TextEditingController
 - late_booking_pickup_policy_ui_test.dart
 - static const List
 - app_config_service.dart
 - financial_activity_ledger_screen.dart
 - qris_service.dart
 - unified_thermal_receipt_test.dart
-- batch9_must_fix_audit_test.dart
+- package:sewakasir/features/auth/providers/business_provider.dart
 - package:dio/dio.dart
-- receipt_customization_screen.dart
+- thermal_receipt_preview_dialog.dart
 - businessProvider
 - inventory_sheet_helpers.dart
 - legal_links.dart
-- login_screen.dart
+- batch13_should_fix_and_edge_cases_test.dart
 - unified_thermal_receipt_preview.dart
-- audit_must_fix_batch2_test.dart
-- HttpClientAdapter
+- ../../auth/providers/business_provider.dart
+- cascading_late_fee_policy_ui_test.dart
 - feature_walkthrough_screen.dart
-- ../../../core/utils/date_formatter.dart
-- should_fix_batch14_18_test.dart
-- qris_payment_method_guards_test.dart
-- dynamic_qris_end_to_end_test.dart
+- unit_thumbnail.dart
+- adjust_rental_duration_sheet_test.dart
+- branch_target_dropdown.dart
+- rentcore_app_bar.dart
 - scheduled_branch_availability_isolation_test.dart
 - add_branch_expense_modal.dart
 - collateral_picker_section.dart
-- batch4_audit_fixes_test.dart
+- user_profile_screen.dart
 - inventory_empty_states.dart
 - exchange_history_sheet.dart
 - app_config_provider.dart
 - core/network/api_client.dart
 - date_formatter.dart
-- package:sewakasir/features/auth/providers/business_provider.dart
+- batch7_audit_fixes_test.dart
 - configurable_collateral_test.dart
 - android_field_fixes_test.dart
 - return_penalty_section.dart
-- package:flutter/material.dart
-- home_dashboard_metrics_grid_test.dart
-- int?
-- package:sewakasir/features/cashier/providers/cashier_provider.dart
-- voucher_screen.dart
-- branch_revenue_and_dashboard_test.dart
+- HttpClientAdapter
+- transfers_test.dart
+- BusinessNotifier
+- direct_rental_streamline_and_multiplier_test.dart
+- logout_and_inventory_detail_test.dart
+- package:sewakasir/features/inventory/data/asset_repository.dart
 - return_inspection_section.dart
 - transfer_repository.dart
 - organization_rental_rules_tab.dart
@@ -222,91 +222,104 @@
 - add_asset_sheet.dart
 - manage_organization_screen.dart
 - pos_void_transaction_dialog.dart
-- booking_rc_261030_0001_late_penalty_bug_fix_test.dart
+- dock_aware_scaffold.dart
 - SpotlightTourRouteObserver
 - pos_detail_payment_history_section.dart
 - business_selector_sheet.dart
-- payment_page_shift_activation_test.dart
 - direct_rental_refactor_test.dart
+- late_return_penalty_return_workflow_test.dart
 - no_show_floating_unit_ui_test.dart
-- batch12_must_fix_audit_test.dart
+- app_config.dart
 - SpotlightTourController
 - inline_start_time_and_booking_flow_test.dart
-- CustomPainter
+- dart:typed_data
 - ConsumerState
-- cashier_and_header_standardization_test.dart
+- ../../core/constants/app_colors.dart
 - staff_resignation_test.dart
 - late_fee_engine_ui_test.dart
-- bulk_inventory_import_test.dart
-- package:shared_preferences/shared_preferences.dart
+- model_image_and_late_fee_return_fix_test.dart
+- package:sewakasir/features/auth/data/auth_repository.dart
 - Win32Window
 - inventory_filter_bar.dart
 - home_header_and_unread_badge_test.dart
-- add_customer_sheet.dart
-- NotificationNotifier
-- currency_formatter.dart
 - sticky_keys_and_branch_headers_test.dart
-- batch2_audit_fixes_test.dart
 - model_picker_bottom_sheet.dart
+- currency_formatter.dart
+- network_hardening_and_resilience_test.dart
+- customer_directory_screen.dart
+- inventory_editing_test.dart
 - direct_rental_addons_section.dart
 - 4. Key Endpoint Contracts
-- List
-- cash_payment_suggestion_test.dart
-- customer_repository.dart
-- batch7_audit_fixes_test.dart
+- TransferRepository
+- onboarding_routing_gate_test.dart
 - SpotlightStep
-- package:sewakasir/features/payments/models/payment_context.dart
-- ../../../core/widgets/skeleton_loading.dart
+- AuthRepository
+- inventory_empty_state_test.dart
+- physical_units_empty_state_guided_progression_test.dart
+- ../../auth/providers/business_provider.dart
 - PrinterNotifier
-- payment_detail_sheet.dart
-- auth_lifecycle_relogin_test.dart
-- OrganizationNotifier
+- add_customer_sheet.dart
+- package:sewakasir/features/inventory/providers/asset_provider.dart
+- inventory_archived_model_visibility_test.dart
 - string_formatter.dart
-- payment_qris_sheet.dart
-- _InventoryScreenState
-- package:sewakasir/features/auth/providers/business_provider.dart
-- notification_center_test.dart
-- app_text_styles.dart
-- return_late_fee_calculator_test.dart
+- provider_late_initialization_and_store_profile_test.dart
+- AssetRepository
+- direct_rental_addon_isolation_test.dart
+- inventory_unit_deduplication_test.dart
+- catalog_card_refactor_test.dart
+- login_screen_environment_test.dart
 - _TransfersScreenState
 - transfer_provider.dart
-- PaymentRepository
-- EdgeInsets
+- List
+- posDateRangeProvider
 - SewaKasir Flutter App — Architecture & Guardrails
-- ui_layout_typography_cleanup_test.dart
+- idempotency_helper.dart
+- PaymentRepository
 - VoucherRepository
-- IdempotentGetRetryInterceptor
-- TransferRepository
+- catalog_card_polish_test.dart
+- audit_must_fix_batch2_test.dart
+- payment_methods_dynamic_visibility_and_qris_upload_test.dart
+- assetRepositoryProvider
 - AGENTS.md — SewaKasir Flutter App
+- feature_walkthrough_test.dart
+- receipt_layout_screen_refactor_test.dart
+- OrganizationNotifier
+- VoucherNotifier
+- CustomPainter
+- batch5_refactors_test.dart
+- PosTransactionDetailSheet
+- ApiException
+- IdempotentGetRetryInterceptor
+- _ThousandSeparatorInputFormatter
 
 ## God Nodes (most connected - your core abstractions)
-1. `businessProvider` - 190 edges
-2. `BusinessNotifier` - 109 edges
+1. `businessProvider` - 191 edges
+2. `BusinessNotifier` - 111 edges
 3. `BusinessState` - 77 edges
 4. `AuthNotifier` - 72 edges
 5. `BookingRepository` - 67 edges
 6. `authProvider` - 65 edges
 7. `CashierRepository` - 63 edges
-8. `_` - 61 edges
+8. `_` - 62 edges
 9. `_` - 41 edges
-10. `AssetRepository` - 36 edges
+10. `AssetRepository` - 38 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `_FakeAuthRepository` --inherits--> `AuthRepository`  [EXTRACTED]
-  test/auth_lifecycle_relogin_test.dart → lib/features/auth/data/auth_repository.dart
-- `_MockAuthRepo` --inherits--> `AuthRepository`  [EXTRACTED]
-  test/provider_late_initialization_and_store_profile_test.dart → lib/features/auth/data/auth_repository.dart
-- `_FakeAuthRepository` --inherits--> `AuthRepository`  [EXTRACTED]
-  test/store_branch_single_source_of_truth_test.dart → lib/features/auth/data/auth_repository.dart
-- `_FixedAuthNotifier` --inherits--> `AuthNotifier`  [EXTRACTED]
-  test/audit_must_fix_batch2_test.dart → lib/features/auth/providers/auth_provider.dart
-- `_StaticAuthNotifier` --inherits--> `AuthNotifier`  [EXTRACTED]
-  test/batch9_must_fix_audit_test.dart → lib/features/auth/providers/auth_provider.dart
+  test/context_switching_lifecycle_test.dart → lib/features/auth/data/auth_repository.dart
+- `_FakeWalkthroughAuthRepository` --inherits--> `AuthRepository`  [EXTRACTED]
+  test/feature_walkthrough_test.dart → lib/features/auth/data/auth_repository.dart
+- `_IdleFakeAuthRepository` --inherits--> `AuthRepository`  [EXTRACTED]
+  test/login_screen_environment_test.dart → lib/features/auth/data/auth_repository.dart
+- `_TestAuthRepository` --inherits--> `AuthRepository`  [EXTRACTED]
+  test/model_image_and_late_fee_return_fix_test.dart → lib/features/auth/data/auth_repository.dart
+- `_PresetAuthRepo` --inherits--> `AuthRepository`  [EXTRACTED]
+  test/onboarding_activation_upgrade_test.dart → lib/features/auth/data/auth_repository.dart
 
 ## Import Cycles
 - None detected.
 
-## Communities (274 total, 55 thin omitted)
+## Communities (287 total, 58 thin omitted)
 
 ### Community 0 - "thermal_printer_models.dart"
 Cohesion: 0.05
@@ -346,7 +359,7 @@ Nodes (43): _accessoriesController, _addPresetRate, _addRateRow, _brandControlle
 
 ### Community 9 - "Voucher & Discount Rules"
 Cohesion: 0.07
-Nodes (29): _barcodeType, branches, build, _codeController, createState, _customerQuotaController, _descController, _discountPercentController (+21 more)
+Nodes (27): _barcodeType, branches, build, _codeController, createState, _customerQuotaController, _descController, _discountPercentController (+19 more)
 
 ### Community 10 - "Linux Native Desktop Runner"
 Cohesion: 0.08
@@ -362,7 +375,7 @@ Nodes (41): _bookingsListAreaSpotlightKey, BookingsScreen, _BookingsScreenState,
 
 ### Community 13 - "_"
 Cohesion: 0.04
-Nodes (53): _, buildTargets, calculateAlreadyPaidNet, calculateBookingRemainingBalance, calculateNetRentalPaid, calculatePenaltyPaid, calculateSummary, computeMaxMultiplier (+45 more)
+Nodes (54): _, buildTargets, calculateAlreadyPaidNet, calculateBookingRemainingBalance, calculateNetRentalPaid, calculatePenaltyPaid, calculateSummary, computeMaxMultiplier (+46 more)
 
 ### Community 14 - "booking_rules_settings_screen.dart"
 Cohesion: 0.12
@@ -378,15 +391,15 @@ Nodes (40): alreadyPaid, _attemptKey, bookingCode, bookingId, branchId, build, _
 
 ### Community 17 - "Inventory & Asset Catalog"
 Cohesion: 0.04
-Nodes (42): _buildGroupsContent, _buildInventorySpotlightSteps, _buildModelAssetGroups, _buildUnifiedBody, createState, _currentAssetPage, _deduplicateAssets, didChangeDependencies (+34 more)
+Nodes (44): _buildGroupsContent, _buildInventorySpotlightSteps, _buildModelAssetGroups, _buildUnifiedBody, createState, _currentAssetPage, _deduplicateAssets, didChangeDependencies (+36 more)
 
 ### Community 18 - "Voucher & Discount Rules"
 Cohesion: 0.08
-Nodes (24): build, copyWith, createVoucher, deleteVoucher, error, _hasStartedLoad, isLoading, isSubmitting (+16 more)
+Nodes (22): build, copyWith, createVoucher, deleteVoucher, error, _hasStartedLoad, isLoading, isSubmitting (+14 more)
 
 ### Community 19 - "batch1_audit_fixes_test.dart"
 Cohesion: 0.07
-Nodes (29): build, callCount, checkSession, close, fetch, fetchAssetsForWindow, fetchBookings, fetchBranches (+21 more)
+Nodes (28): build, callCount, checkSession, close, fetch, fetchAssetsForWindow, fetchBookings, fetchBranches (+20 more)
 
 ### Community 20 - "payment_page.dart"
 Cohesion: 0.04
@@ -394,19 +407,19 @@ Nodes (43): _applySelectedPaymentOption, _attemptIdempotencyKey, _buildBottomMet
 
 ### Community 21 - "bulk_inventory_import_screen.dart"
 Cohesion: 0.03
-Nodes (72): _activeTabIndex, borderRadius, _branchValidationError, build, _buildClipboardAutoDetectBanner, _buildGroupPreviewCard, _buildImportScrollBody, _buildPreviewSectionHeader (+64 more)
+Nodes (71): _activeTabIndex, borderRadius, _branchValidationError, build, _buildClipboardAutoDetectBanner, _buildGroupPreviewCard, _buildImportScrollBody, _buildPreviewSectionHeader (+63 more)
 
 ### Community 22 - "Printer Bluetooth Driver Module"
 Cohesion: 0.10
 Nodes (16): checkAndRequestPermissions, connect, _connected, disconnect, _fallbackMock, getBondedDevices, isBluetoothAvailable, isConnected (+8 more)
 
-### Community 23 - "thermal_receipt_preview_dialog.dart"
-Cohesion: 0.07
-Nodes (21): autoShareOnOpen, branchAddress, branchName, branchPhone, content, createState, document, escposBytes (+13 more)
+### Community 23 - "receipt_customization_screen.dart"
+Cohesion: 0.05
+Nodes (38): PrintMode, build, _buildAdvancedEscPosCard, _buildChoiceChip, _buildConnectionStatusCard, _buildDiscoveredDevicesSection, _buildHardwareOptionsCard, _buildSampleReceiptPreviewCard (+30 more)
 
 ### Community 24 - "Home Dashboard & Analytics"
-Cohesion: 0.06
-Nodes (30): _buildBusinessErrorCard, _buildConsolidatedBanner, _buildDashboardContent, _buildErrorCard, _buildOnboardingBanner, _buildSkeletonLoading, _clearSearch, color (+22 more)
+Cohesion: 0.05
+Nodes (33): _buildBusinessErrorCard, _buildConsolidatedBanner, _buildDashboardContent, _buildErrorCard, _buildOnboardingBanner, _buildSkeletonLoading, _clearSearch, color (+25 more)
 
 ### Community 25 - "shift_schedule_screen.dart"
 Cohesion: 0.08
@@ -421,12 +434,12 @@ Cohesion: 0.07
 Nodes (29): accent, accentBorder, accentPressed, accentSoft, AppColors, background, border, borderSubtle (+21 more)
 
 ### Community 28 - "cashier_provider.dart"
-Cohesion: 0.07
-Nodes (35): bizState, branches, build, cashierBookingsProvider, _defaultRange, effectiveBranchId, endDate, fetchCurrentShift (+27 more)
+Cohesion: 0.08
+Nodes (24): bizState, branches, build, cashierBookingsProvider, _defaultRange, effectiveBranchId, endDate, fetchCurrentShift (+16 more)
 
 ### Community 29 - "branch_unit_registration_and_model_picker_test.dart"
-Cohesion: 0.10
-Nodes (19): approveAsset, approvedAssetId, build, createAsset, createdAssetPayload, fetchCategories, fetchModels, fetchProducts (+11 more)
+Cohesion: 0.11
+Nodes (18): approveAsset, approvedAssetId, build, createAsset, createdAssetPayload, fetchCategories, fetchModels, fetchProducts (+10 more)
 
 ### Community 30 - "cash_drawer_shift_modal.dart"
 Cohesion: 0.03
@@ -448,13 +461,9 @@ Nodes (51): _alreadyPaidNet, _appliedVoucherCode, _appliedVoucherDiscount, _appl
 Cohesion: 0.04
 Nodes (48): any, baseStart, candidates, cat, checkTurnaroundBufferConflict, dayPrefix, durationLabel, explicitTurnaround (+40 more)
 
-### Community 35 - "rentcore_app_bar.dart"
-Cohesion: 0.06
-Nodes (32): appBar, backgroundColor, body, bottomSheet, build, DockAwareScaffold, DockClearance, DockFloatingActionButtonLocation (+24 more)
-
-### Community 36 - "reports_laporan_overhaul_test.dart"
-Cohesion: 0.08
-Nodes (19): build, _FakeCashierRepo, fetchClosingSummary, fetchCurrentShift, main, _TestAuthNotifier, _TestBusinessNotifier, build (+11 more)
+### Community 36 - "package:flutter/material.dart"
+Cohesion: 0.02
+Nodes (78): StatusBadge, build, _EmptyBookingRepo, fetchBookings, fetchBookingsForCashier, fetchBranchExpenses, fetchClosingSummary, fetchPaymentMethods (+70 more)
 
 ### Community 37 - "Windows Native Desktop Runner"
 Cohesion: 0.12
@@ -464,9 +473,9 @@ Nodes (4): FlutterWindow, flutter_controller_, FlutterWindow::FlutterWindow(), p
 Cohesion: 0.11
 Nodes (13): toPluginPayload, _cachedToken, clearToken, getToken, _hasLoaded, _instance, _keyToken, resetCache (+5 more)
 
-### Community 39 - "auth_provider.dart"
-Cohesion: 0.04
-Nodes (26): build, copyWith, errorMessage, googleSignIn, isAuthenticated, isCheckingSession, isLoading, _isLoggingOut (+18 more)
+### Community 39 - "main.dart"
+Cohesion: 0.08
+Nodes (12): _BootstrapSplash, createState, _currentTabIndex, dispose, initializeDateFormatting, initState, main, MainShellScreen (+4 more)
 
 ### Community 40 - "home_active_queue_section.dart"
 Cohesion: 0.07
@@ -478,14 +487,14 @@ Nodes (22): _actionsTrack, build, _buildStaggeredItem, _cardTrack, contractTotal
 
 ### Community 42 - "physical_device_fixes_test.dart"
 Cohesion: 0.04
-Nodes (44): adjustDuration, adjustDurationCalls, _allUnits, build, bulkImportInventory, cancelBooking, _consolidatedOwnerBiz, createAsset (+36 more)
+Nodes (49): adjustDuration, adjustDurationCalls, _allUnits, build, bulkImportInventory, cancelBooking, _consolidatedOwnerBiz, createAsset (+41 more)
 
-### Community 43 - "../../../core/utils/idempotency_helper.dart"
-Cohesion: 0.20
-Nodes (4): _bookingRepo, _cashierRepo, executePayment, fetchPaymentMethods
+### Community 43 - "package:sewakasir/features/cashier/data/cashier_repository.dart"
+Cohesion: 0.03
+Nodes (65): executePayment, lastContext, mockCategories, mockPaymentMethods, mockReadyAssets, executePayment, _FakeCashierRepoForSelection, fetchCurrentShift (+57 more)
 
 ### Community 44 - "notification_item.dart"
-Cohesion: 0.10
+Cohesion: 0.09
 Nodes (19): actionPayload, actionRoute, affiliate, affiliateId, body, businessId, category, copyWith (+11 more)
 
 ### Community 45 - "Booking Management System"
@@ -496,13 +505,13 @@ Nodes (31): adjustDuration, _attachIdempotencyKey, _branchOverrideOptions, cance
 Cohesion: 0.04
 Nodes (52): approveResignation, approveResignationById, _buildOfflineCachedSession, cacheWalkthroughCompleted, cancelResignation, checkSession, _clearStaleSessionPrefs, clearWizardDraft (+44 more)
 
-### Community 47 - "scheduled_dp_payment_flow_test.dart"
-Cohesion: 0.09
-Nodes (21): bookings, build, buildApp, businessState, completeCustomerAndSelectDp, createRental, createRentalCalls, _FakeBookingRepository (+13 more)
+### Community 47 - "inventory_model_lazy_load_test.dart"
+Cohesion: 0.08
+Nodes (24): build, close, deleteAsset, deleteAssetCalls, deleteProduct, deleteProductCalls, dio, _dioFor (+16 more)
 
 ### Community 48 - "status_badge.dart"
-Cohesion: 0.08
-Nodes (22): createState, customer, CustomerDetailSheet, _CustomerDetailSheetState, initState, show, backgroundColor, borderColor (+14 more)
+Cohesion: 0.12
+Nodes (15): backgroundColor, borderColor, borderRadius, build, fontSize, icon, inventory, isLineThrough (+7 more)
 
 ### Community 49 - "Windows Native Desktop Runner"
 Cohesion: 0.12
@@ -522,27 +531,27 @@ Nodes (22): build, _buildBankBadge, _buildDanaBadge, _buildDynamicTileGrid, _bui
 
 ### Community 53 - "Inventory & Asset Catalog"
 Cohesion: 0.07
-Nodes (26): approveAsset, _branchOverrideOptions, bulkImportInventory, calculatePrice, checkAssetAvailability, createAsset, createCategory, createProduct (+18 more)
+Nodes (27): approveAsset, _branchOverrideOptions, bulkImportInventory, calculatePrice, checkAssetAvailability, createAsset, createCategory, createProduct (+19 more)
 
 ### Community 54 - "audit_must_fix_batch1_test.dart"
 Cohesion: 0.06
-Nodes (28): add, archive, build, _buildRawXlsxWithSheetXml, completer, executeCount, executePayment, fetchAllReadyAssets (+20 more)
+Nodes (31): add, archive, build, _buildRawXlsxWithSheetXml, completer, executeCount, executePayment, fetchAllReadyAssets (+23 more)
 
 ### Community 55 - "payment_page_test.dart"
 Cohesion: 0.06
-Nodes (30): adjustDuration, build, businessState, createRental, extendRental, _FakeBookingRepo, fetchCurrentShift, fetchPaymentMethods (+22 more)
+Nodes (31): adjustDuration, build, businessState, createRental, extendRental, _FakeBookingRepo, _FakeCashierRepo, fetchCurrentShift (+23 more)
 
-### Community 56 - "edit_asset_sheet.dart"
-Cohesion: 0.09
-Nodes (25): _downloadTemplate, _submitBulkImport, _approvePendingUnit, _confirmDeleteFromCard, _confirmDeleteProduct, _rejectPendingUnit, asset, _assetCodeController (+17 more)
+### Community 56 - "../../core/constants/app_colors.dart"
+Cohesion: 0.10
+Nodes (17): asset, _assetCodeController, _batteryHealthController, createState, dispose, EditAssetSheet, _EditAssetSheetState, _formKey (+9 more)
 
 ### Community 57 - "payment_method_settings_screen.dart"
 Cohesion: 0.06
-Nodes (32): _bankTransferEnabled, _buildProviderTile, _cashEnabled, createState, _danaEnabled, dispose, _ewalletMasterEnabled, _gopayEnabled (+24 more)
+Nodes (30): _bankTransferEnabled, _buildProviderTile, _cashEnabled, createState, _danaEnabled, dispose, _ewalletMasterEnabled, _gopayEnabled (+22 more)
 
 ### Community 58 - "booking_provider.dart"
-Cohesion: 0.08
-Nodes (22): _submitScheduledWithoutPayment, _executeExchangeSubmission, _loadAvailableReplacements, _fetchAuthoritativeLateFeePreview, _submitCheckIn, bizState, BookingFilterNotifier, bookingRepositoryProvider (+14 more)
+Cohesion: 0.10
+Nodes (24): build, DirectRentalScreen, _DirectRentalScreenState, _resetToImmediateRental, bizState, BookingFilterNotifier, BookingSearchQueryNotifier, build (+16 more)
 
 ### Community 59 - "exchange_wizard_screen.dart"
 Cohesion: 0.04
@@ -557,8 +566,8 @@ Cohesion: 0.03
 Nodes (59): _analyzeSingleLine, BulkImportDraftItem, BulkImportTier, categoryName, condition, copyWith, dailyRate, description (+51 more)
 
 ### Community 62 - "collateral_settings_screen.dart"
-Cohesion: 0.05
-Nodes (44): CollateralTypeOption, authRepositoryProvider, _loadDraft, _saveDraft, _submitSetup, _saveRules, _activeCount, build (+36 more)
+Cohesion: 0.07
+Nodes (30): CollateralTypeOption, authRepositoryProvider, _loadDraft, _saveDraft, _submitSetup, _saveRules, _activeCount, build (+22 more)
 
 ### Community 63 - "Flutter Web Shell Platform"
 Cohesion: 0.18
@@ -568,9 +577,9 @@ Nodes (10): background_color, description, display, icons, name, orientation, pr
 Cohesion: 0.04
 Nodes (43): baseDelay, _baseUrl, branchAccessDeniedMessage, computeBackoffDelay, createDioForTesting, createErrorMappingInterceptor, currentBaseUrl, defaultErrorMessage (+35 more)
 
-### Community 65 - "store_branch_single_source_of_truth_test.dart"
-Cohesion: 0.12
-Nodes (16): build, businessesPayload, checkCurrentSession, _EmptyBookingRepository, failRefreshAfterUpdate, _FakeAuthRepository, fetchBookings, fetchBusinesses (+8 more)
+### Community 65 - "store_profile_screen.dart"
+Cohesion: 0.06
+Nodes (28): _addressController, build, createState, dispose, _formKey, initState, _isInitLoaded, _isLoading (+20 more)
 
 ### Community 66 - "booking_reschedule_and_early_pickup_test.dart"
 Cohesion: 0.07
@@ -584,9 +593,9 @@ Nodes (23): bookings, build, buildApp, businessState, checkInBooking, checkInCal
 Cohesion: 0.05
 Nodes (40): ScheduledPaymentOption, addonSubtotal, basePrice, build, collateralSummary, customerName, customerPhone, deviceModelName (+32 more)
 
-### Community 69 - "revenue_report_and_shift_split_test.dart"
-Cohesion: 0.12
-Nodes (12): main, build, _FakeRevenueRepo, fetchClosingSummary, fetchCurrentShift, fetchShiftHistory, _initial, main (+4 more)
+### Community 69 - "package:flutter/material.dart"
+Cohesion: 0.02
+Nodes (87): rootNavigatorKey, AuthNotifier, _StaticAuthNotifier, _StaticAuthNotifier, _StubAuthNotifier, _StubAuthNotifier, _StaticAuthNotifier, _FakeAuthNotifier (+79 more)
 
 ### Community 70 - "customer_provider.dart"
 Cohesion: 0.08
@@ -598,11 +607,11 @@ Nodes (39): availableBranches, branchName, build, _buildRow, _buildStepDivider, 
 
 ### Community 72 - "store_settings_screen.dart"
 Cohesion: 0.05
-Nodes (34): _allowCashierWaiver, _autoExpireUnpaid, _BookingPolicyBottomSheet, _BookingPolicyBottomSheetState, _buildGroupHeader, _buildMenuRow, _buildOptionChip, _buildRowDivider (+26 more)
+Nodes (32): _allowCashierWaiver, _autoExpireUnpaid, _BookingPolicyBottomSheet, _BookingPolicyBottomSheetState, _buildGroupHeader, _buildMenuRow, _buildOptionChip, _buildRowDivider (+24 more)
 
-### Community 73 - "voucher_management_test.dart"
-Cohesion: 0.11
-Nodes (17): build, createVoucher, deleteVoucher, fetchVouchers, isOwner, lastCreatedPayload, lastDeletedId, lastToggledId (+9 more)
+### Community 73 - "wave3_printer_qris_and_payment_input_test.dart"
+Cohesion: 0.07
+Nodes (27): ReceiptPaperWidth, main, samplePrefix, validStaticPayload, body, build, _buildStrictStaticQris, capturedAmountToPay (+19 more)
 
 ### Community 74 - "authenticated_network_image.dart"
 Cohesion: 0.10
@@ -613,8 +622,8 @@ Cohesion: 0.08
 Nodes (24): closeShift, createExpense, _dio, fetchBookingDetail, fetchBookingsForCashier, fetchClosingSummary, fetchCurrentShift, fetchExpenses (+16 more)
 
 ### Community 77 - "consolidated_branch_write_forms_test.dart"
-Cohesion: 0.08
-Nodes (22): ApiException, CashierApiException, build, _CapturedRequest, close, _consolidatedBusinessState, data, false (+14 more)
+Cohesion: 0.09
+Nodes (20): build, _CapturedRequest, close, _consolidatedBusinessState, data, false, fetch, fromString (+12 more)
 
 ### Community 79 - "notification_provider.dart"
 Cohesion: 0.10
@@ -636,17 +645,17 @@ Nodes (74): applySettings, bookingCode, branchName, calculatedLateFee, cashierNa
 Cohesion: 0.07
 Nodes (27): allowConsolidated, breakdown, calculateCashBreakdownTotal, calculateNonCashBreakdownTotal, child, formatReportBranchName, isBlindClose, isConsolidated (+19 more)
 
-### Community 129 - "onboarding_provider.dart"
-Cohesion: 0.10
-Nodes (18): build, checkStatus, completeWalkthrough, copyWith, dismissChecklist, hasCompletedWalkthrough, isChecklistCompleted, isChecklistDismissed (+10 more)
-
-### Community 130 - "adjust_rental_duration_sheet_test.dart"
+### Community 129 - "login_screen.dart"
 Cohesion: 0.08
-Nodes (23): adjustDuration, bookings, build, executePayment, _FakeAdjustDurationBookingRepository, fetchBookings, fetchBookingsCount, initialState (+15 more)
+Nodes (22): appEnvironmentProvider, build, _buildDemoSection, _buildDevTopBar, createState, dispose, _emailController, _getEffectiveServerClientId (+14 more)
+
+### Community 130 - "package:flutter_riverpod/flutter_riverpod.dart"
+Cohesion: 0.03
+Nodes (71): currentUserEmail, _FakeAssetRepository, _FakeBookingRepository, fetchAssets, fetchBookings, fetchBusinesses, fetchKpi, fetchVouchers (+63 more)
 
 ### Community 131 - "inventory_model_card.dart"
 Cohesion: 0.07
-Nodes (27): allUnits, bizState, build, _buildModelMetadata, _buildPhysicalUnitRow, _buildStatusPill, _buildStockPill, forceExpandAll (+19 more)
+Nodes (29): allUnits, bizState, build, _buildModelMetadata, _buildPhysicalUnitRow, _buildStatusPill, _buildStockPill, forceExpandAll (+21 more)
 
 ### Community 132 - "spotlight_tour_overlay.dart"
 Cohesion: 0.02
@@ -664,73 +673,73 @@ Nodes (27): _buildHeader, didChangeAppLifecycleState, _handleRefresh, initState,
 Cohesion: 0.07
 Nodes (25): _, airyFieldLabel, airyHairlineDivider, airyInputDecoration, airyPrimaryCta, airySectionHeader, AirySettingsColors, airyStickyFooter (+17 more)
 
-### Community 136 - "batch13_should_fix_and_edge_cases_test.dart"
-Cohesion: 0.08
-Nodes (23): build, byBranch, checkAndRequestPermissions, close, connect, disconnect, _FakeBookingRepo, fetch (+15 more)
-
-### Community 137 - "transfers_test.dart"
+### Community 136 - "batch12_must_fix_audit_test.dart"
 Cohesion: 0.09
-Nodes (20): assetsByBranch, build, createTransfer, destinations, _FakeBookingRepository, fetchCalls, fetchDestinationAffiliates, fetchReadyAssets (+12 more)
+Nodes (17): AppConfigService, _FakeAppConfigService, fetchAppConfig, _index, main, responses, _FakeAppConfigService, _FakeAppConfigService (+9 more)
+
+### Community 137 - "auth_provider.dart"
+Cohesion: 0.06
+Nodes (23): build, _completeSignIn, copyWith, errorMessage, googleSignIn, isAuthenticated, isCheckingSession, isLoading (+15 more)
 
 ### Community 138 - "check_in_handover_sheet.dart"
 Cohesion: 0.06
 Nodes (29): _attemptKey, booking, build, _buildEarlyPickupRadioOption, _buildUnitSpecsText, CheckInHandoverSheet, _CheckInHandoverSheetState, _computeAdjustedTotals (+21 more)
 
-### Community 139 - "thermal_printer_service_test.dart"
-Cohesion: 0.15
-Nodes (13): MockPrinterDriver, checkAndRequestPermissions, connect, _containsSublist, _DeniedPermissionMockDriver, _FailingConnectMockDriver, _FailingWriteMockDriver, false (+5 more)
+### Community 139 - "new_booking_schedule_selection_preservation_test.dart"
+Cohesion: 0.04
+Nodes (38): build, buildApp, businessState, _FakeAssetRepository, _FakeBookingRepository, _FakeBusinessNotifier, _FakeCashierRepository, fetchCategories (+30 more)
 
-### Community 140 - "BusinessState"
-Cohesion: 0.02
-Nodes (86): AuthNotifier, AuthState, BusinessState, _StaticAuthNotifier, _StaticAuthNotifier, _StubAuthNotifier, _StubAuthNotifier, build (+78 more)
+### Community 140 - "dynamic_qris_end_to_end_test.dart"
+Cohesion: 0.11
+Nodes (18): authStateOwner, build, businessStateOwner, _FakeBookingRepo, _FakeCashierRepoForDynamicQris, fetchPaymentMethods, fetchPaymentSettings, hasPayload (+10 more)
 
 ### Community 141 - "organization_members_section.dart"
-Cohesion: 0.03
-Nodes (83): build, initState, ExchangeHistorySheet, DirectRentalStep2CustomerSection, HomeKpiSummarySection, AddBranchBottomSheet, _AddBranchBottomSheetState, _addressController (+75 more)
+Cohesion: 0.04
+Nodes (58): AddBranchBottomSheet, _AddBranchBottomSheetState, _addressController, branchToEdit, build, businessId, _cityController, _codeController (+50 more)
 
 ### Community 142 - "_"
 Cohesion: 0.06
 Nodes (34): _, cashDeposit, CollateralInputMode, copyWith, deposit, editableModes, false, formatCollateralSummary (+26 more)
 
 ### Community 143 - "notification_and_branch_switcher_simplification_test.dart"
-Cohesion: 0.11
+Cohesion: 0.12
 Nodes (16): build, checkCurrentSession, _FakeAuthNotifier, _FakeBusinessNotifier, fetchNotifications, _initialState, lastIsConsolidated, lastMarkedReadId (+8 more)
 
 ### Community 144 - "app_gate_overlay.dart"
 Cohesion: 0.10
 Nodes (21): appConfigProvider, AppConfigGateObserver, _AppConfigGateObserverState, _BlockingGateScreen, build, child, createState, didChangeAppLifecycleState (+13 more)
 
-### Community 145 - "new_booking_schedule_selection_preservation_test.dart"
-Cohesion: 0.11
-Nodes (18): availabilityCalls, build, buildApp, createBizState, createRental, _FakeAssetRepo, _FakeBusinessNotifier, _FakeCashierRepo (+10 more)
-
-### Community 146 - "customer_directory_screen.dart"
-Cohesion: 0.11
-Nodes (17): build, _buildCustomerList, _buildFilterChip, createState, CustomerDirectoryScreen, _CustomerDirectoryScreenState, dispose, initState (+9 more)
-
-### Community 147 - "../../auth/providers/business_provider.dart"
-Cohesion: 0.04
-Nodes (40): calculatedPenalty, collateralReminder, collateralSlot, showCollateral, showReturnSuccessDialog, waivedAmount, waiveReason, _buildCashierSpotlightSteps (+32 more)
-
-### Community 148 - "dart:convert"
+### Community 145 - "scheduled_dp_payment_flow_test.dart"
 Cohesion: 0.09
-Nodes (15): _, build, encode, formatTwoColumn, reprintTag, sanitizeText, ThermalReceiptEscPosBuilder, callCount (+7 more)
+Nodes (22): bookings, build, buildApp, businessState, completeCustomerAndSelectDp, createRental, createRentalCalls, _FakeAssetRepository (+14 more)
+
+### Community 146 - "package:sewakasir/features/cashier/providers/cashier_provider.dart"
+Cohesion: 0.05
+Nodes (33): activeShiftData, bookings, build, closedShiftResult, closeShift, _FakeBookingRepoForQueue, _FakeBusinessNotifier, _FakeCashierShiftRepo (+25 more)
+
+### Community 147 - "../../auth/providers/auth_provider.dart"
+Cohesion: 0.05
+Nodes (25): calculatedPenalty, collateralReminder, collateralSlot, showCollateral, showReturnSuccessDialog, waivedAmount, waiveReason, booking (+17 more)
+
+### Community 148 - "onboarding_provider.dart"
+Cohesion: 0.10
+Nodes (18): build, checkStatus, completeWalkthrough, copyWith, dismissChecklist, hasCompletedWalkthrough, isChecklistCompleted, isChecklistDismissed (+10 more)
 
 ### Community 149 - "quick_open_shift_modal.dart"
-Cohesion: 0.11
-Nodes (18): branchId, build, createState, dispose, _errorMessage, _floatController, _focusNode, _formatInput (+10 more)
+Cohesion: 0.12
+Nodes (16): branchId, build, createState, dispose, _errorMessage, _floatController, _focusNode, _formatInput (+8 more)
 
 ### Community 150 - "cashier_screen.dart"
 Cohesion: 0.09
-Nodes (16): CashierScreen, _CashierScreenState, createState, dispose, initialTabIndex, initState, ShiftScreen, _tabController (+8 more)
+Nodes (18): build, CashierScreen, _CashierScreenState, createState, dispose, _ensureConsolidatedCashierBranch, initialTabIndex, initState (+10 more)
 
 ### Community 151 - "batch6_must_fix_audit_test.dart"
 Cohesion: 0.06
 Nodes (34): build, businesses, _calls, capturedKeys, checkSession, close, completer, destinationFetches (+26 more)
 
-### Community 152 - "rental_duration_multiplier_test.dart"
-Cohesion: 0.09
-Nodes (18): adjustDuration, build, _FakeDurationMultiplierBookingRepository, fetchBookings, initialState, lastAdditionalFee, lastBookingId, lastBookingItemId (+10 more)
+### Community 152 - "notification_center_test.dart"
+Cohesion: 0.08
+Nodes (23): NotificationNotifier, NotificationState, _IdleNotificationNotifier, _StubNotificationNotifier, _StubSpotlightNotificationNotifier, _IdleNotificationNotifier, _FakeNotificationNotifier, approvedResignationId (+15 more)
 
 ### Community 153 - "inventory_file_parser.dart"
 Cohesion: 0.04
@@ -738,63 +747,63 @@ Nodes (44): addonCol, _BoundedMemoryOutputStream, buildSimpleXlsxBytes, category
 
 ### Community 154 - "package:sewakasir/features/cashier/data/cashier_repository.dart"
 Cohesion: 0.03
-Nodes (54): businessState, _formatRoleLabel, user, androidBooking, appleBooking, build, buildScreen, _FakeBookingRepo (+46 more)
+Nodes (61): createState, customer, initState, show, bookingRC2610300001, build, buildReturnScreen, businessState (+53 more)
 
 ### Community 155 - "package:sewakasir/features/organization/providers/organization_provider.dart"
 Cohesion: 0.14
-Nodes (12): OrganizationState, build, loadOrganization, main, _mockInitialState, refresh, build, loadOrganization (+4 more)
+Nodes (12): OrganizationState, build, loadOrganization, main, _mockInitialState, _MockOrganizationNotifier, refresh, build (+4 more)
 
 ### Community 156 - "CashierRepository"
-Cohesion: 0.08
-Nodes (25): adjustDuration, adjustKeys, build, capturedKeys, closeCalls, closeShift, countedAmounts, createKeys (+17 more)
+Cohesion: 0.04
+Nodes (49): CashierRepository, _CashPaymentCashierRepo, _RecordingShiftScheduleCashierRepo, _FakeCashierRepository, _SpyCashierRepo, _SpyExpenseCashierRepository, _RecordingVoidCashierRepo, _SettlementCashierRepo (+41 more)
 
 ### Community 157 - "State"
-Cohesion: 0.20
-Nodes (10): SkeletonPulseWrapper, _SkeletonPulseWrapperState, SpotlightTourOverlay, _SpotlightTourOverlayState, _CancelBookingDialog, _CancelBookingDialogState, _CollateralTypeFormSheet, _CollateralTypeFormSheetState (+2 more)
+Cohesion: 0.16
+Nodes (14): SkeletonPulseWrapper, _SkeletonPulseWrapperState, SpotlightTourOverlay, _SpotlightTourOverlayState, _CancelBookingDialog, _CancelBookingDialogState, ModelPickerBottomSheet, _ModelPickerBottomSheetState (+6 more)
 
-### Community 158 - "BusinessNotifier"
-Cohesion: 0.02
-Nodes (142): BusinessNotifier, AssetRepository, build, _categories, createCategory, fetchCategories, main, _MockCategoryAssetRepo (+134 more)
+### Community 158 - "inventory_live_payload_test.dart"
+Cohesion: 0.06
+Nodes (27): _Biz, build, fetchAssets, fetchCategories, fetchProducts, main, payload, _Repo (+19 more)
 
 ### Community 159 - "_"
-Cohesion: 0.07
-Nodes (26): generateUuidV4, IdempotencyHelper, _random, resolveForSignature, _, billableHours, billableMinutes, breakdownFormulaText (+18 more)
-
-### Community 160 - "auth_relogin_circular_dependency_test.dart"
-Cohesion: 0.08
-Nodes (23): activeEmail, build, _businessesByEmail, checkSession, fetchAppConfig, fetchAssets, fetchBookings, fetchBookingsForCashier (+15 more)
-
-### Community 161 - "BookingRepository"
-Cohesion: 0.03
-Nodes (75): BookingRepository, _ZeroPayBookingRepo, _ConcurrentScheduledBookingRepo, _FakeBookingRepository, _SpyBookingRepo, _StubBookingRepo, build, changeBranch (+67 more)
-
-### Community 162 - "late_return_penalty_pos_test.dart"
-Cohesion: 0.12
-Nodes (16): build, _FakeBookingRepositoryForQueue, _FakeCashierRepository, fetchBookingDetail, fetchBookings, fetchBookingsForCashier, fetchClosingSummary, fetchPaymentMethods (+8 more)
-
-### Community 163 - "CashierRepository"
-Cohesion: 0.12
-Nodes (16): CashierRepository, _CashPaymentCashierRepo, _RecordingShiftScheduleCashierRepo, _FakeCashierRepository, _SpyCashierRepo, _RecordingVoidCashierRepo, _SettlementCashierRepo, _FakeCashierRepo (+8 more)
-
-### Community 164 - "app_config.dart"
-Cohesion: 0.12
-Nodes (11): AppConfig, AppEnvironment, debugEnvironmentOverride, developmentBaseUrl, effectiveDefaultBaseUrl, environment, isDevelopment, isProduction (+3 more)
-
-### Community 165 - "direct_rental_step2_customer.dart"
-Cohesion: 0.06
-Nodes (28): rootNavigatorKey, addressController, build, _buildLabeledField, collateralDepositController, collateralNoteController, customerLookupMessage, formKey (+20 more)
-
-### Community 166 - "wave3_printer_qris_and_payment_input_test.dart"
 Cohesion: 0.09
-Nodes (22): ReceiptPaperWidth, body, build, _buildStrictStaticQris, capturedAmountToPay, capturedCashReceived, capturedExternalReference, capturedMethodCode (+14 more)
+Nodes (22): _, billableHours, billableMinutes, breakdownFormulaText, calculate, calculatedPenalty, calculatePercentDailyRate, canWaiveLateFee (+14 more)
 
-### Community 167 - "cashier_shift_and_rental_queue_refactor_test.dart"
-Cohesion: 0.12
-Nodes (16): activeShiftData, bookings, build, closedShiftResult, closeShift, _FakeBookingRepoForQueue, _FakeBusinessNotifier, _FakeCashierShiftRepo (+8 more)
+### Community 160 - "cashier_shift_view.dart"
+Cohesion: 0.10
+Nodes (19): _buildCashierSpotlightSteps, _buildKeyValueRow, _buildOpenShiftBottomActions, _closeShiftActionSpotlightKey, createState, didChangeDependencies, dispose, embedded (+11 more)
 
-### Community 168 - "unit_thumbnail.dart"
-Cohesion: 0.13
-Nodes (13): backgroundColor, borderRadius, build, _buildFallback, candidates, extractUnitImageUrl, fallbackIcon, iconColor (+5 more)
+### Community 161 - "package:dio/dio.dart"
+Cohesion: 0.02
+Nodes (94): BookingRepository, _ZeroPayBookingRepo, _ConcurrentScheduledBookingRepo, _FakeBookingRepository, _SpyBookingRepo, _SpyBookingRepository, _StubBookingRepo, build (+86 more)
+
+### Community 162 - "voucher_screen.dart"
+Cohesion: 0.06
+Nodes (23): 8, bookingPriorityComparator, compareTo, endA, endAt, endB, getBookingPriority, idA (+15 more)
+
+### Community 163 - "package:shared_preferences/shared_preferences.dart"
+Cohesion: 0.09
+Nodes (17): 4, build, bulkImportInventory, downloadInventoryImportTemplateCsv, _FakeBulkImportAssetRepository, fetchAssets, fetchCategories, fetchProducts (+9 more)
+
+### Community 164 - "auth_relogin_circular_dependency_test.dart"
+Cohesion: 0.07
+Nodes (26): NetworkStatus, NetworkStatusNotifier, activeEmail, build, _businessesByEmail, checkSession, fetchAppConfig, fetchAssets (+18 more)
+
+### Community 165 - "../../core/constants/app_colors.dart"
+Cohesion: 0.10
+Nodes (18): addressController, build, _buildLabeledField, collateralDepositController, collateralNoteController, customerLookupMessage, formKey, foundCustomer (+10 more)
+
+### Community 166 - "_invalidateTenantAndUserData"
+Cohesion: 0.21
+Nodes (19): _invalidateTenantAndUserData, build, build, _clearSearch, _handleInventoryVisibilityTick, initState, _InventoryScreenState, _onAssetsScroll (+11 more)
+
+### Community 167 - "bookingRepositoryProvider"
+Cohesion: 0.33
+Nodes (6): _submitScheduledWithoutPayment, _executeExchangeSubmission, _loadAvailableReplacements, _fetchAuthoritativeLateFeePreview, _submitCheckIn, bookingRepositoryProvider
+
+### Community 168 - "TextEditingController"
+Cohesion: 0.18
+Nodes (7): amountDue, build, cashReceivedController, ctx, isProcessing, onCashInputChanged, onProcessPayment
 
 ### Community 169 - "late_booking_pickup_policy_ui_test.dart"
 Cohesion: 0.09
@@ -809,32 +818,32 @@ Cohesion: 0.08
 Nodes (23): 0, _buildDio, _cachedBaseUrl, _cachedDio, cleaned, _cleanNullable, compareSemVer, dispose (+15 more)
 
 ### Community 172 - "financial_activity_ledger_screen.dart"
-Cohesion: 0.04
-Nodes (49): build, _buildDateChip, _buildDateFilterRow, _buildFilterChip, _buildLedgerTile, _buildSummaryItem, _buildSummaryStrip, createState (+41 more)
+Cohesion: 0.12
+Nodes (13): _buildDateChip, _buildFilterChip, _buildLedgerTile, _buildSummaryItem, _buildSummaryStrip, createState, dispose, _formatLedgerTime (+5 more)
 
 ### Community 173 - "qris_service.dart"
-Cohesion: 0.15
+Cohesion: 0.17
 Nodes (11): calculateCrc16, _EmvTlvNode, generateDynamicQris, hasValidCrc, isValidQrisPayload, _parseRootTlv, QrisService, tag (+3 more)
 
 ### Community 174 - "unified_thermal_receipt_test.dart"
-Cohesion: 0.11
-Nodes (15): build, capturingDriver, connect, connected, _FakeAuthNotifier, _FakeBusinessNotifier, _FakeCashierRepo, fetchPaymentMethods (+7 more)
+Cohesion: 0.05
+Nodes (39): MockPrinterDriver, buildTestableWidget, main, checkAndRequestPermissions, connect, _containsSublist, _DeniedPermissionMockDriver, _FailingConnectMockDriver (+31 more)
 
-### Community 175 - "batch9_must_fix_audit_test.dart"
-Cohesion: 0.08
-Nodes (22): adjustDuration, adjustKeys, build, callCount, close, exchangeKeys, exchangeRentalUnit, executePayment (+14 more)
+### Community 175 - "package:sewakasir/features/auth/providers/business_provider.dart"
+Cohesion: 0.03
+Nodes (63): AuthState, BusinessState, adjustDuration, adjustKeys, build, callCount, close, exchangeKeys (+55 more)
 
 ### Community 176 - "package:dio/dio.dart"
-Cohesion: 0.02
-Nodes (103): build, checkConnectivity, NetworkStatus, NetworkStatusNotifier, setOffline, setOnline, DashboardRepository, _FakeDashboardRepository (+95 more)
+Cohesion: 0.03
+Nodes (73): build, checkConnectivity, setOffline, setOnline, _client, DashboardRepository, fetchKpi, _FakeDashboardRepository (+65 more)
 
-### Community 177 - "receipt_customization_screen.dart"
-Cohesion: 0.05
-Nodes (39): PrintMode, build, _buildAdvancedEscPosCard, _buildChoiceChip, _buildConnectionStatusCard, _buildDiscoveredDevicesSection, _buildHardwareOptionsCard, _buildQuickActionsCard (+31 more)
+### Community 177 - "thermal_receipt_preview_dialog.dart"
+Cohesion: 0.07
+Nodes (21): autoShareOnOpen, branchAddress, branchName, branchPhone, content, createState, document, escposBytes (+13 more)
 
 ### Community 178 - "businessProvider"
-Cohesion: 0.04
-Nodes (90): networkStatusProvider, authProvider, checkCurrentSession, businessProvider, _invalidateTenantScopedProviders, build, _buildBookingPayload, _buildBookingPaymentContext (+82 more)
+Cohesion: 0.05
+Nodes (85): networkStatusProvider, authProvider, checkCurrentSession, businessProvider, _invalidateTenantScopedProviders, _buildBookingPayload, _buildBookingPaymentContext, _buildStep1UnitAndDuration (+77 more)
 
 ### Community 179 - "inventory_sheet_helpers.dart"
 Cohesion: 0.08
@@ -844,133 +853,133 @@ Nodes (23): airyAssetInputDecoration, bizDefaultRate, bizDefaultType, buildAiryM
 Cohesion: 0.25
 Nodes (4): accountDeletionUri, LegalLinks, openExternal, privacyPolicyUri
 
-### Community 181 - "login_screen.dart"
-Cohesion: 0.05
-Nodes (40): appEnvironmentProvider, build, _buildDemoSection, _buildDevTopBar, createState, dispose, _emailController, _getEffectiveServerClientId (+32 more)
+### Community 181 - "batch13_should_fix_and_edge_cases_test.dart"
+Cohesion: 0.08
+Nodes (23): build, byBranch, checkAndRequestPermissions, close, connect, disconnect, _FakeBookingRepo, fetch (+15 more)
 
 ### Community 182 - "unified_thermal_receipt_preview.dart"
 Cohesion: 0.10
 Nodes (17): ReceiptDocumentData, build, _buildDivider, _buildKeyValueRow, data, _dividerColor, _inkPrimary, _inkSecondary (+9 more)
 
-### Community 183 - "audit_must_fix_batch2_test.dart"
-Cohesion: 0.08
-Nodes (23): activeShift, assetSearches, build, _createRecordingDio, currentShiftCalls, dio, fetchAssets, fetchCategories (+15 more)
+### Community 183 - "../../auth/providers/business_provider.dart"
+Cohesion: 0.06
+Nodes (21): _bookingRepo, _cashierRepo, executePayment, fetchPaymentMethods, amountDue, build, _buildDetailBreakdownRow, ctx (+13 more)
 
-### Community 184 - "HttpClientAdapter"
-Cohesion: 0.15
-Nodes (12): _CapturingAdapter, _RetryScriptAdapter, _RecordingAdapter, _MockAdapter, _AlwaysFailAdapter, _CapturingAdapter, _MockAdapter, _StubAdapter (+4 more)
+### Community 184 - "cascading_late_fee_policy_ui_test.dart"
+Cohesion: 0.08
+Nodes (24): build, createAsset, createBusinessState, createProduct, _FakeAuthNotifier, _FakeBusinessNotifier, _FakeCashierRepository, _FakeReturnBookingRepository (+16 more)
 
 ### Community 185 - "feature_walkthrough_screen.dart"
 Cohesion: 0.10
 Nodes (19): build, _buildBottomControls, _buildMetricTile, _buildSlide1Preview, _buildSlide2Preview, _buildSlide3Preview, _buildSlide4Preview, _buildSlideContainer (+11 more)
 
-### Community 186 - "../../../core/utils/date_formatter.dart"
-Cohesion: 0.14
-Nodes (12): 8, bookingPriorityComparator, compareTo, endA, endAt, endB, getBookingPriority, idA (+4 more)
+### Community 186 - "unit_thumbnail.dart"
+Cohesion: 0.12
+Nodes (13): backgroundColor, borderRadius, build, _buildFallback, candidates, extractUnitImageUrl, fallbackIcon, iconColor (+5 more)
 
-### Community 187 - "should_fix_batch14_18_test.dart"
-Cohesion: 0.13
-Nodes (11): bookings, build, _businessState, calls, _FakeBookingRepository, fetchBookings, initialState, main (+3 more)
-
-### Community 188 - "qris_payment_method_guards_test.dart"
-Cohesion: 0.10
-Nodes (18): build, executePayment, _FakeExchangeBookingRepo, fetchAvailableReplacements, fetchCurrentShift, fetchPaymentMethods, fetchPaymentSettings, lastPaymentMethodCode (+10 more)
-
-### Community 189 - "dynamic_qris_end_to_end_test.dart"
+### Community 187 - "adjust_rental_duration_sheet_test.dart"
 Cohesion: 0.08
-Nodes (21): authStateOwner, build, businessStateOwner, _FakeBookingRepo, _FakeCashierRepoForDynamicQris, fetchPaymentMethods, fetchPaymentSettings, hasPayload (+13 more)
+Nodes (23): adjustDuration, bookings, build, executePayment, _FakeAdjustDurationBookingRepository, fetchBookings, fetchBookingsCount, initialState (+15 more)
+
+### Community 188 - "branch_target_dropdown.dart"
+Cohesion: 0.15
+Nodes (10): branches, BranchTargetDropdown, build, dropdownKey, errorText, formatBranchOptionLabel, hintText, label (+2 more)
+
+### Community 189 - "rentcore_app_bar.dart"
+Cohesion: 0.11
+Nodes (16): actions, automaticallyImplyLeading, backgroundColor, bottom, build, centerTitle, color, leading (+8 more)
 
 ### Community 190 - "scheduled_branch_availability_isolation_test.dart"
 Cohesion: 0.10
-Nodes (20): allBranchesReadyCalls, availabilityBranchCalls, _BranchAwareAuthNotifier, _BranchAwareBusinessNotifier, _BranchScopedBookingRepo, build, createRental, fetchAllReadyAssets (+12 more)
+Nodes (19): allBranchesReadyCalls, availabilityBranchCalls, _BranchAwareBusinessNotifier, _BranchScopedBookingRepo, build, createRental, fetchAllReadyAssets, fetchCurrentShift (+11 more)
 
 ### Community 191 - "add_branch_expense_modal.dart"
-Cohesion: 0.10
+Cohesion: 0.11
 Nodes (18): _amountController, branchId, _categories, createState, dispose, _errorMessage, _expenseIdempotencyKey, _formKey (+10 more)
 
 ### Community 192 - "collateral_picker_section.dart"
-Cohesion: 0.06
-Nodes (27): branches, BranchTargetDropdown, build, dropdownKey, errorText, formatBranchOptionLabel, hintText, label (+19 more)
+Cohesion: 0.11
+Nodes (17): activeTypes, build, _buildTypePill, CollateralPickerSection, depositController, depositFieldKey, isOptionalDetail, onTypeSelected (+9 more)
 
-### Community 193 - "batch4_audit_fixes_test.dart"
-Cohesion: 0.07
-Nodes (24): adjustDuration, build, capturedKeys, capturedPins, createCalls, createExpense, createVoucher, extendRental (+16 more)
+### Community 193 - "user_profile_screen.dart"
+Cohesion: 0.09
+Nodes (20): build, _confirmPasswordController, createState, _currentPasswordController, dispose, _handleSavePassword, _handleSaveProfile, initState (+12 more)
 
 ### Community 194 - "inventory_empty_states.dart"
-Cohesion: 0.11
+Cohesion: 0.12
 Nodes (16): addModelSpotlightKey, build, canRegisterUnits, hasModels, importSpotlightKey, InventoryFilterEmptyState, InventoryNoBusinessView, InventoryOnboardingEmptyState (+8 more)
 
 ### Community 195 - "exchange_history_sheet.dart"
 Cohesion: 0.11
-Nodes (15): booking, build, _buildEmptyState, _buildExchangeCard, _categoryLabels, formatAssetIdentity, formatDisposition, hasIcloudCheckForItem (+7 more)
+Nodes (16): booking, build, _buildEmptyState, _buildExchangeCard, _categoryLabels, formatAssetIdentity, formatDisposition, hasIcloudCheckForItem (+8 more)
 
 ### Community 196 - "app_config_provider.dart"
 Cohesion: 0.17
 Nodes (13): AppConfigNotifier, appConfigServiceProvider, AppConfigState, AppGateStatus, build, checkGate, config, copyWith (+5 more)
 
 ### Community 197 - "core/network/api_client.dart"
-Cohesion: 0.14
-Nodes (12): ApiClient, _client, fetchKpi, _client, createVoucher, deleteVoucher, fetchPrintSlip, fetchVouchers (+4 more)
+Cohesion: 0.17
+Nodes (10): ApiClient, _client, createVoucher, deleteVoucher, fetchPrintSlip, fetchVouchers, getVoucher, toggleVoucherStatus (+2 more)
 
 ### Community 198 - "date_formatter.dart"
 Cohesion: 0.15
 Nodes (12): DateFormatter, formatDayMonth, formatFull, formatIndonesianRange, formatIndonesianShort, formatIsoWithOffset, formatRelative, formatReportDateLabel (+4 more)
 
-### Community 199 - "package:sewakasir/features/auth/providers/business_provider.dart"
-Cohesion: 0.09
-Nodes (20): build, fetchBookingsForCashier, fetchBranchExpenses, fetchClosingSummary, fetchPaymentMethods, main, _MockClosingBizNotifier, _MockClosingCashierRepo (+12 more)
+### Community 199 - "batch7_audit_fixes_test.dart"
+Cohesion: 0.05
+Nodes (37): CustomerRepository, _FakeCustomerRepository, close, failNextPage2, fetch, fetchCustomersPaginated, _FlakyPage2CustomerRepository, lastOptions (+29 more)
 
 ### Community 200 - "configurable_collateral_test.dart"
-Cohesion: 0.05
-Nodes (36): build, checkInBooking, checkInCalls, collateralTypes, enableCollateral, _FakeCollateralBusinessNotifier, _FakeCollateralCashierRepo, fetchAssetsForWindow (+28 more)
+Cohesion: 0.07
+Nodes (26): build, checkInBooking, checkInCalls, collateralTypes, enableCollateral, _FakeCollateralAuthNotifier, _FakeCollateralBookingRepo, _FakeCollateralBusinessNotifier (+18 more)
 
 ### Community 201 - "android_field_fixes_test.dart"
-Cohesion: 0.07
-Nodes (28): build, cancelBooking, cancelledBookingId, cancelledRefundAmount, cancelledRefundMethod, close, createdPayload, createdTransfer (+20 more)
+Cohesion: 0.06
+Nodes (29): build, cancelBooking, cancelledBookingId, cancelledRefundAmount, cancelledRefundMethod, close, createdPayload, createdTransfer (+21 more)
 
 ### Community 202 - "return_penalty_section.dart"
 Cohesion: 0.07
 Nodes (26): breakdownFormulaText, build, calculatedPenalty, canWaiveLateFee, dailyRateCap, enableWaiver, endAt, formattedOverdueDuration (+18 more)
 
-### Community 203 - "package:flutter/material.dart"
-Cohesion: 0.05
-Nodes (36): _AccentFakeCashierRepo, build, _EmptyAssetRepo, fetchAssetsPaginated, fetchCategories, fetchClosingSummary, fetchCurrentShift, fetchProducts (+28 more)
+### Community 203 - "HttpClientAdapter"
+Cohesion: 0.14
+Nodes (13): _CapturingAdapter, _RetryScriptAdapter, _RecordingAdapter, _MockAdapter, _AlwaysFailAdapter, _CapturingAdapter, _MockAdapter, _StubAdapter (+5 more)
 
-### Community 204 - "home_dashboard_metrics_grid_test.dart"
-Cohesion: 0.08
-Nodes (19): build, data, _FakeAssetRepo, _FakeBookingRepo, fetchAssets, fetchBookings, fetchCategories, fetchKpi (+11 more)
-
-### Community 205 - "int?"
-Cohesion: 0.07
-Nodes (27): PosFilterBranchIdNotifier, build, fetchBookingsForCashier, fetchClosingSummary, fetchPaymentMethods, _initialState, lastBookingsAllBranches, lastBookingsBranchId (+19 more)
-
-### Community 206 - "package:sewakasir/features/cashier/providers/cashier_provider.dart"
-Cohesion: 0.02
-Nodes (84): executePayment, _FakeExchangeBookingRepo, fetchAvailableReplacements, main, fakeAuthRepo, fetchBusinesses, main, setActiveContext (+76 more)
-
-### Community 207 - "voucher_screen.dart"
+### Community 204 - "transfers_test.dart"
 Cohesion: 0.09
-Nodes (19): _completeSignIn, branches, build, _buildDetailRow, _confirmDelete, isOwner, onPrintThermal, show (+11 more)
+Nodes (19): assetsByBranch, build, createTransfer, destinations, _FakeBookingRepository, fetchCalls, fetchDestinationAffiliates, fetchReadyAssets (+11 more)
 
-### Community 208 - "branch_revenue_and_dashboard_test.dart"
-Cohesion: 0.13
-Nodes (14): build, changeBranch, _FakeCashierRepository, _FakeDashboardRepository, fetchBookingsForCashier, fetchClosingSummary, fetchKpi, initialState (+6 more)
+### Community 205 - "BusinessNotifier"
+Cohesion: 0.04
+Nodes (58): BusinessNotifier, PosFilterBranchIdNotifier, _StubBusinessNotifier, build, _FakeBookingRepositoryForQueue, _FakeCashierRepository, fetchBookingDetail, fetchBookings (+50 more)
+
+### Community 206 - "direct_rental_streamline_and_multiplier_test.dart"
+Cohesion: 0.11
+Nodes (17): build, buildScreen, createRental, createRentalCalls, fakeBookingRepo, fakeCashierRepo, _FakeStreamlineBookingRepository, _FakeStreamlineCashierRepository (+9 more)
+
+### Community 207 - "logout_and_inventory_detail_test.dart"
+Cohesion: 0.09
+Nodes (18): build, checkCurrentSession, completer, fetchBusinesses, fetchCategories, fetchProducts, fetchUnreadCountOnly, _initial (+10 more)
+
+### Community 208 - "package:sewakasir/features/inventory/data/asset_repository.dart"
+Cohesion: 0.10
+Nodes (17): build, _categories, createCategory, fetchCategories, main, _MockCategoryAssetRepo, _MockCategoryBizNotifier, _assets (+9 more)
 
 ### Community 209 - "return_inspection_section.dart"
 Cohesion: 0.08
 Nodes (23): accountCleared, addonItems, allAddonsChecked, build, checkedAddonKeys, checklistDefs, ChecklistItemDef, checklistStates (+15 more)
 
 ### Community 210 - "transfer_repository.dart"
-Cohesion: 0.14
-Nodes (12): approveTransfer, cancelTransfer, createTransfer, _dio, fetchDestinationAffiliates, fetchRecipients, fetchTransfers, fetchTransfersPaginated (+4 more)
+Cohesion: 0.09
+Nodes (19): createCustomer, _dio, fetchCustomersPaginated, lookupCustomer, searchCustomers, toggleBlacklist, uploadIdentityDocument, approveTransfer (+11 more)
 
 ### Community 211 - "organization_rental_rules_tab.dart"
-Cohesion: 0.09
-Nodes (23): _addonsEnabled, _branchUnitRegistrationPolicy, build, _buildUnitRegistrationPolicyOption, businessId, createState, didUpdateWidget, dispose (+15 more)
+Cohesion: 0.08
+Nodes (24): _addonsEnabled, _branchUnitRegistrationPolicy, build, _buildUnitRegistrationPolicyOption, businessId, createState, didUpdateWidget, dispose (+16 more)
 
 ### Community 212 - "app_theme.dart"
-Cohesion: 0.09
-Nodes (13): AppRadius, AppTheme, badge, card, control, dialog, sheet, _buildChecklistItem (+5 more)
+Cohesion: 0.10
+Nodes (11): AppTextStyles, pageHeader, pageHeaderHorizontalPadding, pageHeaderToolbarHeight, AppRadius, AppTheme, badge, card (+3 more)
 
 ### Community 213 - "add_asset_sheet.dart"
 Cohesion: 0.09
@@ -984,61 +993,65 @@ Nodes (13): build, businessId, businessName, createState, dispose, initialTabInd
 Cohesion: 0.11
 Nodes (17): bookingId, branchId, build, _countdownTimer, createState, dispose, _failedAttempts, _formKey (+9 more)
 
-### Community 216 - "booking_rc_261030_0001_late_penalty_bug_fix_test.dart"
-Cohesion: 0.11
-Nodes (17): bookingRC2610300001, build, buildReturnScreen, businessState, fakeBookingRepo, _FakeBookingRepoForLatePenalty, fakeCashierRepo, _FakeCashierRepoForLatePenalty (+9 more)
+### Community 216 - "dock_aware_scaffold.dart"
+Cohesion: 0.12
+Nodes (16): appBar, backgroundColor, body, bottomSheet, build, DockAwareScaffold, DockClearance, DockFloatingActionButtonLocation (+8 more)
 
 ### Community 218 - "pos_detail_payment_history_section.dart"
-Cohesion: 0.07
-Nodes (23): bg, booking, build, buildPosDetailKvRow, buildPosPriceRow, buildPosStatusChip, buildPosTimelineRow, fg (+15 more)
+Cohesion: 0.11
+Nodes (17): bg, booking, build, buildPosDetailKvRow, buildPosPriceRow, buildPosStatusChip, buildPosTimelineRow, fg (+9 more)
 
 ### Community 219 - "business_selector_sheet.dart"
-Cohesion: 0.13
-Nodes (12): build, _buildBranchRow, _buildMonochromePill, _buildWorkspaceSection, BusinessSelectorSheet, _BusinessSelectorSheetState, createState, _formatWorkspaceRole (+4 more)
+Cohesion: 0.07
+Nodes (24): build, _openBulkImportScreen, build, _showGuidesSheet, _buildQuickActionsCard, _printPreviewReceipt, build, _buildBranchRow (+16 more)
 
-### Community 220 - "payment_page_shift_activation_test.dart"
-Cohesion: 0.14
-Nodes (11): defaultPaymentMethods, FakeCashierRepoForShiftTest, fetchCurrentShift, hasActiveShift, main, openedBranchId, openedFloat, openShift (+3 more)
-
-### Community 221 - "direct_rental_refactor_test.dart"
+### Community 220 - "direct_rental_refactor_test.dart"
 Cohesion: 0.14
 Nodes (13): PaymentResult, build, createCollateralEnabledBusiness, executePayment, _initial, lastContext, lastResult, main (+5 more)
 
-### Community 222 - "no_show_floating_unit_ui_test.dart"
-Cohesion: 0.08
-Nodes (24): availableUnitsForCheckIn, bookings, build, checkInBooking, createBusinessState, createRental, fetchAvailableUnitsForBooking, fetchBookings (+16 more)
+### Community 221 - "late_return_penalty_return_workflow_test.dart"
+Cohesion: 0.11
+Nodes (17): build, buildTestScreen, businessState, fakeBookingRepo, _FakeBookingRepositoryForReturn, fakeCashierRepo, _FakeCashierRepositoryForReturn, fetchCurrentShift (+9 more)
 
-### Community 223 - "batch12_must_fix_audit_test.dart"
-Cohesion: 0.09
-Nodes (17): AppConfigService, _FakeAppConfigService, fetchAppConfig, _index, main, responses, _FakeAppConfigService, _FakeAppConfigService (+9 more)
+### Community 222 - "no_show_floating_unit_ui_test.dart"
+Cohesion: 0.07
+Nodes (27): availableUnitsForCheckIn, bookings, build, checkInBooking, createBusinessState, createRental, _FakeAuthNotifier, _FakeBookingRepository (+19 more)
+
+### Community 223 - "app_config.dart"
+Cohesion: 0.12
+Nodes (11): AppConfig, AppEnvironment, debugEnvironmentOverride, developmentBaseUrl, effectiveDefaultBaseUrl, environment, isDevelopment, isProduction (+3 more)
 
 ### Community 225 - "inline_start_time_and_booking_flow_test.dart"
 Cohesion: 0.10
-Nodes (19): availabilityCalls, build, buildApp, businessState, createRental, createRentalCalls, _FakeBookingRepository, _FakeBusinessNotifier (+11 more)
+Nodes (20): availabilityCalls, build, buildApp, businessState, createRental, createRentalCalls, _FakeAssetRepository, _FakeBookingRepository (+12 more)
+
+### Community 226 - "dart:typed_data"
+Cohesion: 0.20
+Nodes (7): _, build, encode, formatTwoColumn, reprintTag, sanitizeText, ThermalReceiptEscPosBuilder
 
 ### Community 227 - "ConsumerState"
-Cohesion: 0.12
-Nodes (21): ExchangeWizardScreen, _ExchangeWizardScreenState, _DurationAdjustmentSheetBody, _DurationAdjustmentSheetBodyState, PosVoidTransactionDialog, _PosVoidTransactionDialogState, AddProductSheet, _AddProductSheetState (+13 more)
+Cohesion: 0.08
+Nodes (36): ExchangeWizardScreen, _ExchangeWizardScreenState, RevenueReportView, _RevenueReportViewState, AddBranchExpenseModal, _AddBranchExpenseModalState, PosVoidTransactionDialog, _PosVoidTransactionDialogState (+28 more)
 
-### Community 228 - "cashier_and_header_standardization_test.dart"
-Cohesion: 0.15
-Nodes (10): build, _EmptyBookingRepo, fetchBookings, fetchBookingsForCashier, fetchBranchExpenses, fetchClosingSummary, fetchPaymentMethods, main (+2 more)
+### Community 228 - "../../core/constants/app_colors.dart"
+Cohesion: 0.07
+Nodes (23): build, _buildOperationCard, data, HomeKpiSummarySection, onNavigateTab, onScrollToQueue, _parseInt, todaySummarySpotlightKey (+15 more)
 
 ### Community 230 - "staff_resignation_test.dart"
 Cohesion: 0.17
 Nodes (10): build, ensureBusinessResignationsLoaded, ensuredBusinessId, _initialState, loadOrganization, loadResignations, main, _MockAuthNotifier (+2 more)
 
 ### Community 231 - "late_fee_engine_ui_test.dart"
-Cohesion: 0.11
+Cohesion: 0.10
 Nodes (17): biz, build, _CapturingBookingRepo, createProduct, fetchCategories, lastBusinessId, lastBusinessPayload, lastCreatedProductPayload (+9 more)
 
-### Community 232 - "bulk_inventory_import_test.dart"
+### Community 232 - "model_image_and_late_fee_return_fix_test.dart"
 Cohesion: 0.11
-Nodes (15): 4, build, bulkImportInventory, downloadInventoryImportTemplateCsv, _FakeBulkImportAssetRepository, fetchAssets, fetchCategories, fetchProducts (+7 more)
+Nodes (17): build, _buildBusinessState, defaultRate, fetchCategories, fetchModels, fetchProducts, _initial, lastPayload (+9 more)
 
-### Community 233 - "package:shared_preferences/shared_preferences.dart"
-Cohesion: 0.02
-Nodes (103): AuthRepository, _FakeAuthRepository, _StubAuthRepo, _StubAuthRepo, _PartialFailureOrgAuthRepository, _FakeAuthRepository, _FakeCollateralAuthRepository, _FakeAuthRepository (+95 more)
+### Community 233 - "package:sewakasir/features/auth/data/auth_repository.dart"
+Cohesion: 0.06
+Nodes (27): build, capturedPayload, completedWalkthroughCalled, completeWalkthrough, createBusiness, fetchBusinesses, main, _PresetAuthRepo (+19 more)
 
 ### Community 234 - "Win32Window"
 Cohesion: 0.12
@@ -1050,107 +1063,107 @@ Nodes (15): activeCategoryId, bizState, build, _buildPill, categories, hasActive
 
 ### Community 236 - "home_header_and_unread_badge_test.dart"
 Cohesion: 0.12
-Nodes (14): build, checkCurrentSession, emptyKpi, fetchNotifications, fetchUnreadCountCalls, fetchUnreadCountOnly, _initialState, main (+6 more)
+Nodes (15): build, checkCurrentSession, emptyKpi, fetchNotifications, fetchUnreadCountCalls, fetchUnreadCountOnly, _initialState, main (+7 more)
 
-### Community 237 - "add_customer_sheet.dart"
-Cohesion: 0.14
-Nodes (12): AddCustomerSheet, _AddCustomerSheetState, _addressController, createState, dispose, _emailController, _formKey, _idNumberController (+4 more)
-
-### Community 238 - "NotificationNotifier"
-Cohesion: 0.15
-Nodes (13): NotificationNotifier, _IdleNotificationNotifier, _StubNotificationNotifier, _TestNotificationNotifier, _StubNotificationNotifier, _TrackingNotificationNotifier, _IdleNotificationNotifier, _FakeNotificationNotifier (+5 more)
-
-### Community 239 - "currency_formatter.dart"
-Cohesion: 0.18
-Nodes (8): _commaThousands, CurrencyFormatter, format, formatNumber, _formatter, _idCommaDecimal, _idDotThousands, parse
-
-### Community 240 - "sticky_keys_and_branch_headers_test.dart"
+### Community 237 - "sticky_keys_and_branch_headers_test.dart"
 Cohesion: 0.12
 Nodes (13): branches, build, checkInBooking, close, dio, _dioFor, _FailThenSucceedBookingRepository, fetch (+5 more)
 
-### Community 242 - "batch2_audit_fixes_test.dart"
-Cohesion: 0.13
-Nodes (9): close, failNextPage2, fetch, fetchCustomersPaginated, lastOptions, main, requestCount, requestedPages (+1 more)
+### Community 238 - "model_picker_bottom_sheet.dart"
+Cohesion: 0.17
+Nodes (10): build, canCreateModel, createState, dispose, models, onModelCreated, _openCreateModelSheet, _query (+2 more)
 
-### Community 243 - "model_picker_bottom_sheet.dart"
-Cohesion: 0.14
-Nodes (12): build, canCreateModel, createState, dispose, ModelPickerBottomSheet, _ModelPickerBottomSheetState, models, onModelCreated (+4 more)
+### Community 239 - "currency_formatter.dart"
+Cohesion: 0.17
+Nodes (8): _commaThousands, CurrencyFormatter, format, formatNumber, _formatter, _idCommaDecimal, _idDotThousands, parse
+
+### Community 240 - "network_hardening_and_resilience_test.dart"
+Cohesion: 0.15
+Nodes (8): callCount, close, fetch, fromString, handler, _jsonResponse, main, _MockFetchHandler
+
+### Community 242 - "customer_directory_screen.dart"
+Cohesion: 0.11
+Nodes (17): build, _buildCustomerList, _buildFilterChip, createState, CustomerDirectoryScreen, _CustomerDirectoryScreenState, dispose, initState (+9 more)
+
+### Community 243 - "inventory_editing_test.dart"
+Cohesion: 0.12
+Nodes (16): build, fetchCategories, fetchModels, fetchProducts, _initial, lastUpdatedAssetId, lastUpdatedAssetPayload, lastUpdatedProductId (+8 more)
 
 ### Community 244 - "direct_rental_addons_section.dart"
-Cohesion: 0.08
-Nodes (19): activeBranchId, addonSearchController, addonSearchQuery, addonSubtotal, build, DirectRentalAddonsSection, onSearchChanged, onSearchCleared (+11 more)
+Cohesion: 0.12
+Nodes (12): activeBranchId, addonSearchController, addonSearchQuery, addonSubtotal, build, DirectRentalAddonsSection, onSearchChanged, onSearchCleared (+4 more)
 
 ### Community 245 - "4. Key Endpoint Contracts"
 Cohesion: 0.13
 Nodes (14): 1. Shared HTTP Headers, 2. Timestamp & Timezone Conventions, 3. Standard Response & Error Payload Shapes, 4. Key Endpoint Contracts, Bookings Lifecycle, Businesses, Branches, Members & Rules, Cashier, Payments, Expenses & Shifts, Client Retry Rules (`IdempotentGetRetryInterceptor`) (+6 more)
 
-### Community 246 - "List"
-Cohesion: 0.17
-Nodes (9): copyWith, currentPage, empty, hasMore, items, lastPage, PaginatedResult, perPage (+1 more)
+### Community 246 - "TransferRepository"
+Cohesion: 0.40
+Nodes (5): TransferRepository, _ConsolidatedTransferRepo, _PaginatedFakeTransferRepo, _RecordingTransferRepo, _FakeTransferRepository
 
-### Community 247 - "cash_payment_suggestion_test.dart"
-Cohesion: 0.18
-Nodes (9): bookings, build, _FakeCashierRepoForSuggestions, fetchBookingsForCashier, fetchClosingSummary, fetchPaymentMethods, _initialState, main (+1 more)
+### Community 247 - "onboarding_routing_gate_test.dart"
+Cohesion: 0.12
+Nodes (16): checkSession, _FakeGateAssetRepository, _FakeGateAuthRepository, _FakeGateBookingRepository, fetchAssets, fetchBookings, fetchBusinesses, fetchCategories (+8 more)
 
-### Community 248 - "customer_repository.dart"
-Cohesion: 0.20
-Nodes (7): createCustomer, _dio, fetchCustomersPaginated, lookupCustomer, searchCustomers, toggleBlacklist, uploadIdentityDocument
+### Community 249 - "AuthRepository"
+Cohesion: 0.12
+Nodes (16): AuthRepository, _FakeAuthRepository, _FakeAuthRepository, _StubAuthRepo, _StubAuthRepo, _PartialFailureOrgAuthRepository, _FakeAuthRepository, _FakeCollateralAuthRepository (+8 more)
 
-### Community 249 - "batch7_audit_fixes_test.dart"
-Cohesion: 0.06
-Nodes (29): CustomerRepository, _FakeCustomerRepository, _FlakyPage2CustomerRepository, build, close, _CountingCustomerRepository, fetch, fetchBranches (+21 more)
+### Community 250 - "inventory_empty_state_test.dart"
+Cohesion: 0.12
+Nodes (15): assetsToReturn, baseBusinessState, build, categoriesToReturn, _ConfigurableAssetRepository, createTestWidget, fetchAssets, fetchCategories (+7 more)
 
-### Community 251 - "package:sewakasir/features/payments/models/payment_context.dart"
+### Community 251 - "physical_units_empty_state_guided_progression_test.dart"
+Cohesion: 0.12
+Nodes (15): assets, baseBusinessState, build, categories, _ConfigurableAssetRepo, createTestWidget, fetchAssets, fetchCategories (+7 more)
+
+### Community 252 - "../../auth/providers/business_provider.dart"
 Cohesion: 0.08
-Nodes (17): executePayment, _FakeCashierRepoForSelection, fetchCurrentShift, fetchPaymentMethods, lastPaymentMethodCode, lastPaymentMethodId, lastPaymentMethodName, main (+9 more)
-
-### Community 252 - "../../../core/widgets/skeleton_loading.dart"
-Cohesion: 0.11
-Nodes (19): build, _buildCustomShiftHistoryDateFilterChip, _buildMetricCell, _buildShiftHistoryCard, _buildShiftHistoryDateFilterChips, createState, _currentPage, embedded (+11 more)
+Nodes (18): _buildBranchContributionBreakdown, _buildHeroRevenueCard, _buildIncomeTypeBreakdown, _buildRevenueContent, createState, embedded, RevenueReportScreen, _buildMetricCell (+10 more)
 
 ### Community 253 - "PrinterNotifier"
 Cohesion: 0.33
 Nodes (6): PrinterNotifier, PrinterState, thermalPrinterServiceProvider, _FakePrinterNotifier, _CustomSettingsPrinterNotifier, _Wave3PrinterNotifier
 
-### Community 254 - "payment_detail_sheet.dart"
-Cohesion: 0.22
-Nodes (7): PaymentContext, amountDue, build, _buildDetailBreakdownRow, ctx, onConfirmPayment, PaymentDetailSheet
+### Community 254 - "add_customer_sheet.dart"
+Cohesion: 0.14
+Nodes (12): AddCustomerSheet, _AddCustomerSheetState, _addressController, createState, dispose, _emailController, _formKey, _idNumberController (+4 more)
 
-### Community 255 - "auth_lifecycle_relogin_test.dart"
+### Community 255 - "package:sewakasir/features/inventory/providers/asset_provider.dart"
 Cohesion: 0.13
-Nodes (14): currentUserEmail, _FakeAssetRepository, _FakeAuthRepository, _FakeBookingRepository, fetchAssets, fetchBookings, fetchBusinesses, fetchKpi (+6 more)
+Nodes (12): build, changeBranch, _FakeAssetRepository, _FakeBookingRepository, fetchAssets, fetchReadyAssets, initialState, main (+4 more)
 
-### Community 256 - "OrganizationNotifier"
-Cohesion: 0.22
-Nodes (9): OrganizationNotifier, _RecordingOrgNotifier, _MockOrganizationNotifier, _StubOrganizationNotifier, _InteractiveOrgNotifier, _MockOrganizationNotifier, _TrackingEmptyOrgNotifier, _MockOrganizationNotifier (+1 more)
+### Community 256 - "inventory_archived_model_visibility_test.dart"
+Cohesion: 0.13
+Nodes (14): assets, build, _buildScreen, deleteProduct, fetchAssets, fetchAssetsPaginated, fetchCategories, fetchModels (+6 more)
 
 ### Community 257 - "string_formatter.dart"
 Cohesion: 0.40
 Nodes (4): formatTitleCase, initials, StringFormatters, titleCase
 
-### Community 258 - "payment_qris_sheet.dart"
+### Community 258 - "provider_late_initialization_and_store_profile_test.dart"
 Cohesion: 0.13
-Nodes (11): amountDue, build, _buildQrCodePattern, ctx, dynamicPayload, isDynamic, isProcessing, nonCashReferenceSection (+3 more)
+Nodes (14): checkSession, fetchAssets, fetchBusinesses, fetchCustomers, fetchVouchers, loggedInEmail, login, logout (+6 more)
 
-### Community 259 - "_InventoryScreenState"
-Cohesion: 0.17
-Nodes (20): _invalidateTenantAndUserData, build, build, _clearSearch, _handleInventoryVisibilityTick, initState, _InventoryScreenState, _onAssetsScroll (+12 more)
-
-### Community 260 - "package:sewakasir/features/auth/providers/business_provider.dart"
-Cohesion: 0.06
-Nodes (29): ReceiptCustomizationSettings, buildTestableWidget, main, checkSession, fetchAssets, fetchBusinesses, fetchCustomers, fetchVouchers (+21 more)
-
-### Community 261 - "notification_center_test.dart"
+### Community 259 - "AssetRepository"
 Cohesion: 0.14
-Nodes (11): NotificationState, approvedResignationId, approveResignationNotification, build, fetchNotifications, fetchUnreadCountOnly, initialState, main (+3 more)
+Nodes (14): AssetRepository, _FailingAssetRepo, _FakeAssetRepo, _SearchRecordingAssetRepo, _FakeAssetRepository, _StubAssetRepo, _GovernanceAssetRepository, _FakeAssetRepository (+6 more)
 
-### Community 262 - "app_text_styles.dart"
-Cohesion: 0.25
-Nodes (4): AppTextStyles, pageHeader, pageHeaderHorizontalPadding, pageHeaderToolbarHeight
+### Community 260 - "direct_rental_addon_isolation_test.dart"
+Cohesion: 0.14
+Nodes (13): build, buildScreen, _FakeIsolationBookingRepository, _FakeIsolationBusinessNotifier, _FakeIsolationCashierRepository, fetchAssetsForWindow, fetchCurrentShift, fetchModelAvailability (+5 more)
 
-### Community 263 - "return_late_fee_calculator_test.dart"
-Cohesion: 0.40
-Nodes (3): baseEndAt, buildBooking, main
+### Community 261 - "inventory_unit_deduplication_test.dart"
+Cohesion: 0.14
+Nodes (13): build, _DuplicateMockAssetRepository, duplicateUnitsList, fetchAssets, fetchAssetsPaginated, fetchCategories, fetchModels, fetchProducts (+5 more)
+
+### Community 262 - "catalog_card_refactor_test.dart"
+Cohesion: 0.15
+Nodes (11): build, buildCatalogScreen, _FakeAssetRepository, fetchCategories, fetchModels, fetchProducts, _initial, main (+3 more)
+
+### Community 263 - "login_screen_environment_test.dart"
+Cohesion: 0.17
+Nodes (7): checkSession, _IdleFakeAuthRepository, lastEmail, lastPassword, login, loginCalls, main
 
 ### Community 264 - "_TransfersScreenState"
 Cohesion: 0.21
@@ -1160,49 +1173,89 @@ Nodes (14): build, _buildDirectionSegment, _buildStatusChip, _InitiateTransferFo
 Cohesion: 0.15
 Nodes (11): bizState, build, direction, fetchDestinationAffiliates, fetchTransfers, repo, setDirection, setStatus (+3 more)
 
-### Community 266 - "PaymentRepository"
-Cohesion: 0.15
-Nodes (13): PaymentRepository, _FakeExtensionPaymentRepository, _ControlledPaymentRepo, _FakeExchangePaymentRepo, _RecordingPaymentRepo, _FakePaymentRepo, MockPaymentRepository, MockPaymentRepository (+5 more)
+### Community 266 - "List"
+Cohesion: 0.17
+Nodes (9): copyWith, currentPage, empty, hasMore, items, lastPage, PaginatedResult, perPage (+1 more)
+
+### Community 267 - "posDateRangeProvider"
+Cohesion: 0.21
+Nodes (12): build, _buildDateFilterRow, FinancialActivityLedgerScreen, _FinancialActivityLedgerScreenState, build, _buildCustomDateFilterChip, _buildTopFilterBar, cashierExpensesProvider (+4 more)
 
 ### Community 268 - "SewaKasir Flutter App — Architecture & Guardrails"
 Cohesion: 0.20
 Nodes (9): 1. Folder Structure, 2. Design System — Airy Minimalist + Cobalt Blue (60-30-10), 3. Mandatory Shared Helpers & Components (Reuse — Do Not Reimplement), 4. Riverpod, Networking & Navigation Lifecycle Invariants, 5. Forbidden Anti-Patterns Checklist, Color Budget (`AppColors`), Monochrome Thermal Receipt Isolation (Strict), SewaKasir Flutter App — Architecture & Guardrails (+1 more)
 
-### Community 269 - "ui_layout_typography_cleanup_test.dart"
-Cohesion: 0.17
-Nodes (9): alerts, build, fetchKpi, fetchUnreadCountOnly, fetchVouchers, _FixedAuthNotifier, _FixedBusinessNotifier, main (+1 more)
+### Community 269 - "idempotency_helper.dart"
+Cohesion: 0.29
+Nodes (4): generateUuidV4, IdempotencyHelper, _random, resolveForSignature
 
-### Community 270 - "VoucherRepository"
+### Community 270 - "PaymentRepository"
+Cohesion: 0.17
+Nodes (12): PaymentRepository, _FakeExtensionPaymentRepository, _ControlledPaymentRepo, _FakeExchangePaymentRepo, _RecordingPaymentRepo, _FakePaymentRepo, MockPaymentRepository, MockPaymentRepository (+4 more)
+
+### Community 271 - "VoucherRepository"
 Cohesion: 0.17
 Nodes (12): VoucherRepository, _FakeExtensionVoucherRepository, _FullDiscountVoucherRepo, _FakeVoucherRepository, _FakeVoucherRepository, _SpyVoucherRepo, _SpyVoucherRepository, _CountingVoucherRepository (+4 more)
 
-### Community 273 - "TransferRepository"
-Cohesion: 0.40
-Nodes (5): TransferRepository, _ConsolidatedTransferRepo, _PaginatedFakeTransferRepo, _RecordingTransferRepo, _FakeTransferRepository
+### Community 272 - "catalog_card_polish_test.dart"
+Cohesion: 0.17
+Nodes (11): build, buildTestApp, _FakeAssetRepositoryForPolish, fetchAssets, fetchCategories, fetchProducts, _initial, main (+3 more)
+
+### Community 273 - "audit_must_fix_batch2_test.dart"
+Cohesion: 0.08
+Nodes (23): activeShift, assetSearches, build, _createRecordingDio, currentShiftCalls, dio, fetchAssets, fetchCategories (+15 more)
+
+### Community 274 - "payment_methods_dynamic_visibility_and_qris_upload_test.dart"
+Cohesion: 0.18
+Nodes (8): PaymentContext, defaultPaymentMethods, executePayment, lastContext, lastMethodCode, main, MockPaymentRepoForVisibility, testContext
+
+### Community 275 - "assetRepositoryProvider"
+Cohesion: 0.20
+Nodes (10): _downloadTemplate, _submitBulkImport, _approvePendingUnit, _confirmDeleteFromCard, _confirmDeleteProduct, _loadUnitsForModel, _rejectPendingUnit, build (+2 more)
 
 ### Community 276 - "AGENTS.md — SewaKasir Flutter App"
 Cohesion: 0.33
 Nodes (5): AGENTS.md — SewaKasir Flutter App, Before You Write, Ponytail Engineering Rules, Project Onboarding & Verification Gate (Mandatory), The Smallest Complete Change
 
+### Community 277 - "feature_walkthrough_test.dart"
+Cohesion: 0.20
+Nodes (8): completeWalkthrough, _FakeWalkthroughAuthRepository, fetchNotifications, fetchUnreadCountOnly, isWalkthroughCompleted, main, _StubNotificationNotifier, walkthroughApiCalled
+
+### Community 278 - "receipt_layout_screen_refactor_test.dart"
+Cohesion: 0.22
+Nodes (6): ReceiptCustomizationSettings, build, buildScreen, _FakeBusinessNotifierForReceiptTest, initialSettings, main
+
+### Community 279 - "OrganizationNotifier"
+Cohesion: 0.22
+Nodes (9): OrganizationNotifier, _RecordingOrgNotifier, _StubOrganizationNotifier, _MockRentalRulesOrgNotifier, _InteractiveOrgNotifier, _MockOrganizationNotifier, _TrackingEmptyOrgNotifier, _MockOrganizationNotifier (+1 more)
+
+### Community 280 - "VoucherNotifier"
+Cohesion: 0.33
+Nodes (6): _validateVoucher, _DurationAdjustmentSheetBody, _DurationAdjustmentSheetBodyState, VoucherNotifier, voucherRepositoryProvider, VoucherState
+
+### Community 283 - "PosTransactionDetailSheet"
+Cohesion: 0.67
+Nodes (4): build, PosTransactionDetailSheet, bookingDetailByBranchProvider, bookingDetailProvider
+
 ## Knowledge Gaps
-- **4864 isolated node(s):** `AppEnvironment`, `AppConfig`, `rawAppEnv`, `productionBaseUrl`, `developmentBaseUrl` (+4859 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 5237 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **55 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **4909 isolated node(s):** `AppEnvironment`, `AppConfig`, `rawAppEnv`, `productionBaseUrl`, `developmentBaseUrl` (+4904 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 5281 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **58 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `_` connect `_` to `static const List`, `dart:convert`, `List`, `../../../core/utils/date_formatter.dart`, `collateral_settings_screen.dart`?**
-  _High betweenness centrality (0.015) - this node is a cross-community bridge._
+- **Why does `businessProvider` connect `businessProvider` to `transfers_screen.dart`, `notification_center_screen.dart`, `Inventory & Asset Catalog`, `auth_provider.dart`, `check_in_handover_sheet.dart`, `posDateRangeProvider`, `bookings_screen.dart`, `organization_members_section.dart`, `booking_rules_settings_screen.dart`, `Thermal Printer Management`, `_TransfersScreenState`, `Voucher & Discount Rules`, `assetRepositoryProvider`, `onboarding_provider.dart`, `cashier_screen.dart`, `OrganizationNotifier`, `VoucherNotifier`, `Home Dashboard & Analytics`, `Rental Return Processing`, `PosTransactionDetailSheet`, `cashier_provider.dart`, `notification_center_test.dart`, `cash_drawer_shift_modal.dart`, `Organization & Branch Management`, `business_provider.dart`, `cashier_shift_view.dart`, `../../core/constants/app_colors.dart`, `_invalidateTenantAndUserData`, `home_active_queue_section.dart`, `TextEditingController`, `thermal_receipt_preview_dialog.dart`, `asset_provider.dart`, `payment_ewallet_bank_sheet.dart`, `../../auth/providers/business_provider.dart`, `../../core/constants/app_colors.dart`, `feature_walkthrough_screen.dart`, `booking_provider.dart`, `collateral_settings_screen.dart`, `user_profile_screen.dart`, `store_profile_screen.dart`, `exchange_history_sheet.dart`, `package:flutter/material.dart`, `customer_provider.dart`, `store_settings_screen.dart`, `wave3_printer_qris_and_payment_input_test.dart`, `BusinessNotifier`, `notification_provider.dart`, `add_asset_sheet.dart`, `manage_organization_screen.dart`, `business_selector_sheet.dart`, `ConsumerState`, `receipt_customization_screen.dart`, `PrinterNotifier`?**
+  _High betweenness centrality (0.018) - this node is a cross-community bridge._
 - **What connects `AppEnvironment`, `AppConfig`, `rawAppEnv` to the rest of the system?**
-  _4864 weakly-connected nodes found - possible documentation gaps or missing edges._
+  _4909 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `thermal_printer_models.dart` be split into smaller, more focused modules?**
   _Cohesion score 0.046511627906976744 - nodes in this community are weakly interconnected._
-- **Why does `businessProvider` connect `businessProvider` to `OrganizationNotifier`, `onboarding_provider.dart`, `payment_qris_sheet.dart`, `_InventoryScreenState`, `transfers_screen.dart`, `notification_center_screen.dart`, `Inventory & Asset Catalog`, `_TransfersScreenState`, `check_in_handover_sheet.dart`, `Thermal Printer Management`, `BusinessState`, `organization_members_section.dart`, `bookings_screen.dart`, `booking_rules_settings_screen.dart`, `Voucher & Discount Rules`, `../../auth/providers/business_provider.dart`, `cashier_screen.dart`, `thermal_receipt_preview_dialog.dart`, `Home Dashboard & Analytics`, `Rental Return Processing`, `cashier_provider.dart`, `cash_drawer_shift_modal.dart`, `Organization & Branch Management`, `business_provider.dart`, `direct_rental_step2_customer.dart`, `wave3_printer_qris_and_payment_input_test.dart`, `home_active_queue_section.dart`, `financial_activity_ledger_screen.dart`, `receipt_customization_screen.dart`, `asset_provider.dart`, `payment_ewallet_bank_sheet.dart`, `login_screen.dart`, `edit_asset_sheet.dart`, `feature_walkthrough_screen.dart`, `booking_provider.dart`, `collateral_settings_screen.dart`, `customer_provider.dart`, `store_settings_screen.dart`, `int?`, `voucher_screen.dart`, `notification_provider.dart`, `add_asset_sheet.dart`, `manage_organization_screen.dart`, `business_selector_sheet.dart`, `ConsumerState`, `NotificationNotifier`, `direct_rental_addons_section.dart`, `../../../core/widgets/skeleton_loading.dart`, `PrinterNotifier`, `payment_detail_sheet.dart`?**
-  _High betweenness centrality (0.013) - this node is a cross-community bridge._
+- **Why does `_` connect `_` to `dart:typed_data`, `static const List`, `List`, `unit_thumbnail.dart`, `collateral_settings_screen.dart`?**
+  _High betweenness centrality (0.015) - this node is a cross-community bridge._
 - **Should `transfers_screen.dart` be split into smaller, more focused modules?**
   _Cohesion score 0.03571428571428571 - nodes in this community are weakly interconnected._
 - **Why does `Win32Window` connect `Win32Window` to `win32_window.cpp`, `Windows Native Desktop Runner`, `Windows Native Desktop Runner`?**
-  _High betweenness centrality (0.009) - this node is a cross-community bridge._
+  _High betweenness centrality (0.008) - this node is a cross-community bridge._
 - **Should `Core API & Network Client` be split into smaller, more focused modules?**
   _Cohesion score 0.019801980198019802 - nodes in this community are weakly interconnected._

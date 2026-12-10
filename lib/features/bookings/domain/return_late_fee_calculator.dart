@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/date_formatter.dart';
+import '../utils/duration_adjustment_calculator.dart';
 
 /// Immutable breakdown of late-return penalty calculation and waiver state.
 class ReturnLateFeeResult {
@@ -92,7 +93,7 @@ class ReturnLateFeeCalculator {
     int lateMinutes = 0;
     int billableMinutes = 0;
     double billableHours = 0.0;
-    double hourlyLateRate = 15000.0;
+    double hourlyLateRate = defaultHourlyRateFallback;
     double calculatedPenalty = 0.0;
     int gracePeriodMinutes = 60;
     String graceMode = 'deductive';
@@ -215,7 +216,7 @@ class ReturnLateFeeCalculator {
     } else if (rateSnap != null && rateSnap['extension_hourly_rate'] != null) {
       final extRate =
           double.tryParse(rateSnap['extension_hourly_rate'].toString()) ?? 0.0;
-      hourlyLateRate = extRate > 0 ? extRate : 15000.0;
+      hourlyLateRate = extRate > 0 ? extRate : defaultHourlyRateFallback;
       rateSourceLabel = 'Tarif Ekstensi';
     } else if (modelTiers != null &&
         modelTiers.isNotEmpty &&
@@ -224,7 +225,7 @@ class ReturnLateFeeCalculator {
       final firstTier = modelTiers.first as Map;
       final extRate =
           double.tryParse(firstTier['extension_hourly_rate'].toString()) ?? 0.0;
-      hourlyLateRate = extRate > 0 ? extRate : 15000.0;
+      hourlyLateRate = extRate > 0 ? extRate : defaultHourlyRateFallback;
       rateSourceLabel = 'Tarif Ekstensi';
     } else if (rawBusinessDefaultRate != null) {
       hourlyLateRate = 0.0;

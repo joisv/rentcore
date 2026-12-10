@@ -1,6 +1,11 @@
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/date_formatter.dart';
 
+/// Shared fallback hourly rate used only when no configured rate exists
+/// (late fee, extension pricing, or handover hourly calc). One constant so
+/// the three silent fallbacks never drift apart.
+const double defaultHourlyRateFallback = 15000.0;
+
 /// Represents a primary rental unit or add-on item eligible for duration adjustment.
 class DurationAdjustmentTarget {
   final int? itemId;
@@ -366,7 +371,7 @@ class DurationAdjustmentCalculator {
         fallbackCurrentHours > 0) {
       baseHourlyRate = fallbackCurrentPrice / fallbackCurrentHours;
     }
-    baseHourlyRate ??= 15000.0;
+    baseHourlyRate ??= defaultHourlyRateFallback;
 
     return [
       DurationOption(

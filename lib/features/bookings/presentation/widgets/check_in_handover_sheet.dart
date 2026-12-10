@@ -212,7 +212,7 @@ class _CheckInHandoverSheetState extends ConsumerState<CheckInHandoverSheet> {
         {};
     final tiers = (modelMap['pricing_tiers'] as List?) ?? [];
     double? newPrimarySub;
-    double hourlyRate = baseHours > 0 ? (primarySub / baseHours) : 15000.0;
+    double hourlyRate = baseHours > 0 ? (primarySub / baseHours) : defaultHourlyRateFallback;
     double? matchedBaseTierRate;
     double? fallbackExtRate;
 

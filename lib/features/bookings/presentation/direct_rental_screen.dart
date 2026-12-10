@@ -7,6 +7,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/utils/collateral_helper.dart';
 import '../../../core/utils/currency_formatter.dart';
+import '../../../core/utils/date_formatter.dart';
 import '../../../core/utils/debounced_search_controller.dart';
 import '../../../core/utils/idempotency_helper.dart';
 import '../../../shared/widgets/rentcore_app_bar.dart';
@@ -1748,7 +1749,7 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
         'is_scheduled': true,
         'booking_mode': 'scheduled',
         'status': 'booked',
-        'start_at': _scheduledStartAt!.toUtc().toIso8601String(),
+        'start_at': DateFormatter.formatIsoWithOffset(_scheduledStartAt!),
         'asset_model_id': ?effectiveModelId,
         if (_scheduledPaymentOption == ScheduledPaymentOption.payLater)
           'paid_amount': 0

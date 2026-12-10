@@ -785,7 +785,7 @@ class BookingRepository {
     int? branchId,
   }) async {
     final payload = <String, dynamic>{
-      'new_start_at': newStartAt.toUtc().toIso8601String(),
+      'new_start_at': DateFormatter.formatIsoWithOffset(newStartAt),
       'keep_original_end_at': keepOriginalEndAt,
     };
     final effectiveKey =
