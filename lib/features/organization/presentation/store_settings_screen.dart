@@ -12,6 +12,7 @@ import '../../auth/presentation/user_profile_screen.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../auth/providers/business_provider.dart';
 import '../../customers/presentation/customer_directory_screen.dart';
+import '../../help/presentation/help_support_screen.dart';
 import '../../onboarding/presentation/feature_walkthrough_screen.dart';
 import '../../printer/providers/printer_provider.dart';
 import '../../printer/presentation/printer_settings_screen.dart';
@@ -596,6 +597,21 @@ class StoreSettingsScreen extends ConsumerWidget {
 
           // SECTION 3: BANTUAN & LEGAL
           _buildGroupHeader('BANTUAN & LEGAL'),
+          _buildMenuRow(
+            key: const Key('menu_help_support'),
+            icon: Icons.support_agent_rounded,
+            title: 'Bantuan & Panduan',
+            subtitle: 'FAQ operasional, diagnosa perangkat & kontak bantuan',
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const HelpSupportScreen(),
+                ),
+              );
+            },
+          ),
+          _buildRowDivider(),
           _buildMenuRow(
             key: const Key('menu_help_guides'),
             icon: Icons.explore_outlined,

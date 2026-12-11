@@ -12,10 +12,10 @@
     "semantic_hash": "803fe22651fbe96ed401eb0b66a492d1"
   },
   "android/settings.gradle.kts": {
-    "mtime": 1791868605.1545818,
-    "seen": 1792470611.0084026,
-    "ast_hash": "a34513cd87cef855195771f6a457a218",
-    "semantic_hash": "a34513cd87cef855195771f6a457a218"
+    "mtime": 1796984163.708382,
+    "seen": 1796985968.5310047,
+    "ast_hash": "d9fefeb5e0c2e5bc5687171fc90c836f",
+    "semantic_hash": ""
   },
   "ios/RunnerTests/RunnerTests.swift": {
     "mtime": 1791868605.1715493,
@@ -372,9 +372,9 @@
     "semantic_hash": ""
   },
   "lib/shared/widgets/floating_capsule_dock.dart": {
-    "mtime": 1796821015.0192535,
-    "seen": 1796821164.1689517,
-    "ast_hash": "c6aaf72d93ec07b14ed486e334de1f47",
+    "mtime": 1796986206.085235,
+    "seen": 1796986234.368087,
+    "ast_hash": "46a715b25d3e696ff0cd2c741a6a5cd1",
     "semantic_hash": ""
   },
   "lib/shared/widgets/thermal_receipt_preview_dialog.dart": {
@@ -564,9 +564,9 @@
     "semantic_hash": ""
   },
   "windows/flutter/generated_plugin_registrant.cc": {
-    "mtime": 1795229276.9839456,
-    "seen": 1795229894.595087,
-    "ast_hash": "2381cf21bec527fc2a6c81abaa1f2661",
+    "mtime": 1796983459.7442024,
+    "seen": 1796985968.5314152,
+    "ast_hash": "1146bd94db2ee46e6904d177e25c7553",
     "semantic_hash": ""
   },
   "windows/flutter/generated_plugin_registrant.h": {
@@ -1038,9 +1038,9 @@
     "semantic_hash": ""
   },
   "lib/features/organization/presentation/store_settings_screen.dart": {
-    "mtime": 1796446665.0041578,
-    "seen": 1796446821.0520034,
-    "ast_hash": "237be21ab1159c8d9cdb9544e925647b",
+    "mtime": 1796988167.0118482,
+    "seen": 1796988205.7562356,
+    "ast_hash": "23a64ec47b3f4b1eb8952c50ca865b7a",
     "semantic_hash": ""
   },
   "lib/features/auth/presentation/user_profile_screen.dart": {
@@ -1698,9 +1698,9 @@
     "semantic_hash": ""
   },
   "test/thermal_receipt_hardening_test.dart": {
-    "mtime": 1796643880.7775123,
-    "seen": 1796644332.4970827,
-    "ast_hash": "8215e16451935bdab1b46a806dee9cf1",
+    "mtime": 1796988164.6982448,
+    "seen": 1796988205.7564666,
+    "ast_hash": "31cebdc339c3f2ed2abcf82067b5dfa8",
     "semantic_hash": ""
   },
   "lib/core/providers/app_config_provider.dart": {
@@ -1914,21 +1914,21 @@
     "semantic_hash": ""
   },
   "lib/core/utils/inventory_text_parser.dart": {
-    "mtime": 1796187601.4020572,
-    "seen": 1796188267.5662217,
-    "ast_hash": "49cd08998c5874b122cec55b90a1adee",
+    "mtime": 1796985902.487646,
+    "seen": 1796985968.531052,
+    "ast_hash": "ec79d38a3c142419cdab8c81f1b7590d",
     "semantic_hash": ""
   },
   "lib/features/inventory/presentation/bulk_inventory_import_screen.dart": {
-    "mtime": 1796306120.538276,
-    "seen": 1796308154.0089476,
-    "ast_hash": "463b46232dde00c67f57a362227ec65e",
+    "mtime": 1796985909.042852,
+    "seen": 1796985968.5311344,
+    "ast_hash": "f8c998aade8bd615202d685bced2ac6f",
     "semantic_hash": ""
   },
   "test/bulk_inventory_import_test.dart": {
-    "mtime": 1796187669.117583,
-    "seen": 1796188267.5664084,
-    "ast_hash": "e664b18ca5b81f99e2ec2d4ac4aed06d",
+    "mtime": 1796985917.0597765,
+    "seen": 1796985968.5312524,
+    "ast_hash": "f3f45cd9358f5806c6ff2660b8b8fbf5",
     "semantic_hash": ""
   },
   "test/adjust_rental_duration_sheet_test.dart": {
@@ -2367,6 +2367,24 @@
     "mtime": 1796886682.9863718,
     "seen": 1796887329.058458,
     "ast_hash": "ce894bc5029c82d94c283a774c586918",
+    "semantic_hash": ""
+  },
+  "lib/features/help/data/help_content.dart": {
+    "mtime": 1796987676.0068207,
+    "seen": 1796988155.41685,
+    "ast_hash": "87b97aba7d0b4f0d13ecf4ba999c63e9",
+    "semantic_hash": ""
+  },
+  "lib/features/help/presentation/help_support_screen.dart": {
+    "mtime": 1796987676.0255725,
+    "seen": 1796988155.4168522,
+    "ast_hash": "b974f0783997232f766c480ed4f1c008",
+    "semantic_hash": ""
+  },
+  "test/help_support_screen_test.dart": {
+    "mtime": 1796987710.2244403,
+    "seen": 1796988155.4170325,
+    "ast_hash": "d3e05c2f344f12c438916fd33ed2f7ab",
     "semantic_hash": ""
   }
 }

@@ -84,6 +84,16 @@ void main() {
           await tester.tap(shareBtn);
           await Future<void>.delayed(const Duration(milliseconds: 50));
         });
+        // PNG capture waits for a rasterized frame; keep pumping until the
+        // async callback lands instead of assuming one fixed delay is enough.
+        for (var attempt = 0;
+            attempt < 40 && capturedPng == null;
+            attempt++) {
+          await tester.pump(const Duration(milliseconds: 50));
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 50)),
+          );
+        }
         await tester.pump();
 
         expect(capturedPng, isNotNull);
