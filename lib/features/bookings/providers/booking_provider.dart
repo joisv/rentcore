@@ -5,6 +5,63 @@ import '../data/booking_repository.dart';
 
 final bookingRepositoryProvider = Provider<BookingRepository>((ref) => BookingRepository());
 
+/// SharedPreferences key tracking whether the user has seen the first-booking
+/// 3-dots (`⋮`) action menu coach mark on the Rental Queue screen.
+const String kHasSeenBookingMenuGuideKey = 'has_seen_booking_menu_guide';
+
+/// One-shot trigger payload set immediately after booking creation succeeds.
+class FirstBookingMenuGuideTrigger {
+  final int? bookingId;
+
+  const FirstBookingMenuGuideTrigger({this.bookingId});
+}
+
+class FirstBookingMenuGuideNotifier
+    extends Notifier<FirstBookingMenuGuideTrigger?> {
+  @override
+  FirstBookingMenuGuideTrigger? build() => null;
+
+  void trigger({int? bookingId}) {
+    state = FirstBookingMenuGuideTrigger(bookingId: bookingId);
+  }
+
+  void clear() {
+    state = null;
+  }
+}
+
+final firstBookingMenuGuideProvider = NotifierProvider<
+    FirstBookingMenuGuideNotifier,
+    FirstBookingMenuGuideTrigger?>(FirstBookingMenuGuideNotifier.new);
+
+/// Picks the booking index to receive the first-booking 3-dots (`⋮`) guide:
+/// prefers the newly created [preferredBookingId], falling back to the first
+/// eligible visible booking in the queue.
+int? resolveBookingGuideTargetIndex(
+  List<Map<String, dynamic>> bookings, {
+  int? preferredBookingId,
+  bool Function(Map<String, dynamic> booking)? canAttach,
+}) {
+  if (bookings.isEmpty) return null;
+  if (preferredBookingId != null) {
+    for (var i = 0; i < bookings.length; i++) {
+      final booking = bookings[i];
+      final rawId = booking['id'] ?? booking['booking_id'];
+      final id = rawId is num ? rawId.toInt() : int.tryParse('$rawId');
+      if (id == preferredBookingId &&
+          (canAttach == null || canAttach(booking))) {
+        return i;
+      }
+    }
+  }
+  for (var i = 0; i < bookings.length; i++) {
+    if (canAttach == null || canAttach(bookings[i])) {
+      return i;
+    }
+  }
+  return null;
+}
+
 class BookingFilterNotifier extends Notifier<String?> {
   @override
   String? build() {

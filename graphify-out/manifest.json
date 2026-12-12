@@ -162,15 +162,15 @@
     "semantic_hash": ""
   },
   "lib/features/bookings/presentation/bookings_screen.dart": {
-    "mtime": 1796651568.5132122,
-    "seen": 1796652002.3904676,
-    "ast_hash": "bbd56be1b11fb128e8af3b3dc8312d29",
+    "mtime": 1797073571.449268,
+    "seen": 1797073750.8791573,
+    "ast_hash": "85cec10bc86394319df0e5b643e43bdf",
     "semantic_hash": ""
   },
   "lib/features/bookings/presentation/direct_rental_screen.dart": {
-    "mtime": 1796901794.2011988,
-    "seen": 1796902201.7733989,
-    "ast_hash": "99d367ccc450e85a0211d171116337bb",
+    "mtime": 1797073571.4001687,
+    "seen": 1797073750.8791583,
+    "ast_hash": "917468a9746ef4dc85920b648280e62d",
     "semantic_hash": ""
   },
   "lib/features/bookings/presentation/return_wizard_screen.dart": {
@@ -180,9 +180,9 @@
     "semantic_hash": ""
   },
   "lib/features/bookings/providers/booking_provider.dart": {
-    "mtime": 1796643788.774868,
-    "seen": 1796644332.4967847,
-    "ast_hash": "affe28f8d660bcd7095713474e4a5614",
+    "mtime": 1797073510.8004966,
+    "seen": 1797073750.879179,
+    "ast_hash": "43878d649bff371a3676a32f083c267a",
     "semantic_hash": ""
   },
   "lib/features/cashier/data/cashier_repository.dart": {
@@ -228,9 +228,9 @@
     "semantic_hash": ""
   },
   "lib/features/home/presentation/home_screen.dart": {
-    "mtime": 1796306216.776271,
-    "seen": 1796308154.0089383,
-    "ast_hash": "fb3046ecd581f25825cf1873ed5a1168",
+    "mtime": 1797073571.4353435,
+    "seen": 1797073750.8792148,
+    "ast_hash": "f7cd22b6415c63f9250c30cb397c22f8",
     "semantic_hash": ""
   },
   "lib/features/home/providers/dashboard_provider.dart": {
@@ -1506,9 +1506,9 @@
     "semantic_hash": ""
   },
   "lib/features/bookings/presentation/rental_queue_actions.dart": {
-    "mtime": 1796651525.109725,
-    "seen": 1796652002.390473,
-    "ast_hash": "e2c53ea3b6287611e1d2b8c6c389593d",
+    "mtime": 1797073671.6202307,
+    "seen": 1797073750.8791625,
+    "ast_hash": "f4962ae85c171323a1e9439065fbe83a",
     "semantic_hash": ""
   },
   "lib/features/cashier/presentation/financial_hub_screen.dart": {
@@ -2004,9 +2004,9 @@
     "semantic_hash": ""
   },
   "lib/features/bookings/presentation/widgets/direct_rental_step2_customer.dart": {
-    "mtime": 1796116783.9832728,
-    "seen": 1796117045.2696981,
-    "ast_hash": "d74e3ff8314c33d1076a0dd0794a9d9a",
+    "mtime": 1797075140.1093934,
+    "seen": 1797075196.1874015,
+    "ast_hash": "00831b7fd4056302dd226d9f126c2ac6",
     "semantic_hash": ""
   },
   "lib/features/bookings/presentation/widgets/direct_rental_step3_summary.dart": {
@@ -2148,9 +2148,9 @@
     "semantic_hash": ""
   },
   "lib/features/home/presentation/widgets/home_active_queue_section.dart": {
-    "mtime": 1796651562.0046947,
-    "seen": 1796652002.3905313,
-    "ast_hash": "f6fc52a3d2821ddc3fb8be920170af15",
+    "mtime": 1797073571.4231904,
+    "seen": 1797073750.8792171,
+    "ast_hash": "fe7216ddb6d59befbdabaf6c36361a0c",
     "semantic_hash": ""
   },
   "lib/features/home/presentation/widgets/home_kpi_summary_section.dart": {
@@ -2385,6 +2385,24 @@
     "mtime": 1796987710.2244403,
     "seen": 1796988155.4170325,
     "ast_hash": "d3e05c2f344f12c438916fd33ed2f7ab",
+    "semantic_hash": ""
+  },
+  "lib/core/widgets/spotlight_guide_overlay.dart": {
+    "mtime": 1797073571.3885024,
+    "seen": 1797073750.8791418,
+    "ast_hash": "ad4711b03d166b85e2e2529e8a54203e",
+    "semantic_hash": ""
+  },
+  "test/first_booking_menu_guide_test.dart": {
+    "mtime": 1797073692.1421988,
+    "seen": 1797073750.8793817,
+    "ast_hash": "c8c1387a15fe38b0406f70c212151d64",
+    "semantic_hash": ""
+  },
+  "test/step2_collateral_disabled_banner_test.dart": {
+    "mtime": 1797075203.3357701,
+    "seen": 1797075241.2029767,
+    "ast_hash": "2fe7aabe735ca1364e0be016d343452f",
     "semantic_hash": ""
   }
 }

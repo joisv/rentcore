@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/theme/app_text_styles.dart';
+import '../../../../core/theme/app_theme.dart';
 import '../../../../shared/widgets/collateral_picker_section.dart';
 import '../../../auth/providers/business_provider.dart';
+import '../../../organization/presentation/collateral_settings_screen.dart';
 
 class DirectRentalStep2CustomerSection extends ConsumerWidget {
   final GlobalKey<FormState> formKey;
@@ -96,6 +99,111 @@ class DirectRentalStep2CustomerSection extends ConsumerWidget {
         const SizedBox(height: 6),
         child,
       ],
+    );
+  }
+
+  Widget _buildCollateralDisabledBanner(
+    BuildContext context,
+    WidgetRef ref,
+    BusinessState bizState,
+  ) {
+    final canManageSettings =
+        bizState.isCurrentUserOwner || bizState.currentUserRole == 'admin';
+
+    return Container(
+      key: const Key('step2_collateral_disabled_banner'),
+      margin: const EdgeInsets.only(top: 14),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadius.control),
+        border: Border.all(color: AppColors.hairlineBorder, width: 1),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Padding(
+            padding: EdgeInsets.only(top: 1),
+            child: Icon(
+              Icons.shield_outlined,
+              size: 18,
+              color: AppColors.inkMuted,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Jaminan & deposit belum aktif',
+                  style: AppTextStyles.pageHeader.copyWith(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.inkPrimary,
+                    letterSpacing: -0.1,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  canManageSettings
+                      ? 'Aktifkan jaminan dokumen atau deposit tunai di Pengaturan agar tampil saat transaksi.'
+                      : 'Hubungi Owner atau Admin untuk mengaktifkan pencatatan jaminan atau deposit tunai.',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppColors.inkSecondary,
+                    height: 1.4,
+                  ),
+                ),
+                if (canManageSettings) ...[
+                  const SizedBox(height: 8),
+                  TextButton.icon(
+                    key: const Key('step2_open_collateral_settings_button'),
+                    onPressed: () async {
+                      await Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) =>
+                              const CollateralSettingsScreen(isReadOnly: false),
+                        ),
+                      );
+                      if (!context.mounted) return;
+                      await ref
+                          .read(businessProvider.notifier)
+                          .refreshSilently();
+                    },
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.accent,
+                      backgroundColor: AppColors.accentSoft,
+                      side: const BorderSide(
+                        color: AppColors.accentBorder,
+                        width: 1,
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(AppRadius.badge),
+                      ),
+                    ),
+                    icon: const Icon(Icons.settings_outlined, size: 15),
+                    label: const Text(
+                      'Buka Pengaturan',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -248,7 +356,9 @@ class DirectRentalStep2CustomerSection extends ConsumerWidget {
                   onTypeSelected: onCollateralTypeSelected,
                   onVaultSlotChanged: onVaultSlotChanged,
                 ),
-              ),
+              )
+            else
+              _buildCollateralDisabledBanner(context, ref, bizState),
             if (foundCustomer != null && foundCustomer!['is_blacklisted'] == true)
               Container(
                 margin: const EdgeInsets.only(top: 12),

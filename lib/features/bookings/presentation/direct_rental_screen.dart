@@ -1940,11 +1940,14 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
       final payload = _buildBookingPayload();
       payload['paid_amount'] = 0;
 
-      await ref.read(bookingRepositoryProvider).createRental(
+      final created = await ref.read(bookingRepositoryProvider).createRental(
         payload,
         idempotencyKey: _scheduledSubmitIdempotencyKey,
       );
       _scheduledSubmitIdempotencyKey = null;
+      ref.read(firstBookingMenuGuideProvider.notifier).trigger(
+        bookingId: _parseId(created['id'] ?? created['booking_id']),
+      );
       RentalQueueActions.invalidatePostTransactionProviders(ref);
 
       if (!mounted) return;
@@ -2023,12 +2026,15 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
           payload['payment_method_id'] = defaultMethodId;
         }
         final attemptKey = _resolveBookingPaymentKey(payload, totalPayable);
-        await container.read(bookingRepositoryProvider).createRental(
+        final created = await container.read(bookingRepositoryProvider).createRental(
           payload,
           idempotencyKey: attemptKey,
         );
         _bookingPaymentIdempotencyKey = null;
         _bookingPaymentSignature = null;
+        container.read(firstBookingMenuGuideProvider.notifier).trigger(
+          bookingId: _parseId(created['id'] ?? created['booking_id']),
+        );
         RentalQueueActions.invalidatePostTransactionProvidersWithContainer(
           container,
         );
@@ -2092,6 +2098,11 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
       if (result != null && result.isSuccess) {
         _bookingPaymentIdempotencyKey = null;
         _bookingPaymentSignature = null;
+        ref.read(firstBookingMenuGuideProvider.notifier).trigger(
+          bookingId: _parseId(
+            result.responseData?['id'] ?? result.responseData?['booking_id'],
+          ),
+        );
         if (mounted) {
           Navigator.pop(context, result);
         }

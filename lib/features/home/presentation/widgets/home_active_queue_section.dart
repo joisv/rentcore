@@ -6,15 +6,17 @@ import '../../../../core/utils/collateral_helper.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/date_formatter.dart';
 import '../../../../core/widgets/skeleton_loading.dart';
+import '../../../../core/widgets/spotlight_guide_overlay.dart';
 import '../../../../shared/widgets/status_badge.dart';
 import '../../../../shared/widgets/unit_thumbnail.dart';
 import '../../../auth/providers/business_provider.dart';
 import '../../../bookings/presentation/rental_queue_actions.dart';
+import '../../../bookings/providers/booking_provider.dart';
 import '../../../bookings/utils/booking_priority.dart';
 import '../../../bookings/utils/duration_adjustment_calculator.dart';
 import '../../providers/dashboard_provider.dart';
 
-class HomeActiveQueueSection extends ConsumerWidget {
+class HomeActiveQueueSection extends ConsumerStatefulWidget {
   static const List<String> _queueFilters = [
     'Semua',
     'Terlambat',
@@ -36,6 +38,7 @@ class HomeActiveQueueSection extends ConsumerWidget {
   final ValueChanged<String> onSelectFilter;
   final VoidCallback onResetFilters;
   final VoidCallback onShowLimitSheet;
+  final GlobalKey? menuButtonKey;
 
   const HomeActiveQueueSection({
     super.key,
@@ -52,7 +55,51 @@ class HomeActiveQueueSection extends ConsumerWidget {
     required this.onSelectFilter,
     required this.onResetFilters,
     required this.onShowLimitSheet,
+    this.menuButtonKey,
   });
+
+  @override
+  ConsumerState<HomeActiveQueueSection> createState() =>
+      _HomeActiveQueueSectionState();
+}
+
+class _HomeActiveQueueSectionState
+    extends ConsumerState<HomeActiveQueueSection> {
+  final GlobalKey _internalMenuButtonKey =
+      GlobalKey(debugLabel: 'home_queue_booking_menu_button');
+  Map<String, dynamic>? _latestGuideTargetBooking;
+
+  GlobalKey get _effectiveMenuButtonKey =>
+      widget.menuButtonKey ?? _internalMenuButtonKey;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!TickerMode.valuesOf(context).enabled) {
+      SpotlightGuideOverlay.dismissForTarget(_effectiveMenuButtonKey);
+    } else if (_latestGuideTargetBooking != null &&
+        ref.read(firstBookingMenuGuideProvider) != null) {
+      _scheduleFirstBookingMenuGuide(_latestGuideTargetBooking!);
+    }
+  }
+
+  @override
+  void dispose() {
+    SpotlightGuideOverlay.dismissForTarget(_effectiveMenuButtonKey);
+    super.dispose();
+  }
+
+  void _scheduleFirstBookingMenuGuide(Map<String, dynamic> targetBooking) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      RentalQueueActions.maybeShowFirstBookingMenuGuide(
+        context: context,
+        ref: ref,
+        targetKey: _effectiveMenuButtonKey,
+        targetBooking: targetBooking,
+      );
+    });
+  }
 
   int _parseInt(dynamic value, [int fallback = 0]) {
     if (value == null) return fallback;
@@ -68,7 +115,7 @@ class HomeActiveQueueSection extends ConsumerWidget {
       height: 42,
       child: TextField(
         key: const Key('home_queue_search_field'),
-        controller: searchController,
+        controller: widget.searchController,
         style: const TextStyle(
           fontSize: 13.5,
           color: Color(0xFF0F172A),
@@ -86,7 +133,7 @@ class HomeActiveQueueSection extends ConsumerWidget {
             size: 18,
             color: Color(0xFF64748B),
           ),
-          suffixIcon: searchController.text.isNotEmpty
+          suffixIcon: widget.searchController.text.isNotEmpty
               ? IconButton(
                   key: const Key('home_queue_search_clear_button'),
                   tooltip: 'Hapus Pencarian',
@@ -95,7 +142,7 @@ class HomeActiveQueueSection extends ConsumerWidget {
                     size: 18,
                     color: Color(0xFF64748B),
                   ),
-                  onPressed: onClearSearch,
+                  onPressed: widget.onClearSearch,
                 )
               : null,
           filled: true,
@@ -118,15 +165,15 @@ class HomeActiveQueueSection extends ConsumerWidget {
             borderSide: const BorderSide(color: Color(0xFF0F172A), width: 1.2),
           ),
         ),
-        onChanged: onSearchChanged,
+        onChanged: widget.onSearchChanged,
       ),
     );
   }
 
   Widget _buildQueueSearchAndDateRow() {
-    final hasDateRange = selectedDateRange != null;
+    final hasDateRange = widget.selectedDateRange != null;
     final dateLabel = hasDateRange
-        ? '${DateFormatter.formatDayMonth(selectedDateRange!.start)} - ${DateFormatter.formatDayMonth(selectedDateRange!.end)}'
+        ? '${DateFormatter.formatDayMonth(widget.selectedDateRange!.start)} - ${DateFormatter.formatDayMonth(widget.selectedDateRange!.end)}'
         : 'Semua Tanggal';
 
     return Row(
@@ -137,7 +184,7 @@ class HomeActiveQueueSection extends ConsumerWidget {
           message: dateLabel,
           child: GestureDetector(
             key: const Key('home_queue_date_filter_chip'),
-            onTap: onPickDateRange,
+            onTap: widget.onPickDateRange,
             child: Container(
               height: 42,
               width: hasDateRange ? null : 42,
@@ -186,7 +233,7 @@ class HomeActiveQueueSection extends ConsumerWidget {
           const SizedBox(width: 6),
           GestureDetector(
             key: const Key('home_queue_date_reset_button'),
-            onTap: onResetDateRange,
+            onTap: widget.onResetDateRange,
             child: Container(
               height: 42,
               padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -228,16 +275,16 @@ class HomeActiveQueueSection extends ConsumerWidget {
         scrollDirection: Axis.horizontal,
         child: Row(
           children: [
-            for (var i = 0; i < _queueFilters.length; i++) ...[
+            for (var i = 0; i < HomeActiveQueueSection._queueFilters.length; i++) ...[
               if (i > 0) const SizedBox(width: 8),
               Builder(
                 builder: (context) {
-                  final filter = _queueFilters[i];
-                  final isSelected = selectedQueueFilter == filter;
+                  final filter = HomeActiveQueueSection._queueFilters[i];
+                  final isSelected = widget.selectedQueueFilter == filter;
                   return GestureDetector(
                     onTap: () {
-                      if (selectedQueueFilter != filter) {
-                        onSelectFilter(filter);
+                      if (widget.selectedQueueFilter != filter) {
+                        widget.onSelectFilter(filter);
                       }
                     },
                     child: AnimatedContainer(
@@ -370,8 +417,9 @@ class HomeActiveQueueSection extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
     Map<String, dynamic> booking,
-    int priority,
-  ) {
+    int priority, {
+    GlobalKey? menuButtonKey,
+  }) {
     final bookingId = _parseInt(booking['id']);
     final rawBookingCode = booking['booking_code']?.toString().trim();
     final bookingCode = (rawBookingCode != null && rawBookingCode.isNotEmpty)
@@ -1050,6 +1098,7 @@ class HomeActiveQueueSection extends ConsumerWidget {
                   ),
                   const SizedBox(width: 8),
                   SizedBox(
+                    key: menuButtonKey,
                     width: 40,
                     height: 40,
                     child: OutlinedButton(
@@ -1083,12 +1132,13 @@ class HomeActiveQueueSection extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final queueAsync = ref.watch(dashboardQueueBookingsProvider);
-    final limitLabel = queueLimit == -1 ? 'Semua' : '$queueLimit';
+    final guideTrigger = ref.watch(firstBookingMenuGuideProvider);
+    final limitLabel = widget.queueLimit == -1 ? 'Semua' : '${widget.queueLimit}';
 
     return Column(
-      key: sectionKey,
+      key: widget.sectionKey,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         // Section Header: Antrean Sewa Cabang + Limit Selector
@@ -1110,7 +1160,7 @@ class HomeActiveQueueSection extends ConsumerWidget {
             const SizedBox(width: 8),
             InkWell(
               key: const Key('home_queue_limit_selector'),
-              onTap: onShowLimitSheet,
+              onTap: widget.onShowLimitSheet,
               borderRadius: BorderRadius.circular(8),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
@@ -1137,12 +1187,12 @@ class HomeActiveQueueSection extends ConsumerWidget {
             ),
           ],
         ),
-        if (selectedQueueFilter != 'Semua') ...[
+        if (widget.selectedQueueFilter != 'Semua') ...[
           const SizedBox(height: 6),
           Align(
             alignment: Alignment.centerLeft,
             child: InkWell(
-              onTap: () => onSelectFilter('Semua'),
+              onTap: () => widget.onSelectFilter('Semua'),
               borderRadius: BorderRadius.circular(6),
               child: const Padding(
                 padding: EdgeInsets.symmetric(horizontal: 2, vertical: 2),
@@ -1213,11 +1263,11 @@ class HomeActiveQueueSection extends ConsumerWidget {
             final now = DateTime.now();
             var filteredBookings = List<Map<String, dynamic>>.from(bookings);
 
-            if (selectedQueueFilter != 'Semua') {
+            if (widget.selectedQueueFilter != 'Semua') {
               filteredBookings = filteredBookings.where((b) {
                 final priority = getBookingPriority(b, now);
                 final status = (b['status'] ?? '').toString().toLowerCase();
-                switch (selectedQueueFilter) {
+                switch (widget.selectedQueueFilter) {
                   case 'Terlambat':
                     return priority == 1;
                   case 'Hari Ini':
@@ -1232,14 +1282,14 @@ class HomeActiveQueueSection extends ConsumerWidget {
               }).toList();
             }
 
-            if (selectedDateRange != null) {
+            if (widget.selectedDateRange != null) {
               filteredBookings = filteredBookings
-                  .where((b) => _matchesDateRange(b, selectedDateRange!))
+                  .where((b) => _matchesDateRange(b, widget.selectedDateRange!))
                   .toList();
             }
 
-            if (searchQuery.isNotEmpty) {
-              final q = searchQuery.toLowerCase();
+            if (widget.searchQuery.isNotEmpty) {
+              final q = widget.searchQuery.toLowerCase();
               filteredBookings = filteredBookings.where((b) {
                 final code = (b['booking_code'] ?? '').toString().toLowerCase();
                 final name =
@@ -1277,9 +1327,10 @@ class HomeActiveQueueSection extends ConsumerWidget {
             }
 
             if (filteredBookings.isEmpty) {
-              final hasSearch = searchQuery.isNotEmpty;
-              final hasStatusFilter = selectedQueueFilter != 'Semua';
-              final hasDateFilter = selectedDateRange != null;
+              _latestGuideTargetBooking = null;
+              final hasSearch = widget.searchQuery.isNotEmpty;
+              final hasStatusFilter = widget.selectedQueueFilter != 'Semua';
+              final hasDateFilter = widget.selectedDateRange != null;
               return Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 20,
@@ -1302,11 +1353,11 @@ class HomeActiveQueueSection extends ConsumerWidget {
                     const SizedBox(height: 8),
                     Text(
                       hasSearch
-                          ? 'Tidak ditemukan transaksi sewa dengan kata kunci "$searchQuery".'
+                          ? 'Tidak ditemukan transaksi sewa dengan kata kunci "${widget.searchQuery}".'
                           : hasDateFilter
                           ? 'Tidak ada transaksi sewa pada rentang tanggal yang dipilih.'
                           : hasStatusFilter
-                          ? 'Tidak ada transaksi sewa pada kategori "$selectedQueueFilter".'
+                          ? 'Tidak ada transaksi sewa pada kategori "${widget.selectedQueueFilter}".'
                           : 'Belum ada antrean sewa aktif di cabang ini.',
                       textAlign: TextAlign.center,
                       style: const TextStyle(
@@ -1318,7 +1369,7 @@ class HomeActiveQueueSection extends ConsumerWidget {
                     if (hasSearch || hasStatusFilter || hasDateFilter) ...[
                       const SizedBox(height: 10),
                       TextButton.icon(
-                        onPressed: onResetFilters,
+                        onPressed: widget.onResetFilters,
                         icon: const Icon(Icons.refresh_rounded, size: 14),
                         label: Text(
                           hasSearch ? 'Reset Pencarian' : 'Reset Filter',
@@ -1338,17 +1389,34 @@ class HomeActiveQueueSection extends ConsumerWidget {
 
             final totalFilteredCount = filteredBookings.length;
             final visibleBookings =
-                (queueLimit > 0 && totalFilteredCount > queueLimit)
-                ? filteredBookings.take(queueLimit).toList()
+                (widget.queueLimit > 0 && totalFilteredCount > widget.queueLimit)
+                ? filteredBookings.take(widget.queueLimit).toList()
                 : filteredBookings;
+
+            final guideTargetIndex = resolveBookingGuideTargetIndex(
+              visibleBookings,
+              preferredBookingId: guideTrigger?.bookingId,
+            );
+            final targetBooking = guideTargetIndex != null
+                ? visibleBookings[guideTargetIndex]
+                : null;
+            _latestGuideTargetBooking = targetBooking;
+            if (guideTrigger != null && targetBooking != null) {
+              _scheduleFirstBookingMenuGuide(targetBooking);
+            }
 
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                ...visibleBookings.map((b) {
-                  final priority = getBookingPriority(b, now);
-                  return _buildQueueCard(context, ref, b, priority);
-                }),
+                for (var i = 0; i < visibleBookings.length; i++)
+                  _buildQueueCard(
+                    context,
+                    ref,
+                    visibleBookings[i],
+                    getBookingPriority(visibleBookings[i], now),
+                    menuButtonKey:
+                        i == guideTargetIndex ? _effectiveMenuButtonKey : null,
+                  ),
                 const SizedBox(height: 4),
                 Text(
                   'Menampilkan ${visibleBookings.length} dari $totalFilteredCount antrean',

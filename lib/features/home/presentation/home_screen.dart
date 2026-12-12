@@ -7,10 +7,12 @@ import '../../../core/network/network_status_provider.dart';
 import '../../../core/utils/debounced_search_controller.dart';
 import '../../../core/utils/string_formatter.dart';
 import '../../../core/widgets/skeleton_loading.dart';
+import '../../../core/widgets/spotlight_guide_overlay.dart';
 import '../../../core/widgets/spotlight_tour_overlay.dart';
 import '../../../shared/widgets/business_selector_sheet.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../auth/providers/business_provider.dart';
+import '../../bookings/providers/booking_provider.dart';
 import '../../inventory/presentation/add_product_sheet.dart';
 import '../../inventory/providers/asset_provider.dart';
 import '../../notifications/presentation/notification_center_screen.dart';
@@ -117,6 +119,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     if (!isSetupComplete) return;
     if (ref.read(networkStatusProvider) == NetworkStatus.offline) return;
     if (ref.read(onboardingProvider).isChecklistCompleted) return;
+    if (ref.read(firstBookingMenuGuideProvider) != null ||
+        SpotlightGuideOverlay.isActive) {
+      return;
+    }
 
     _spotlightCheckScheduled = true;
     final scheduledGen = ScreenTourManager.tourGenerationId;

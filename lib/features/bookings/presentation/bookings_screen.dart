@@ -9,6 +9,7 @@ import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/date_formatter.dart';
 import '../../../core/utils/debounced_search_controller.dart';
 import '../../../core/widgets/skeleton_loading.dart';
+import '../../../core/widgets/spotlight_guide_overlay.dart';
 import '../../../core/widgets/spotlight_tour_overlay.dart';
 import '../../../shared/widgets/status_badge.dart';
 import '../../auth/providers/business_provider.dart';
@@ -58,6 +59,9 @@ class _BookingsScreenState extends ConsumerState<BookingsScreen> {
       GlobalKey(debugLabel: 'bookings_card_quick_actions_spotlight');
   final GlobalKey _newBookingActionSpotlightKey =
       GlobalKey(debugLabel: 'bookings_new_booking_action_spotlight');
+  final GlobalKey _firstBookingMenuButtonKey =
+      GlobalKey(debugLabel: 'bookings_first_booking_menu_button');
+  Map<String, dynamic>? _latestGuideTargetBooking;
 
   Timer? _spotlightSettleTimer;
   bool _spotlightCheckScheduled = false;
@@ -181,6 +185,7 @@ class _BookingsScreenState extends ConsumerState<BookingsScreen> {
     super.didChangeDependencies();
     final tickerEnabled = TickerMode.valuesOf(context).enabled;
     if (!tickerEnabled) {
+      SpotlightGuideOverlay.dismissForTarget(_firstBookingMenuButtonKey);
       if (_spotlightSettleTimer?.isActive ?? false) {
         _spotlightSettleTimer?.cancel();
         _spotlightCheckScheduled = false;
@@ -192,12 +197,24 @@ class _BookingsScreenState extends ConsumerState<BookingsScreen> {
     } else {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _handleBookingsVisibilityTick();
+        if (mounted &&
+            _latestGuideTargetBooking != null &&
+            ref.read(firstBookingMenuGuideProvider) != null) {
+          RentalQueueActions.maybeShowFirstBookingMenuGuide(
+            context: context,
+            ref: ref,
+            targetKey: _firstBookingMenuButtonKey,
+            targetBooking: _latestGuideTargetBooking!,
+            onRefresh: () => ref.invalidate(bookingsListProvider),
+          );
+        }
       });
     }
   }
 
   @override
   void dispose() {
+    SpotlightGuideOverlay.dismissForTarget(_firstBookingMenuButtonKey);
     ScreenTourManager.removeVisibilityListener(_handleBookingsVisibilityTick);
     _spotlightSettleTimer?.cancel();
     if (ScreenTourManager.activeScreenKey == ScreenTourManager.bookingsKey ||
@@ -274,6 +291,10 @@ class _BookingsScreenState extends ConsumerState<BookingsScreen> {
       return;
     }
     if (_spotlightCheckScheduled || isLoading) return;
+    if (ref.read(firstBookingMenuGuideProvider) != null ||
+        SpotlightGuideOverlay.isActive) {
+      return;
+    }
 
     _spotlightCheckScheduled = true;
     final scheduledGen = ScreenTourManager.tourGenerationId;
@@ -325,6 +346,7 @@ class _BookingsScreenState extends ConsumerState<BookingsScreen> {
     final currentFilter = ref.watch(bookingFilterStatusProvider);
     final bookingsAsync = ref.watch(bookingsListProvider);
     final currentSearch = ref.watch(bookingSearchQueryProvider);
+    final guideTrigger = ref.watch(firstBookingMenuGuideProvider);
 
     _maybeScheduleBookingsSpotlightTour(
       isLoading: bookingsAsync.isLoading && !bookingsAsync.hasValue,
@@ -542,6 +564,37 @@ class _BookingsScreenState extends ConsumerState<BookingsScreen> {
                   (a, b) => bookingPriorityComparator(a, b, now),
                 );
 
+                bool hasOverflowMenuButton(Map<String, dynamic> b) {
+                  final s = (b['status'] ?? '').toString().toLowerCase();
+                  return s == 'booked' ||
+                      s == 'reserved' ||
+                      s == 'confirmed' ||
+                      s == 'waiting_handover' ||
+                      s == 'late_pickup';
+                }
+
+                final guideTargetIndex = resolveBookingGuideTargetIndex(
+                  combinedBookings,
+                  preferredBookingId: guideTrigger?.bookingId,
+                  canAttach: hasOverflowMenuButton,
+                );
+                final guideTargetBooking = guideTargetIndex != null
+                    ? combinedBookings[guideTargetIndex]
+                    : null;
+                _latestGuideTargetBooking = guideTargetBooking;
+                if (guideTrigger != null && guideTargetBooking != null) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (!mounted) return;
+                    RentalQueueActions.maybeShowFirstBookingMenuGuide(
+                      context: context,
+                      ref: ref,
+                      targetKey: _firstBookingMenuButtonKey,
+                      targetBooking: guideTargetBooking,
+                      onRefresh: () => ref.invalidate(bookingsListProvider),
+                    );
+                  });
+                }
+
                 return RefreshIndicator(
                   onRefresh: () async {
                     _resetBookingPagination();
@@ -572,6 +625,10 @@ class _BookingsScreenState extends ConsumerState<BookingsScreen> {
                         );
                       }
                       final item = combinedBookings[index];
+                      final GlobalKey? menuButtonKey =
+                          index == guideTargetIndex
+                              ? _firstBookingMenuButtonKey
+                              : null;
                       final customer = item['customer'] ?? {};
                       final items = (item['items'] as List?) ?? [];
                       final exchanges = (item['exchanges'] as List?) ?? [];
@@ -1408,6 +1465,7 @@ class _BookingsScreenState extends ConsumerState<BookingsScreen> {
                                   ),
                                   const SizedBox(width: 8),
                                   SizedBox(
+                                    key: menuButtonKey,
                                     width: 38,
                                     height: 38,
                                     child: OutlinedButton(

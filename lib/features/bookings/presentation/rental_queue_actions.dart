@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/network/api_client.dart';
@@ -7,6 +10,8 @@ import '../../../core/services/thermal_printer_service.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/date_formatter.dart';
 import '../../../core/utils/idempotency_helper.dart';
+import '../../../core/widgets/spotlight_guide_overlay.dart';
+import '../../../core/widgets/spotlight_tour_overlay.dart';
 import '../../../shared/widgets/thermal_receipt_preview_dialog.dart';
 import '../../auth/providers/business_provider.dart';
 import '../../cashier/presentation/pos_transaction_detail_sheet.dart';
@@ -28,6 +33,130 @@ class RentalQueueActions {
 
   /// Sticky grace-extension keys per booking, cleared on confirmed success.
   static final Map<int, String> _graceAttemptKeys = {};
+  static bool _isSchedulingBookingMenuGuide = false;
+
+  /// Concise bullet points matching the exact actions in [showOverflowActionsSheet]
+  /// for the given [booking]'s current status.
+  static List<String> bookingMenuGuideBulletsFor(Map<String, dynamic> booking) {
+    final status = (booking['status'] ?? '').toString().toLowerCase();
+    final isReturned = status == 'returned' || status == 'completed';
+    final isNoShow =
+        status == 'no_show' || status == 'cancelled' || status == 'expired';
+    final isAwaitingHandover =
+        status == 'booked' ||
+        status == 'reserved' ||
+        status == 'confirmed' ||
+        status == 'waiting_handover' ||
+        status == 'late_pickup';
+
+    if (isAwaitingHandover) {
+      return const [
+        'Ubah jadwal ambil unit atau perpanjang batas ambil (+30 mnt)',
+        'Tandai No-Show jika pelanggan tidak hadir',
+        'Batalkan booking & kembalikan slot unit',
+      ];
+    }
+    if (!isReturned && !isNoShow) {
+      return const [
+        'Tambah jam / perpanjang durasi sewa berjalan',
+        'Ganti unit fisik jika ada kendala perangkat',
+        'Cetak ulang struk transaksi',
+      ];
+    }
+    return const [
+      'Cetak ulang struk transaksi ke printer',
+    ];
+  }
+
+  /// Checks `has_seen_booking_menu_guide` and, when [firstBookingMenuGuideProvider]
+  /// is active and [targetKey] is mounted on-screen, shows the one-time spotlight
+  /// coach mark pointing to the card's 3-dots (`⋮`) button.
+  static Future<void> maybeShowFirstBookingMenuGuide({
+    required BuildContext context,
+    required WidgetRef ref,
+    required GlobalKey targetKey,
+    required Map<String, dynamic> targetBooking,
+    VoidCallback? onRefresh,
+  }) async {
+    if (_isSchedulingBookingMenuGuide || SpotlightGuideOverlay.isActive) return;
+    if (!context.mounted || !TickerMode.valuesOf(context).enabled) return;
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) return;
+    if (ref.read(firstBookingMenuGuideProvider) == null) return;
+
+    final container = ProviderScope.containerOf(context, listen: false);
+    _isSchedulingBookingMenuGuide = true;
+    bool handedOff = false;
+
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (!context.mounted) return;
+
+      final hasSeen = prefs.getBool(kHasSeenBookingMenuGuideKey) ?? false;
+      if (hasSeen) {
+        container.read(firstBookingMenuGuideProvider.notifier).clear();
+        return;
+      }
+
+      if (container.read(firstBookingMenuGuideProvider) == null ||
+          SpotlightGuideOverlay.isActive) {
+        return;
+      }
+
+      handedOff = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _isSchedulingBookingMenuGuide = false;
+        if (!context.mounted || !TickerMode.valuesOf(context).enabled) return;
+        final currentRoute = ModalRoute.of(context);
+        if (currentRoute != null && !currentRoute.isCurrent) return;
+        if (container.read(firstBookingMenuGuideProvider) == null ||
+            SpotlightGuideOverlay.isActive) {
+          return;
+        }
+        if (SpotlightGuideOverlay.measureTargetRect(
+              targetKey,
+              hostContext: context,
+            ) ==
+            null) {
+          return;
+        }
+
+        if (ScreenTourManager.controller.isActive) {
+          ScreenTourManager.dismissActiveTour();
+        }
+
+        SpotlightGuideOverlay.show(
+          context: context,
+          targetKey: targetKey,
+          title: 'Kelola Transaksi di Sini',
+          bullets: bookingMenuGuideBulletsFor(targetBooking),
+          primaryActionLabel: 'Lihat Menu',
+          secondaryActionLabel: 'Mengerti',
+          onDismiss: () {
+            container.read(firstBookingMenuGuideProvider.notifier).clear();
+            unawaited(prefs.setBool(kHasSeenBookingMenuGuideKey, true));
+          },
+          onPrimaryAction: () {
+            if (!context.mounted) return;
+            showOverflowActionsSheet(
+              context,
+              ref,
+              targetBooking,
+              onRefresh: onRefresh,
+            );
+          },
+        );
+      });
+      // Ensure a frame runs so the post-frame measurement fires even when idle.
+      WidgetsBinding.instance.ensureVisualUpdate();
+    } catch (_) {
+      // Non-critical onboarding hint; never interrupt booking queue rendering.
+    } finally {
+      if (!handedOff) {
+        _isSchedulingBookingMenuGuide = false;
+      }
+    }
+  }
 
   static const List<({List<String> keywords, IconData icon})>
   _categoryIconRules = [
