@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 /// shortcut: placeholder number, replace with the live support line before release.
 const String supportWhatsAppNumber = String.fromEnvironment(
   'SUPPORT_WHATSAPP',
-  defaultValue: '6281234567890',
+  defaultValue: '6287787450737',
 );
 
 class HelpTopic {

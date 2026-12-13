@@ -729,7 +729,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        find.textContaining('termasuk unit yang sudah diarsipkan/Retired'),
+        find.textContaining('diarsipkan (Retired)'),
         findsOneWidget,
       );
       await tester.tap(find.byKey(const Key('confirm_delete_model_button')));
@@ -837,7 +837,13 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        find.text('Model tidak dapat dihapus karena masih memiliki unit terdaftar.'),
+        find.textContaining(
+          'Model tidak dapat dihapus karena masih memiliki unit terdaftar.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Unit mungkin berada di cabang lain'),
         findsOneWidget,
       );
       expect(productsFetches, productsBefore);

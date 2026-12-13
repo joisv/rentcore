@@ -17,23 +17,17 @@ import '../../../printer/providers/printer_provider.dart';
 import '../../data/cashier_repository.dart';
 import '../../providers/cashier_provider.dart';
 
-/// Shared ESC/POS closing-shift slip builder used by both post-close dialog
-/// and shift-history reprint so totals, refunds, variance, and paper width stay identical.
-Uint8List buildUnifiedClosingShiftSlipBytes({
-  required Map<String, dynamic> shiftData,
-  Map<String, dynamic>? fallbackShift,
-  Map<String, dynamic>? authUser,
-  BusinessState? bizState,
-  required ReceiptCustomizationSettings printerSettings,
-  String? dateOverride,
-}) {
-  final shiftNum =
-      (shiftData['shift_number'] ??
-              fallbackShift?['shift_number'] ??
-              (shiftData['id'] != null
-                  ? 'SHF-${shiftData['id']}'
-                  : 'SHF-CLOSING'))
-          .toString();
+({
+  double openingFloat,
+  double cashInflow,
+  double cashOutflow,
+  double nonCashInflow,
+  double cashExpenses,
+  double totalCashOut,
+  double actual,
+  double expected,
+  double diff,
+}) _parseClosingShiftMetrics(Map<String, dynamic> shiftData) {
   final openingFloat = CurrencyFormatter.parse(shiftData['opening_cash_float']);
   final cashInflow = CurrencyFormatter.parse(
     shiftData['cash_inflow'] ??
@@ -59,6 +53,44 @@ Uint8List buildUnifiedClosingShiftSlipBytes({
         shiftData['variance'] ??
         (actual - expected),
   );
+  return (
+    openingFloat: openingFloat,
+    cashInflow: cashInflow,
+    cashOutflow: cashOutflow,
+    nonCashInflow: nonCashInflow,
+    cashExpenses: cashExpenses,
+    totalCashOut: totalCashOut,
+    actual: actual,
+    expected: expected,
+    diff: diff,
+  );
+}
+
+/// Shared ESC/POS closing-shift slip builder used by both post-close dialog
+/// and shift-history reprint so totals, refunds, variance, and paper width stay identical.
+Uint8List buildUnifiedClosingShiftSlipBytes({
+  required Map<String, dynamic> shiftData,
+  Map<String, dynamic>? fallbackShift,
+  Map<String, dynamic>? authUser,
+  BusinessState? bizState,
+  required ReceiptCustomizationSettings printerSettings,
+  String? dateOverride,
+}) {
+  final shiftNum =
+      (shiftData['shift_number'] ??
+              fallbackShift?['shift_number'] ??
+              (shiftData['id'] != null
+                  ? 'SHF-${shiftData['id']}'
+                  : 'SHF-CLOSING'))
+          .toString();
+  final metrics = _parseClosingShiftMetrics(shiftData);
+  final openingFloat = metrics.openingFloat;
+  final cashInflow = metrics.cashInflow;
+  final nonCashInflow = metrics.nonCashInflow;
+  final totalCashOut = metrics.totalCashOut;
+  final actual = metrics.actual;
+  final expected = metrics.expected;
+  final diff = metrics.diff;
   final totalTx =
       int.tryParse(shiftData['total_transactions']?.toString() ?? '') ?? 0;
 
@@ -602,18 +634,13 @@ class _CashDrawerShiftModalState extends ConsumerState<CashDrawerShiftModal> {
                 widget.activeShift?['shift_number'] ??
                 'SHF-CLOSING')
             .toString();
-    final openingFloat = CurrencyFormatter.parse(
-      shiftData['opening_cash_float'],
-    );
-    final cashInflow = CurrencyFormatter.parse(shiftData['cash_inflow']);
-    final cashOutflow = CurrencyFormatter.parse(
-      shiftData['cash_outflow'] ?? shiftData['cash_refund'],
-    );
-    final cashExpenses = CurrencyFormatter.parse(shiftData['cash_expenses']);
-    final totalCashOut = cashOutflow + cashExpenses;
-    final actual = CurrencyFormatter.parse(shiftData['actual_cash_counted']);
-    final expected = CurrencyFormatter.parse(shiftData['expected_cash_total']);
-    final diff = CurrencyFormatter.parse(shiftData['cash_difference']);
+    final metrics = _parseClosingShiftMetrics(shiftData);
+    final openingFloat = metrics.openingFloat;
+    final cashInflow = metrics.cashInflow;
+    final totalCashOut = metrics.totalCashOut;
+    final actual = metrics.actual;
+    final expected = metrics.expected;
+    final diff = metrics.diff;
     final String diffStatusLabel = diff == 0
         ? 'Pas'
         : (diff < 0 ? 'Kurang' : 'Lebih');

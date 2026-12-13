@@ -2,14 +2,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/network/api_client.dart';
 import '../../../../core/utils/collateral_helper.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/date_formatter.dart';
 import '../../../../core/widgets/skeleton_loading.dart';
 import '../../../../core/widgets/spotlight_guide_overlay.dart';
+import '../../../../core/widgets/spotlight_tour_overlay.dart';
+import '../../../../shared/widgets/airy_filter_pill.dart';
 import '../../../../shared/widgets/status_badge.dart';
 import '../../../../shared/widgets/unit_thumbnail.dart';
 import '../../../auth/providers/business_provider.dart';
+import '../../../bookings/presentation/bookings_screen.dart';
 import '../../../bookings/presentation/rental_queue_actions.dart';
 import '../../../bookings/providers/booking_provider.dart';
 import '../../../bookings/utils/booking_priority.dart';
@@ -65,12 +69,31 @@ class HomeActiveQueueSection extends ConsumerStatefulWidget {
 
 class _HomeActiveQueueSectionState
     extends ConsumerState<HomeActiveQueueSection> {
-  final GlobalKey _internalMenuButtonKey =
-      GlobalKey(debugLabel: 'home_queue_booking_menu_button');
+  final GlobalKey _internalMenuButtonKey = GlobalKey(
+    debugLabel: 'home_queue_booking_menu_button',
+  );
   Map<String, dynamic>? _latestGuideTargetBooking;
 
   GlobalKey get _effectiveMenuButtonKey =>
       widget.menuButtonKey ?? _internalMenuButtonKey;
+
+  @override
+  void initState() {
+    super.initState();
+    ScreenTourManager.addVisibilityListener(_handleGuideVisibilityTick);
+  }
+
+  void _handleGuideVisibilityTick() {
+    if (!mounted) return;
+    if (!TickerMode.valuesOf(context).enabled) {
+      SpotlightGuideOverlay.dismissForTarget(_effectiveMenuButtonKey);
+      return;
+    }
+    if (_latestGuideTargetBooking != null &&
+        ref.read(firstBookingMenuGuideProvider) != null) {
+      _scheduleFirstBookingMenuGuide(_latestGuideTargetBooking!);
+    }
+  }
 
   @override
   void didChangeDependencies() {
@@ -85,6 +108,7 @@ class _HomeActiveQueueSectionState
 
   @override
   void dispose() {
+    ScreenTourManager.removeVisibilityListener(_handleGuideVisibilityTick);
     SpotlightGuideOverlay.dismissForTarget(_effectiveMenuButtonKey);
     super.dispose();
   }
@@ -116,10 +140,7 @@ class _HomeActiveQueueSectionState
       child: TextField(
         key: const Key('home_queue_search_field'),
         controller: widget.searchController,
-        style: const TextStyle(
-          fontSize: 13.5,
-          color: Color(0xFF0F172A),
-        ),
+        style: const TextStyle(fontSize: 13.5, color: Color(0xFF0F172A)),
         textInputAction: TextInputAction.search,
         decoration: InputDecoration(
           hintText: 'Cari kode booking, penyewa, atau unit...',
@@ -245,11 +266,7 @@ class _HomeActiveQueueSectionState
               child: const Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
-                    Icons.close_rounded,
-                    size: 14,
-                    color: Color(0xFF0F172A),
-                  ),
+                  Icon(Icons.close_rounded, size: 14, color: Color(0xFF0F172A)),
                   SizedBox(width: 4),
                   Text(
                     'Reset Tanggal',
@@ -275,47 +292,24 @@ class _HomeActiveQueueSectionState
         scrollDirection: Axis.horizontal,
         child: Row(
           children: [
-            for (var i = 0; i < HomeActiveQueueSection._queueFilters.length; i++) ...[
+            for (
+              var i = 0;
+              i < HomeActiveQueueSection._queueFilters.length;
+              i++
+            ) ...[
               if (i > 0) const SizedBox(width: 8),
               Builder(
                 builder: (context) {
                   final filter = HomeActiveQueueSection._queueFilters[i];
                   final isSelected = widget.selectedQueueFilter == filter;
-                  return GestureDetector(
+                  return AiryFilterPill(
+                    label: filter,
+                    isSelected: isSelected,
                     onTap: () {
                       if (widget.selectedQueueFilter != filter) {
                         widget.onSelectFilter(filter);
                       }
                     },
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 180),
-                      height: 34,
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: isSelected
-                            ? AppColors.accentSoft
-                            : AppColors.canvas,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: isSelected
-                              ? AppColors.accentBorder
-                              : AppColors.hairlineBorder,
-                        ),
-                      ),
-                      child: Text(
-                        filter,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: isSelected
-                              ? FontWeight.w600
-                              : FontWeight.w500,
-                          color: isSelected
-                              ? AppColors.accent
-                              : AppColors.inkMuted,
-                        ),
-                      ),
-                    ),
                   );
                 },
               ),
@@ -408,9 +402,7 @@ class _HomeActiveQueueSectionState
       counts[name] = (counts[name] ?? 0) + (qty < 1 ? 1 : qty);
     }
 
-    return counts.entries
-        .map((e) => (name: e.key, quantity: e.value))
-        .toList();
+    return counts.entries.map((e) => (name: e.key, quantity: e.value)).toList();
   }
 
   Widget _buildQueueCard(
@@ -506,10 +498,11 @@ class _HomeActiveQueueSectionState
 
     final bizState = ref.watch(businessProvider);
     final showCollateral =
-        bizState.isCollateralEnabled ||
-        hasCollateralRecord(booking);
+        bizState.isCollateralEnabled || hasCollateralRecord(booking);
     final rawBranchName =
-        (booking['branch'] is Map ? (booking['branch'] as Map)['name'] : null) ??
+        (booking['branch'] is Map
+            ? (booking['branch'] as Map)['name']
+            : null) ??
         booking['branch_name'] ??
         (booking['affiliate'] is Map
             ? (booking['affiliate'] as Map)['name']
@@ -536,6 +529,7 @@ class _HomeActiveQueueSectionState
         statusLower == 'waiting_handover' ||
         statusLower == 'late_pickup';
     final isNoShow = statusLower == 'no_show' || statusLower == 'expired';
+    final isCancelled = statusLower == 'cancelled' || statusLower == 'canceled';
     final effectiveDeadline =
         graceAt ?? startAt?.add(const Duration(minutes: 60));
     final isOverduePickup =
@@ -572,8 +566,7 @@ class _HomeActiveQueueSectionState
     final isPaid = paymentStatus == 'paid';
 
     final isOverdue = priority == 1;
-    final isReturned =
-        (booking['status'] ?? '').toString().toLowerCase() == 'returned';
+    final isReturned = statusLower == 'returned' || statusLower == 'completed';
     final hasUnpaidPenalty = isReturned && !isPaid;
 
     final String pillText;
@@ -587,6 +580,10 @@ class _HomeActiveQueueSectionState
       pillFg = hasUnpaidPenalty
           ? const Color(0xFFB45309)
           : const Color(0xFF475569);
+    } else if (isCancelled) {
+      pillText = 'DIBATALKAN';
+      pillBg = const Color(0xFFF1F5F9);
+      pillFg = const Color(0xFF64748B);
     } else if (statusLower == 'expired') {
       pillText = 'KEDALUWARSA';
       pillBg = const Color(0xFFFEF2F2);
@@ -684,9 +681,7 @@ class _HomeActiveQueueSectionState
                           decoration: BoxDecoration(
                             color: const Color(0xFFF1F5F9),
                             borderRadius: BorderRadius.circular(6),
-                            border: Border.all(
-                              color: const Color(0xFFE2E8F0),
-                            ),
+                            border: Border.all(color: const Color(0xFFE2E8F0)),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
@@ -850,8 +845,11 @@ class _HomeActiveQueueSectionState
           // 4. Flat Total Row + Prominent Sisa Tagihan Pill (when unpaid balance > 0)
           Builder(
             builder: (_) {
-              final remainingBalance = calculateBookingRemainingBalance(booking);
-              final showRemainingBadge = !isNoShow && remainingBalance > 0;
+              final remainingBalance = calculateBookingRemainingBalance(
+                booking,
+              );
+              final showRemainingBadge =
+                  !isNoShow && !isCancelled && remainingBalance > 0;
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -860,7 +858,10 @@ class _HomeActiveQueueSectionState
                     children: [
                       const Text(
                         'Total Tagihan',
-                        style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: Color(0xFF64748B),
+                        ),
                       ),
                       const SizedBox(width: 8),
                       Flexible(
@@ -996,8 +997,10 @@ class _HomeActiveQueueSectionState
               final VoidCallback onPrimaryTap;
               final Color primaryColor;
 
-              if (isNoShowLike) {
-                primaryLabel = 'Rincian No-Show';
+              if (isNoShowLike || isCancelled) {
+                primaryLabel = isCancelled
+                    ? 'Rincian Batal'
+                    : 'Rincian No-Show';
                 primaryColor = const Color(0xFF0F172A);
                 onPrimaryTap = () => RentalQueueActions.openTransactionDetail(
                   context,
@@ -1025,11 +1028,8 @@ class _HomeActiveQueueSectionState
                 primaryColor = isOverdue
                     ? AppColors.danger
                     : const Color(0xFF0F172A);
-                onPrimaryTap = () => RentalQueueActions.openReturnWizard(
-                  context,
-                  ref,
-                  booking,
-                );
+                onPrimaryTap = () =>
+                    RentalQueueActions.openReturnWizard(context, ref, booking);
               }
 
               return Row(
@@ -1135,7 +1135,9 @@ class _HomeActiveQueueSectionState
   Widget build(BuildContext context) {
     final queueAsync = ref.watch(dashboardQueueBookingsProvider);
     final guideTrigger = ref.watch(firstBookingMenuGuideProvider);
-    final limitLabel = widget.queueLimit == -1 ? 'Semua' : '${widget.queueLimit}';
+    final limitLabel = widget.queueLimit == -1
+        ? 'Semua'
+        : '${widget.queueLimit}';
 
     return Column(
       key: widget.sectionKey,
@@ -1240,7 +1242,7 @@ class _HomeActiveQueueSectionState
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'Tidak dapat memuat antrean: $e',
+                    'Tidak dapat memuat antrean: ${ApiClient.extractErrorMessage(e)}',
                     style: const TextStyle(
                       fontSize: 12,
                       color: AppColors.textSecondary,
@@ -1389,7 +1391,8 @@ class _HomeActiveQueueSectionState
 
             final totalFilteredCount = filteredBookings.length;
             final visibleBookings =
-                (widget.queueLimit > 0 && totalFilteredCount > widget.queueLimit)
+                (widget.queueLimit > 0 &&
+                    totalFilteredCount > widget.queueLimit)
                 ? filteredBookings.take(widget.queueLimit).toList()
                 : filteredBookings;
 
@@ -1414,8 +1417,9 @@ class _HomeActiveQueueSectionState
                     ref,
                     visibleBookings[i],
                     getBookingPriority(visibleBookings[i], now),
-                    menuButtonKey:
-                        i == guideTargetIndex ? _effectiveMenuButtonKey : null,
+                    menuButtonKey: i == guideTargetIndex
+                        ? _effectiveMenuButtonKey
+                        : null,
                   ),
                 const SizedBox(height: 4),
                 Text(
@@ -1428,6 +1432,28 @@ class _HomeActiveQueueSectionState
                     color: AppColors.textSecondary,
                   ),
                 ),
+                if (bookings.length >= 50) ...[
+                  const SizedBox(height: 6),
+                  TextButton(
+                    key: const Key('home_queue_open_full_history_button'),
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const BookingsScreen(),
+                        ),
+                      );
+                    },
+                    child: const Text(
+                      'Menampilkan 50 transaksi terbaru • Cari lengkap di Riwayat Sewa',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.accent,
+                      ),
+                    ),
+                  ),
+                ],
               ],
             );
           },

@@ -347,6 +347,52 @@ Ready Stok Hari Ini!
         }
       },
     );
+
+    test(
+      'Parses single-rate fallback, 6j/12j/24j shorthand tiers, and explicit unit codes alongside multi-tier rates',
+      () {
+        final single = InventoryTextParser.parse(
+          'Lensa Sigma 35mm - 100rb - 2 unit',
+        );
+        expect(single.length, 2);
+        for (final item in single) {
+          expect(item.modelName, 'Lensa Sigma 35mm');
+          expect(item.dailyRate, 100000.0);
+          expect(item.effectiveTiers.length, 1);
+          expect(item.effectiveTiers.single.label, '24 Jam');
+          expect(item.effectiveTiers.single.durationHours, 24);
+          expect(item.effectiveTiers.single.price, 100000.0);
+        }
+
+        final camera = InventoryTextParser.parse(
+          'Kamera Sony A7 III - 6j: 100rb, 12j: 175rb, 24j: 250rb - 3 unit',
+        );
+        expect(camera.length, 3);
+        for (final item in camera) {
+          expect(item.modelName, 'Kamera Sony A7 III');
+          expect(item.dailyRate, 250000.0);
+          expect(
+            item.effectiveTiers.map((t) => (t.durationHours, t.price)).toList(),
+            [(6, 100000.0), (12, 175000.0), (24, 250000.0)],
+          );
+        }
+
+        final ps5 = InventoryTextParser.parse(
+          'PlayStation 5 - 12j: 90rb, 24j: 150rb - PS5-01, PS5-02',
+        );
+        expect(ps5.length, 2);
+        expect(ps5[0].unitCode, 'PS5-01');
+        expect(ps5[1].unitCode, 'PS5-02');
+        for (final item in ps5) {
+          expect(item.modelName, 'PlayStation 5');
+          expect(item.dailyRate, 150000.0);
+          expect(
+            item.effectiveTiers.map((t) => (t.durationHours, t.price)).toList(),
+            [(12, 90000.0), (24, 150000.0)],
+          );
+        }
+      },
+    );
   });
 
   group('InventoryFileParser Unit Tests (CSV & Excel .xlsx)', () {
@@ -680,7 +726,7 @@ Ready Stok Hari Ini!
     );
 
     testWidgets(
-      'BulkInventoryImportScreen displays format guide strip and Isi Contoh button populates 4 sample lines',
+      'BulkInventoryImportScreen displays format guide strip and Isi Contoh populates multi-tier and single-rate samples',
       (tester) async {
         tester.view.physicalSize = const Size(1080, 2200);
         tester.view.devicePixelRatio = 1.0;
@@ -719,12 +765,14 @@ Ready Stok Hari Ini!
           findsOneWidget,
         );
         expect(
-          find.text('Format bebas • Mendukung multi-durasi'),
+          find.text(
+            'Format: Nama Produk - Tarif (atau 6j: 100rb, 12j: 175rb, 24j: 250rb) - Jumlah/Kode Unit',
+          ),
           findsOneWidget,
         );
         expect(find.text('Isi Contoh'), findsOneWidget);
 
-        // Tap Isi Contoh chip -> populates 4 sample lines
+        // Tap Isi Contoh chip -> populates multi-tier and single-rate sample lines
         await tester.tap(
           find.byKey(const Key('bulk_import_fill_sample_button')),
         );
@@ -738,15 +786,51 @@ Ready Stok Hari Ini!
             .split('\n')
             .where((l) => l.trim().isNotEmpty)
             .toList();
-        expect(lines.length, 4);
+        expect(lines.length, 3);
+        expect(lines[0], contains('6j: 100rb, 12j: 175rb, 24j: 250rb'));
+        expect(lines[1], contains('PS5-01, PS5-02'));
+        expect(lines[2], 'Lensa Sigma 35mm - 100rb - 2 unit');
 
-        // Process the 4 sample lines -> 3 + 2 + 3 + 2 = 10 units across 4 models
+        // Process the 3 sample lines -> 3 + 2 + 2 = 7 units across 3 models
         await tester.tap(
           find.byKey(const Key('bulk_import_process_text_button')),
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('4 Model • 10 Unit Siap Diimpor'), findsOneWidget);
+        expect(find.text('3 Model • 7 Unit Siap Diimpor'), findsOneWidget);
+        expect(find.text('6 Jam • Rp 100.000'), findsOneWidget);
+        expect(find.text('12 Jam • Rp 175.000'), findsOneWidget);
+        expect(find.text('24 Jam • Rp 250.000'), findsOneWidget);
+        expect(find.text('12 Jam • Rp 90.000'), findsOneWidget);
+        expect(find.text('24 Jam • Rp 150.000'), findsOneWidget);
+
+        await tester.tap(find.byKey(const Key('bulk_import_submit_button')));
+        await tester.pumpAndSettle();
+
+        expect(repo.lastSubmittedItems, isNotNull);
+        expect(repo.lastSubmittedItems!.length, 7);
+
+        final cameraTiers =
+            repo.lastSubmittedItems![0]['tiers'] as List<dynamic>;
+        expect(cameraTiers.length, 3);
+        expect(cameraTiers[0]['duration_hours'], 6);
+        expect(cameraTiers[0]['price'], 100000.0);
+        expect(cameraTiers[2]['duration_hours'], 24);
+        expect(cameraTiers[2]['price'], 250000.0);
+
+        expect(repo.lastSubmittedItems![3]['unit_code'], 'PS5-01');
+        expect(repo.lastSubmittedItems![4]['unit_code'], 'PS5-02');
+        expect(
+          (repo.lastSubmittedItems![3]['tiers'] as List<dynamic>).length,
+          2,
+        );
+
+        expect(repo.lastSubmittedItems![5]['model_name'], 'Lensa Sigma 35mm');
+        expect(repo.lastSubmittedItems![5]['daily_rate'], 100000.0);
+        expect(
+          (repo.lastSubmittedItems![5]['tiers'] as List<dynamic>).single,
+          {'label': '24 Jam', 'duration_hours': 24, 'price': 100000.0},
+        );
       },
     );
 

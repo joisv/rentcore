@@ -36,54 +36,6 @@ class PaymentPage extends ConsumerStatefulWidget {
     this.initialResult,
   });
 
-  /// Factory constructor to launch universal payment screen with raw transaction parameters
-  factory PaymentPage.fromTransaction({
-    Key? key,
-    required dynamic transactionType,
-    int? referenceId,
-    int? bookingId,
-    String? bookingCode,
-    required double totalAmount,
-    String? customerName,
-    String? customerPhone,
-    String? customerAddress,
-    String? deviceName,
-    String? assetCode,
-    int? branchId,
-    String? branchName,
-    bool isCentral = false,
-    int? additionalHours,
-    Map<String, dynamic>? metadata,
-    List<PaymentItem>? items,
-    bool isModal = false,
-    VoidCallback? onPaymentSuccess,
-  }) {
-    final ctx = PaymentContext.fromGeneric(
-      transactionType: transactionType,
-      referenceId: referenceId,
-      bookingId: bookingId,
-      bookingCode: bookingCode,
-      totalAmount: totalAmount,
-      customerName: customerName,
-      customerPhone: customerPhone,
-      customerAddress: customerAddress,
-      deviceName: deviceName,
-      assetCode: assetCode,
-      branchId: branchId,
-      branchName: branchName,
-      isCentral: isCentral,
-      additionalHours: additionalHours,
-      metadata: metadata,
-      items: items,
-    );
-    return PaymentPage(
-      key: key,
-      paymentContext: ctx,
-      isModal: isModal,
-      onPaymentSuccess: onPaymentSuccess,
-    );
-  }
-
   @override
   ConsumerState<PaymentPage> createState() => _PaymentPageState();
 }

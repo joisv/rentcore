@@ -203,6 +203,36 @@ class _DurationAdjustmentSheetBodyState
     );
   }
 
+  DurationOption? _pickDefaultExtendOption(
+    List<DurationOption> allDurationOptions,
+  ) {
+    if (allDurationOptions.isEmpty) return null;
+    if (_selectedHours != null) {
+      final match = allDurationOptions
+          .where((o) => o.hours == _selectedHours)
+          .firstOrNull;
+      if (match != null) return match;
+    }
+    final explicitTiers = allDurationOptions
+        .where((o) => !o.isQuickHour)
+        .toList();
+    final dayTier = explicitTiers.where((o) => o.hours == 24).firstOrNull;
+    if (dayTier != null) return dayTier;
+    if (explicitTiers.isNotEmpty) return explicitTiers.first;
+    return allDurationOptions.first;
+  }
+
+  void _clearAppliedVoucher() {
+    _voucherValidationSeq++;
+    _appliedVoucherCode = null;
+    _appliedVoucherId = null;
+    _appliedVoucherDiscount = 0.0;
+    _voucherFeedbackMessage = null;
+    _isVoucherFeedbackError = false;
+    _isValidatingVoucher = false;
+    _voucherController.clear();
+  }
+
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
@@ -233,19 +263,7 @@ class _DurationAdjustmentSheetBodyState
     if (isIncrease) {
       if (_selectedHours == null ||
           !allDurationOptions.any((o) => o.hours == _selectedHours)) {
-        final explicitTiers = allDurationOptions
-            .where((o) => !o.isQuickHour)
-            .toList();
-        final dayTier = explicitTiers
-            .where((o) => o.hours == 24)
-            .firstOrNull;
-        _selectedHours = dayTier != null
-            ? dayTier.hours
-            : (explicitTiers.isNotEmpty
-                  ? explicitTiers.first.hours
-                  : (allDurationOptions.isNotEmpty
-                        ? allDurationOptions.first.hours
-                        : 6));
+        _selectedHours = _pickDefaultExtendOption(allDurationOptions)?.hours ?? 6;
       }
     } else if (validReductionOptions.isNotEmpty) {
       final currentIsValid =
@@ -415,14 +433,15 @@ class _DurationAdjustmentSheetBodyState
                                       fallbackCurrentHours:
                                           nextTarget.currentDurationHours,
                                     );
-                                final nextOpt = nextOpts.firstWhere(
-                                  (o) => o.hours == _selectedHours,
-                                  orElse: () => nextOpts.first,
+                                final nextOpt = _pickDefaultExtendOption(
+                                  nextOpts,
                                 );
-                                _validateExtensionVoucherForSubtotal(
-                                  nextOpt.price,
-                                  codeOverride: _appliedVoucherCode,
-                                );
+                                if (nextOpt != null) {
+                                  _validateExtensionVoucherForSubtotal(
+                                    nextOpt.price,
+                                    codeOverride: _appliedVoucherCode,
+                                  );
+                                }
                               }
                             },
                             selectedColor: const Color(0xFF0F172A),
@@ -464,6 +483,9 @@ class _DurationAdjustmentSheetBodyState
                             child: InkWell(
                               key: const Key('duration_tab_extend'),
                               onTap: () => setState(() {
+                                if (_direction != 'increase') {
+                                  _clearAppliedVoucher();
+                                }
                                 _direction = 'increase';
                                 _multiplier = 1;
                                 _showMultiplierClampWarning = false;
@@ -499,6 +521,7 @@ class _DurationAdjustmentSheetBodyState
                             child: InkWell(
                               key: const Key('duration_tab_reduce'),
                               onTap: () => setState(() {
+                                _clearAppliedVoucher();
                                 _direction = 'decrease';
                                 _multiplier = 1;
                                 _showMultiplierClampWarning = false;
@@ -1523,7 +1546,10 @@ class _DurationAdjustmentSheetBodyState
       );
     } catch (e) {
       if (mounted) setState(() => _isSubmitting = false);
-      _showParentSnackBar('Gagal: $e', backgroundColor: AppColors.danger);
+      _showParentSnackBar(
+        'Gagal: ${ApiClient.extractErrorMessage(e)}',
+        backgroundColor: AppColors.danger,
+      );
     }
   }
 
@@ -1704,7 +1730,10 @@ class _DurationAdjustmentSheetBodyState
       );
     } catch (e) {
       if (mounted) setState(() => _isSubmitting = false);
-      _showParentSnackBar('Gagal: $e', backgroundColor: AppColors.danger);
+      _showParentSnackBar(
+        'Gagal: ${ApiClient.extractErrorMessage(e)}',
+        backgroundColor: AppColors.danger,
+      );
     }
   }
 
@@ -1754,7 +1783,10 @@ class _DurationAdjustmentSheetBodyState
       );
     } catch (e) {
       if (mounted) setState(() => _isSubmitting = false);
-      _showParentSnackBar('Gagal: $e', backgroundColor: AppColors.danger);
+      _showParentSnackBar(
+        'Gagal: ${ApiClient.extractErrorMessage(e)}',
+        backgroundColor: AppColors.danger,
+      );
     }
   }
 }

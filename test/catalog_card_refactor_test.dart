@@ -166,7 +166,11 @@ void main() {
         expect(find.byIcon(Icons.more_vert_rounded), findsNWidgets(4));
         expect(find.widgetWithText(ElevatedButton, '+ Tambah Unit'), findsNWidgets(4));
         expect(find.widgetWithText(OutlinedButton, 'Edit Tarif'), findsNothing);
-        expect(find.text('Belum ada unit fisik terdaftar'), findsNWidgets(4));
+        expect(find.text('Belum ada unit fisik terdaftar'), findsOneWidget);
+        expect(find.text('5 unit terdaftar — belum dimuat'), findsOneWidget);
+        expect(find.text('1 unit terdaftar — belum dimuat'), findsOneWidget);
+        expect(find.text('4 unit terdaftar — belum dimuat'), findsOneWidget);
+        expect(find.text('Muat unit'), findsNWidgets(3));
 
         // 3. Verify old stacked buttons are removed
         expect(find.text('+ Registrasi Unit Tipe Ini'), findsNothing);

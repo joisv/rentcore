@@ -832,3 +832,165 @@ class DetailViewSkeleton extends StatelessWidget {
     );
   }
 }
+
+/// Laporan Pendapatan (`Omset`) skeleton mirroring [RevenueReportView]:
+/// dark hero revenue card, section cards, and recent transactions.
+class RevenueReportSkeleton extends StatelessWidget {
+  final bool showBranchContribution;
+
+  const RevenueReportSkeleton({
+    super.key,
+    this.showBranchContribution = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SkeletonPulseWrapper(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _buildHeroCard(),
+          _buildSectionCard(rows: 3),
+          if (showBranchContribution) _buildSectionCard(rows: 2),
+          _buildSectionCard(rows: 2),
+          _buildTransactionsCard(rows: 2),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHeroCard() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Container(
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(
+          color: const Color(0xFF0F172A),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: const Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SkeletonBox(width: 160, height: 12, borderRadius: 4),
+            SizedBox(height: 10),
+            SkeletonBox(width: 200, height: 26, borderRadius: 6),
+            SizedBox(height: 6),
+            SkeletonBox(width: 150, height: 12, borderRadius: 4),
+            SizedBox(height: 14),
+            Divider(color: Colors.white12, height: 1, thickness: 1),
+            SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SkeletonBox(width: 50, height: 11.5, borderRadius: 4),
+                      SizedBox(height: 4),
+                      SkeletonBox(width: 90, height: 14, borderRadius: 4),
+                    ],
+                  ),
+                ),
+                SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SkeletonBox(width: 60, height: 11.5, borderRadius: 4),
+                      SizedBox(height: 4),
+                      SkeletonBox(width: 90, height: 14, borderRadius: 4),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSectionCard({required int rows}) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Padding(
+          padding: EdgeInsets.fromLTRB(16, 18, 16, 8),
+          child: SkeletonBox(width: 130, height: 12, borderRadius: 4),
+        ),
+        _buildHairlineCard(rows: rows),
+      ],
+    );
+  }
+
+  Widget _buildTransactionsCard({required int rows}) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Padding(
+          padding: EdgeInsets.fromLTRB(16, 18, 16, 8),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              SkeletonBox(width: 130, height: 12, borderRadius: 4),
+              SkeletonBox(width: 90, height: 12, borderRadius: 4),
+            ],
+          ),
+        ),
+        _buildHairlineCard(rows: rows, showLeadingIcon: false),
+      ],
+    );
+  }
+
+  Widget _buildHairlineCard({
+    required int rows,
+    bool showLeadingIcon = true,
+  }) {
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 16),
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFE2E8F0), width: 1),
+      ),
+      child: Column(
+        children: [
+          for (int i = 0; i < rows; i++) ...[
+            if (i > 0)
+              const Divider(
+                height: 1,
+                thickness: 1,
+                indent: 16,
+                endIndent: 16,
+                color: Color(0xFFF1F5F9),
+              ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Row(
+                children: [
+                  if (showLeadingIcon) ...[
+                    const SkeletonBox(width: 36, height: 36, borderRadius: 10),
+                    const SizedBox(width: 12),
+                  ],
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SkeletonBox(width: 120, height: 13.5, borderRadius: 4),
+                        SizedBox(height: 5),
+                        SkeletonBox(width: 70, height: 12, borderRadius: 4),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  const SkeletonBox(width: 80, height: 14, borderRadius: 4),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}

@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
-import 'package:image/image.dart' as img;
 import 'package:qr/qr.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/receipt_document_data.dart';
@@ -417,9 +416,8 @@ class ThermalPrinterService {
     return bytes;
   }
 
-  /// Renders [data] to a monochrome [img.Image] and encodes it with ESC/POS
-  /// `GS v 0` raster bit-image commands for low-cost ESC/POS printers that
-  /// lack native `GS ( k` QR firmware support.
+  /// Encodes [data] directly into ESC/POS `GS v 0` 1-bit monochrome raster
+  /// bytes for low-cost thermal printers that lack native `GS ( k` QR support.
   List<int> _buildQrCodeRasterEscPos(
     String data, {
     ReceiptPaperWidth paperWidth = ReceiptPaperWidth.mm80,
@@ -436,52 +434,32 @@ class ThermalPrinterService {
     // Align width to 8-pixel byte boundary for GS v 0
     final size = ((rawSize + 7) ~/ 8) * 8;
     final offset = (size - moduleCount * modulePx) ~/ 2;
+    final qrEnd = offset + moduleCount * modulePx;
 
-    final bitmap = img.Image(width: size, height: size);
-    img.fill(bitmap, color: img.ColorRgb8(255, 255, 255));
-
-    for (var row = 0; row < moduleCount; row++) {
-      for (var col = 0; col < moduleCount; col++) {
-        if (qrImage.isDark(row, col)) {
-          final x0 = offset + col * modulePx;
-          final y0 = offset + row * modulePx;
-          img.fillRect(
-            bitmap,
-            x1: x0,
-            y1: y0,
-            x2: x0 + modulePx - 1,
-            y2: y0 + modulePx - 1,
-            color: img.ColorRgb8(0, 0, 0),
-          );
-        }
-      }
-    }
-
-    return encodeRasterImageEscPos(bitmap);
-  }
-
-  /// Encodes a [img.Image] as a 1-bit monochrome ESC/POS `GS v 0` raster image.
-  @visibleForTesting
-  List<int> encodeRasterImageEscPos(img.Image image) {
-    final width = image.width;
-    final height = image.height;
-    final xBytes = (width + 7) ~/ 8;
-    final xL = xBytes & 0xFF;
-    final xH = (xBytes >> 8) & 0xFF;
-    final yL = height & 0xFF;
-    final yH = (height >> 8) & 0xFF;
-
-    final bytes = <int>[0x1D, 0x76, 0x30, 0x00, xL, xH, yL, yH];
-    for (var y = 0; y < height; y++) {
+    final xBytes = (size + 7) ~/ 8;
+    final bytes = <int>[
+      0x1D,
+      0x76,
+      0x30,
+      0x00,
+      xBytes & 0xFF,
+      (xBytes >> 8) & 0xFF,
+      size & 0xFF,
+      (size >> 8) & 0xFF,
+    ];
+    for (var y = 0; y < size; y++) {
+      final inQrY = y >= offset && y < qrEnd;
+      final row = inQrY ? (y - offset) ~/ modulePx : -1;
       for (var xByte = 0; xByte < xBytes; xByte++) {
         var slice = 0;
-        for (var bit = 0; bit < 8; bit++) {
-          final x = xByte * 8 + bit;
-          if (x < width) {
-            final pixel = image.getPixel(x, y);
-            final luminance = (0.299 * pixel.r + 0.587 * pixel.g + 0.114 * pixel.b);
-            if (luminance < 128) {
-              slice |= (1 << (7 - bit));
+        if (inQrY) {
+          for (var bit = 0; bit < 8; bit++) {
+            final x = xByte * 8 + bit;
+            if (x >= offset && x < qrEnd) {
+              final col = (x - offset) ~/ modulePx;
+              if (qrImage.isDark(row, col)) {
+                slice |= (1 << (7 - bit));
+              }
             }
           }
         }

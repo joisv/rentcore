@@ -349,6 +349,24 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         }
       },
     );
+    ref.listen<FirstBookingMenuGuideTrigger?>(
+      firstBookingMenuGuideProvider,
+      (previous, next) {
+        if (next != null && next != previous && mounted) {
+          if (_searchQuery.isNotEmpty ||
+              _selectedQueueFilter != 'Semua' ||
+              _selectedDateRange != null) {
+            _searchController.clear();
+            _searchDebouncer.cancelPending();
+            setState(() {
+              _searchQuery = '';
+              _selectedQueueFilter = 'Semua';
+              _selectedDateRange = null;
+            });
+          }
+        }
+      },
+    );
     ref.listen<BusinessState>(businessProvider, (previous, next) {
       if (previous?.activeBusinessId != next.activeBusinessId ||
           previous?.activeBranchId != next.activeBranchId) {

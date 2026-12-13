@@ -571,8 +571,22 @@ class InventoryFileParser {
 
   static String _detectCsvDelimiter(String content) {
     final firstLine = content.split(RegExp(r'\r?\n')).first;
-    final commaCount = ','.allMatches(firstLine).length;
-    final semicolonCount = ';'.allMatches(firstLine).length;
+    var commaCount = 0;
+    var semicolonCount = 0;
+    var inQuotes = false;
+    for (var i = 0; i < firstLine.length; i++) {
+      final ch = firstLine[i];
+      if (ch == '"') {
+        if (inQuotes && i + 1 < firstLine.length && firstLine[i + 1] == '"') {
+          i++;
+        } else {
+          inQuotes = !inQuotes;
+        }
+      } else if (!inQuotes) {
+        if (ch == ',') commaCount++;
+        if (ch == ';') semicolonCount++;
+      }
+    }
     return semicolonCount > commaCount ? ';' : ',';
   }
 
@@ -645,6 +659,8 @@ class InventoryFileParser {
   static int? _columnIndexFromCellRef(String ref) {
     final letters = RegExp(r'^[A-Za-z]+').stringMatch(ref);
     if (letters == null || letters.isEmpty) return null;
+    // Reject >3-letter refs before base-26 math to prevent 64-bit int overflow.
+    if (letters.length > 3) return maxImportColumns + 1;
     var index = 0;
     for (final codeUnit in letters.toUpperCase().codeUnits) {
       index = index * 26 + (codeUnit - 64);

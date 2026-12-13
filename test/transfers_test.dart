@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sewakasir/core/constants/app_colors.dart';
 import 'package:sewakasir/core/models/paginated_result.dart';
 import 'package:sewakasir/features/auth/providers/auth_provider.dart';
 import 'package:sewakasir/features/auth/providers/business_provider.dart';
@@ -479,14 +480,14 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Active 'Semua' status pill uses #0F172A fill and #FFFFFF text
+      // Active 'Semua' status pill uses the shared accent-soft Airy pill
       final allStatusText = tester.widget<Text>(
         find.descendant(
           of: find.byKey(const Key('transfer_status_all')),
           matching: find.text('Semua'),
         ),
       );
-      expect(allStatusText.style?.color, Colors.white);
+      expect(allStatusText.style?.color, AppColors.accent);
 
       final allStatusBox = tester.widget<AnimatedContainer>(
         find.descendant(
@@ -495,16 +496,16 @@ void main() {
         ),
       );
       final allDecoration = allStatusBox.decoration as BoxDecoration;
-      expect(allDecoration.color, const Color(0xFF0F172A));
+      expect(allDecoration.color, AppColors.accentSoft);
 
-      // Inactive 'Menunggu' pill uses #FFFFFF fill and #64748B text
+      // Inactive 'Menunggu' pill uses inkSecondary text on canvas
       final pendingText = tester.widget<Text>(
         find.descendant(
           of: find.byKey(const Key('transfer_status_pending')),
           matching: find.text('Menunggu'),
         ),
       );
-      expect(pendingText.style?.color, const Color(0xFF64748B));
+      expect(pendingText.style?.color, AppColors.inkSecondary);
 
       await tester.tap(find.byKey(const Key('transfer_status_received')));
       await tester.pumpAndSettle();
@@ -517,7 +518,7 @@ void main() {
           matching: find.text('Diterima'),
         ),
       );
-      expect(receivedTextAfter.style?.color, Colors.white);
+      expect(receivedTextAfter.style?.color, AppColors.accent);
     });
 
     testWidgets('renders clean transfer card with route, neutral receiver row, soft Anda badge, and audit trail', (tester) async {

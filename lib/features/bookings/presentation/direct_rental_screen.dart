@@ -120,11 +120,13 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
   Map<int, Map<String, dynamic>> _immediateWindowAvailabilityByAssetId = {};
   int? _immediateWindowBranchId;
   int? _immediateWindowDurationHours;
+  int _immediateAvailabilitySeq = 0;
 
   // Paginated & server-searchable unit list state (Immediate & Scheduled physical unit modes)
   List<Map<String, dynamic>> _serverUnits = [];
   int _serverUnitsPage = 1;
   int _serverUnitsTotal = 0;
+  int _serverUnitsGeneration = 0;
   bool _serverUnitsHasMore = false;
   bool _isLoadingServerUnits = false;
   bool _isLoadingMoreServerUnits = false;
@@ -952,7 +954,10 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
     final repo = ref.read(bookingRepositoryProvider);
     final isWidgetTest =
         WidgetsBinding.instance.runtimeType.toString().contains('Test');
-    if (isWidgetTest && repo.runtimeType == BookingRepository) {
+    if (!isWidgetTest ||
+        repo.supportsPaginatedReadyAssets ||
+        repo.runtimeType == BookingRepository) {
+      // Paginated server-unit queries already return turnaround-aware availability.
       return;
     }
 
@@ -972,6 +977,7 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
 
     final startAt = DateTime.now().toLocal();
     final endAt = startAt.add(Duration(hours: durationHours));
+    final seq = ++_immediateAvailabilitySeq;
 
     try {
       final list = await repo.fetchAssetsForWindow(
@@ -979,7 +985,9 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
         startAt: startAt,
         endAt: endAt,
       );
-      if (!mounted) return;
+      if (!mounted || _isScheduledBooking || seq != _immediateAvailabilitySeq) {
+        return;
+      }
       final map = <int, Map<String, dynamic>>{};
       for (final item in list) {
         final id = _parseId(item['id']);
@@ -1038,6 +1046,7 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
     }
 
     final nextPage = reset ? 1 : (_serverUnitsPage + 1);
+    final generation = reset ? ++_serverUnitsGeneration : _serverUnitsGeneration;
     final effectiveSearch = (searchOverride ?? _unitSearchQuery).trim();
     final effectiveCategoryId = hasCategoryOverride
         ? categoryIdOverride
@@ -1074,7 +1083,11 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
         perPage: _serverUnitsPerPage,
         cancelToken: effectiveToken,
       );
-      if (!mounted || (effectiveToken?.isCancelled ?? false)) return;
+      if (!mounted ||
+          (effectiveToken?.isCancelled ?? false) ||
+          generation != _serverUnitsGeneration) {
+        return;
+      }
 
       final mergedMap = Map<int, Map<String, dynamic>>.from(
         _immediateWindowAvailabilityByAssetId,
@@ -1336,6 +1349,8 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
     final modelMap = rawModel is Map ? Map<String, dynamic>.from(rawModel) : null;
     final assetId = _parseId(asset['id']);
     final modelId = _parseId(asset['model_id']) ?? _parseId(modelMap?['id']);
+    final assetBranchId =
+        _parseId(asset['affiliate_id']) ?? _parseId(asset['branch_id']);
 
     setState(() {
       _selectedAsset = asset;
@@ -1343,6 +1358,13 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
       _lastImmediateAssetId = assetId;
       _selectedModelId = modelId;
       _selectedModel = modelMap;
+      if (assetBranchId != null && _selectedAddons.isNotEmpty) {
+        _selectedAddons.removeWhere((addon) {
+          final addonBranchId =
+              _parseId(addon['affiliate_id']) ?? _parseId(addon['branch_id']);
+          return addonBranchId != null && addonBranchId != assetBranchId;
+        });
+      }
       _assetValidationError = null;
       _durationValidationError = null;
       final availableTiers = _getAvailableTiers(asset);
@@ -1934,6 +1956,7 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
   Future<void> _submitScheduledWithoutPayment() async {
     if (!_validateScheduleBeforeSubmit()) return;
     setState(() => _isSubmittingScheduled = true);
+    final container = ProviderScope.containerOf(context, listen: false);
     final messenger = ScaffoldMessenger.of(context);
     _scheduledSubmitIdempotencyKey ??= IdempotencyHelper.generateUuidV4();
     try {
@@ -1945,19 +1968,28 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
         idempotencyKey: _scheduledSubmitIdempotencyKey,
       );
       _scheduledSubmitIdempotencyKey = null;
-      ref.read(firstBookingMenuGuideProvider.notifier).trigger(
-        bookingId: _parseId(created['id'] ?? created['booking_id']),
+      final createdId = _parseId(
+        created['id'] ??
+            created['booking_id'] ??
+            (created['booking'] is Map ? created['booking']['id'] : null),
       );
-      RentalQueueActions.invalidatePostTransactionProviders(ref);
+      RentalQueueActions.invalidatePostTransactionProvidersWithContainer(
+        container,
+      );
 
-      if (!mounted) return;
-      messenger.showSnackBar(
-        const SnackBar(
-          content: Text('Booking terjadwal berhasil disimpan.'),
-          backgroundColor: AppColors.success,
-        ),
-      );
-      Navigator.pop(context, true);
+      if (mounted) {
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text('Booking terjadwal berhasil disimpan.'),
+            backgroundColor: AppColors.success,
+          ),
+        );
+        Navigator.pop(context, true);
+      }
+      // Trigger after popping so RouteObserver.didPop never cancels the guide.
+      container
+          .read(firstBookingMenuGuideProvider.notifier)
+          .trigger(bookingId: createdId);
     } catch (e) {
       if (!mounted) return;
       setState(() => _isSubmittingScheduled = false);
@@ -2032,20 +2064,26 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
         );
         _bookingPaymentIdempotencyKey = null;
         _bookingPaymentSignature = null;
-        container.read(firstBookingMenuGuideProvider.notifier).trigger(
-          bookingId: _parseId(created['id'] ?? created['booking_id']),
+        final createdId = _parseId(
+          created['id'] ??
+              created['booking_id'] ??
+              (created['booking'] is Map ? created['booking']['id'] : null),
         );
         RentalQueueActions.invalidatePostTransactionProvidersWithContainer(
           container,
         );
-        if (!mounted) return;
-        messenger.showSnackBar(
-          const SnackBar(
-            content: Text('Transaksi sewa berhasil dibuat.'),
-            backgroundColor: AppColors.success,
-          ),
-        );
-        Navigator.pop(context, true);
+        if (mounted) {
+          messenger.showSnackBar(
+            const SnackBar(
+              content: Text('Transaksi sewa berhasil dibuat.'),
+              backgroundColor: AppColors.success,
+            ),
+          );
+          Navigator.pop(context, true);
+        }
+        container
+            .read(firstBookingMenuGuideProvider.notifier)
+            .trigger(bookingId: createdId);
       } catch (e) {
         if (!mounted) return;
         messenger.showSnackBar(
@@ -2079,6 +2117,7 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
         return;
       }
     }
+    final container = ProviderScope.containerOf(context, listen: false);
     setState(() => _isNavigatingToPayment = true);
     try {
       final paymentContext = _buildBookingPaymentContext();
@@ -2089,7 +2128,9 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
           builder: (_) => PaymentPage(
             paymentContext: paymentContext,
             onPaymentSuccess: () {
-              RentalQueueActions.invalidatePostTransactionProviders(ref);
+              RentalQueueActions.invalidatePostTransactionProvidersWithContainer(
+                container,
+              );
             },
           ),
         ),
@@ -2098,14 +2139,18 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
       if (result != null && result.isSuccess) {
         _bookingPaymentIdempotencyKey = null;
         _bookingPaymentSignature = null;
-        ref.read(firstBookingMenuGuideProvider.notifier).trigger(
-          bookingId: _parseId(
-            result.responseData?['id'] ?? result.responseData?['booking_id'],
-          ),
+        final resData = result.responseData;
+        final createdId = _parseId(
+          resData?['id'] ??
+              resData?['booking_id'] ??
+              (resData?['booking'] is Map ? resData!['booking']['id'] : null),
         );
         if (mounted) {
           Navigator.pop(context, result);
         }
+        container
+            .read(firstBookingMenuGuideProvider.notifier)
+            .trigger(bookingId: createdId);
       }
     } finally {
       if (mounted) {
@@ -2419,7 +2464,9 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
         readyAssetsAsync,
         categoriesAsync,
         activeBranchId: targetBranch.branchId,
-        allBranches: _useConsolidatedAllBranchesUnits(bizState) &&
+        allBranches:
+            targetBranch.branchId == null &&
+            _useConsolidatedAllBranchesUnits(bizState) &&
             targetBranch.availableBranches.isNotEmpty,
       ),
     );

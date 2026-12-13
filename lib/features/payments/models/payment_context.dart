@@ -363,16 +363,7 @@ class PaymentContext {
         b['device']?['asset_code']?.toString() ??
         '';
     final affiliate = (b['affiliate'] as Map?) ?? {};
-    final returnInspection = (b['return_inspection'] as Map?) ?? (b['returnInspection'] as Map?) ?? {};
-    final totalPenalty = CurrencyFormatter.parse(
-      returnInspection['total_penalty'] ??
-      returnInspection['late_fee'] ??
-      returnInspection['penalty_amount'] ??
-      b['total_penalty'] ??
-      b['penalty_amount'] ??
-      b['late_fee'] ??
-      0,
-    );
+    final totalPenalty = resolveTotalPenaltyDue(b);
     final penaltyPaid = calculatePenaltyPaid(b);
 
     final returnPayload = (extraPayload?['return_payload'] as Map?) ?? {};

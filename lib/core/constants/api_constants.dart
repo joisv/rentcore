@@ -4,7 +4,7 @@ class ApiConstants {
   // Production endpoint (can be customized at build time via --dart-define=API_BASE_URL=...)
   static const String productionBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'https://api.rentcore.id/api/v1',
+    defaultValue: 'https://sewakasir.online/api/v1',
   );
 
   // Can be adjusted via runtime settings in development builds
@@ -221,13 +221,15 @@ class ApiConstants {
       if (isStaleOrLocalHost) {
         final originUri = Uri.tryParse(origin);
         if (originUri != null && originUri.hasScheme && originUri.host.isNotEmpty) {
-          return uri
-              .replace(
-                scheme: originUri.scheme,
-                host: originUri.host,
-                port: originUri.hasPort ? originUri.port : null,
-              )
-              .toString();
+          // Build a fresh Uri so Uri.replace(port: null) does not retain a stale dev port.
+          return Uri(
+            scheme: originUri.scheme,
+            host: originUri.host,
+            port: originUri.hasPort ? originUri.port : null,
+            path: uri.path,
+            query: uri.hasQuery ? uri.query : null,
+            fragment: uri.hasFragment ? uri.fragment : null,
+          ).toString();
         }
       }
       return trimmed;

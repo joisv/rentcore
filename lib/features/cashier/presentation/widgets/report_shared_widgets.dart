@@ -5,6 +5,7 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../auth/providers/auth_provider.dart';
 import '../../../auth/providers/business_provider.dart';
+import '../../../bookings/presentation/rental_queue_actions.dart';
 import '../../providers/cashier_provider.dart';
 import '../financial_activity_ledger_screen.dart';
 import '../pos_transaction_detail_sheet.dart';
@@ -625,7 +626,7 @@ class ReportPaymentMethodList extends StatelessWidget {
 }
 
 /// Hairline card Recent Transactions audit section rendered exclusively in the Omset tab.
-class ReportRecentTransactionsList extends StatelessWidget {
+class ReportRecentTransactionsList extends ConsumerWidget {
   final List transactions;
   final bool isConsolidated;
 
@@ -636,7 +637,7 @@ class ReportRecentTransactionsList extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -764,6 +765,13 @@ class ReportRecentTransactionsList extends StatelessWidget {
                           backgroundColor: Colors.transparent,
                           builder: (_) => PosTransactionDetailSheet(
                             booking: Map<String, dynamic>.from(tx),
+                            onPaymentRequested: (activeBooking) {
+                              RentalQueueActions.openPosPaymentModal(
+                                context,
+                                ref,
+                                activeBooking,
+                              );
+                            },
                           ),
                         );
                       },
@@ -886,6 +894,3 @@ class ReportRecentTransactionsList extends StatelessWidget {
     );
   }
 }
-
-/// Kept as an internal reference for semantic warning styling in consolidated badges.
-const Color kReportConsolidatedAccent = AppColors.warning;

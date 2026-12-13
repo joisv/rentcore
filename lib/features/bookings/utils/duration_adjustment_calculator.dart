@@ -110,15 +110,41 @@ double calculateNetRentalPaid(
         type == 'exchange';
 
     if (isRefundOrOutflow) {
-      netPaid -= amt;
+      netPaid -= amt.abs();
     } else if (isRentalType || (type.isEmpty && dir == 'inflow')) {
       netPaid += amt;
     }
   }
-  if (fallbackToPaidAmount && netPaid <= 0 && booking['paid_amount'] != null) {
+  if (fallbackToPaidAmount && payments.isEmpty && booking['paid_amount'] != null) {
     netPaid = CurrencyFormatter.parse(booking['paid_amount']);
   }
   return netPaid < 0 ? 0.0 : netPaid;
+}
+
+/// Resolves total penalty due for [booking], summing `late_fee + damage_fee`
+/// whenever `return_inspection.total_penalty` is not explicitly provided.
+double resolveTotalPenaltyDue(Map<String, dynamic> booking) {
+  final returnInspection =
+      (booking['return_inspection'] as Map?) ??
+      (booking['returnInspection'] as Map?) ??
+      const {};
+  final inspectionLateFee = CurrencyFormatter.parse(
+    returnInspection['late_fee'],
+  );
+  final inspectionDamageFee = CurrencyFormatter.parse(
+    returnInspection['damage_fee'],
+  );
+  final fallbackInspectionPenalty = inspectionLateFee + inspectionDamageFee;
+  return CurrencyFormatter.parse(
+    returnInspection['total_penalty'] ??
+        (fallbackInspectionPenalty > 0
+            ? fallbackInspectionPenalty
+            : (returnInspection['penalty_amount'] ??
+                  booking['total_penalty'] ??
+                  booking['penalty_amount'] ??
+                  booking['late_fee'] ??
+                  0)),
+  );
 }
 
 /// Sums non-void `penalty` payments already recorded for [booking].

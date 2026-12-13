@@ -7,6 +7,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/debounced_search_controller.dart';
 import '../../../core/utils/idempotency_helper.dart';
 import '../../../core/widgets/skeleton_loading.dart';
+import '../../../shared/widgets/airy_filter_pill.dart';
 import '../../../shared/widgets/branch_target_dropdown.dart';
 import '../../../shared/widgets/rentcore_app_bar.dart';
 import '../../auth/providers/auth_provider.dart';
@@ -443,43 +444,13 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
   }
 
   Widget _buildStatusChip(String? value, String label, String? currentValue) {
-    final isSelected = value == currentValue;
-    final keyName = value ?? 'all';
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        key: Key('transfer_status_$keyName'),
-        borderRadius: BorderRadius.circular(10),
-        onTap: () {
-          ref.read(selectedTransferStatusProvider.notifier).setStatus(value);
-        },
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
-          height: 34,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: isSelected ? const Color(0xFF0F172A) : Colors.white,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: isSelected
-                  ? const Color(0xFF0F172A)
-                  : const Color(0xFFE2E8F0),
-              width: 1,
-            ),
-          ),
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: isSelected ? Colors.white : const Color(0xFF64748B),
-              fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-              fontSize: 12.5,
-            ),
-          ),
-        ),
-      ),
+    return AiryFilterPill(
+      key: Key('transfer_status_${value ?? 'all'}'),
+      label: label,
+      isSelected: value == currentValue,
+      onTap: () {
+        ref.read(selectedTransferStatusProvider.notifier).setStatus(value);
+      },
     );
   }
 

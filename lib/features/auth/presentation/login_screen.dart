@@ -1,14 +1,17 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import '../../../core/config/app_config.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/utils/legal_links.dart';
 import '../../../shared/widgets/airy_settings_widgets.dart';
+import '../../../shared/widgets/brand_logo.dart';
 import '../providers/auth_provider.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -32,6 +35,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   bool get _isDevelopmentMode =>
+      kDebugMode &&
       ref.read(appEnvironmentProvider) == AppEnvironment.development &&
       AppConfig.isDevelopment;
 
@@ -45,7 +49,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       return;
     }
 
-    final success = await ref.read(authProvider.notifier).login(email, password);
+    final success = await ref
+        .read(authProvider.notifier)
+        .login(email, password);
     if (!success && mounted) {
       final error = ref.read(authProvider).errorMessage ?? 'Login gagal.';
       ScaffoldMessenger.of(context).showSnackBar(
@@ -119,20 +125,22 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             title: _isDevelopmentMode
                 ? 'ID Token Tidak Diterima'
                 : 'Gagal Masuk dengan Google',
-            message: _isDevelopmentMode
+            message: kDebugMode && _isDevelopmentMode
                 ? 'Google Play Services berhasil memilih akun (${account.email}), tetapi tidak mengembalikan ID Token.\n\n'
-                    'Langkah Perbaikan di Google Cloud Console:\n'
-                    '1. Pastikan Web Client ID yang digunakan ($serverClientId) benar dari menu Credentials > OAuth 2.0 Client IDs > Web application.\n'
-                    '2. Pastikan Android Client ID sudah dibuat dengan:\n'
-                    '   - Package name: id.sewakasir.mobile\n'
-                    '   - SHA-1: 98:8C:86:65:AA:EF:A8:F8:57:E2:F0:89:E1:1C:E1:D3:BD:7B:96:D6'
+                      'Langkah Perbaikan di Google Cloud Console:\n'
+                      '1. Pastikan Web Client ID yang digunakan ($serverClientId) benar dari menu Credentials > OAuth 2.0 Client IDs > Web application.\n'
+                      '2. Pastikan Android Client ID sudah dibuat dengan:\n'
+                      '   - Package name: id.sewakasir.mobile\n'
+                      '   - SHA-1: 98:8C:86:65:AA:EF:A8:F8:57:E2:F0:89:E1:1C:E1:D3:BD:7B:96:D6'
                 : 'Autentikasi Google belum dapat diproses saat ini. Silakan coba lagi atau masuk menggunakan email dan kata sandi.',
           );
         }
         return;
       }
 
-      final success = await ref.read(authProvider.notifier).googleSignIn(
+      final success = await ref
+          .read(authProvider.notifier)
+          .googleSignIn(
             idToken: idToken,
             email: account.email,
             name: account.displayName,
@@ -153,7 +161,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     } catch (e) {
       if (!mounted) return;
       final errorStr = e.toString();
-      if (_isDevelopmentMode &&
+      if (kDebugMode &&
+          _isDevelopmentMode &&
           (errorStr.contains('ApiException: 10') || errorStr.contains('10:'))) {
         _showDiagnosticErrorDialog(
           title: 'Google Sign-In Error 10 (DEVELOPER_ERROR)',
@@ -172,8 +181,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           title: 'Gagal Masuk dengan Google',
           message: _isDevelopmentMode
               ? errorStr
-                  .replaceAll('Exception: ', '')
-                  .replaceAll('PlatformException(', '')
+                    .replaceAll('Exception: ', '')
+                    .replaceAll('PlatformException(', '')
               : 'Autentikasi Google gagal. Periksa koneksi internet Anda lalu coba lagi.',
         );
       }
@@ -303,7 +312,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final prefs = await SharedPreferences.getInstance();
     final urlCtrl = TextEditingController(text: ApiClient().currentBaseUrl);
     final googleIdCtrl = TextEditingController(
-      text: prefs.getString('google_server_client_id') ??
+      text:
+          prefs.getString('google_server_client_id') ??
           ApiConstants.googleServerClientId,
     );
 
@@ -342,25 +352,37 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   children: [
                     ActionChip(
                       avatar: const Icon(Icons.usb_rounded, size: 14),
-                      label: const Text('127.0.0.1 (USB)', style: TextStyle(fontSize: 10.5)),
+                      label: const Text(
+                        '127.0.0.1 (USB)',
+                        style: TextStyle(fontSize: 10.5),
+                      ),
                       onPressed: () =>
                           urlCtrl.text = ApiConstants.usbReverseBaseUrl,
                     ),
                     ActionChip(
                       avatar: const Icon(Icons.wifi_rounded, size: 14),
-                      label: const Text('192.168.1.101 (LAN)', style: TextStyle(fontSize: 10.5)),
+                      label: const Text(
+                        '192.168.1.101 (LAN)',
+                        style: TextStyle(fontSize: 10.5),
+                      ),
                       onPressed: () =>
                           urlCtrl.text = ApiConstants.currentLanPcBaseUrl,
                     ),
                     ActionChip(
                       avatar: const Icon(Icons.smart_screen_rounded, size: 14),
-                      label: const Text('10.0.2.2 (Emulator)', style: TextStyle(fontSize: 10.5)),
+                      label: const Text(
+                        '10.0.2.2 (Emulator)',
+                        style: TextStyle(fontSize: 10.5),
+                      ),
                       onPressed: () =>
                           urlCtrl.text = ApiConstants.emulatorBaseUrl,
                     ),
                     ActionChip(
                       avatar: const Icon(Icons.language_rounded, size: 14),
-                      label: const Text('Laragon vhost', style: TextStyle(fontSize: 10.5)),
+                      label: const Text(
+                        'Laragon vhost',
+                        style: TextStyle(fontSize: 10.5),
+                      ),
                       onPressed: () =>
                           urlCtrl.text = ApiConstants.laragonVhostUrl,
                     ),
@@ -725,7 +747,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Widget build(BuildContext context) {
     final authState = ref.watch(authProvider);
     final env = ref.watch(appEnvironmentProvider);
-    final isDevelopment = env == AppEnvironment.development;
+    final isDevelopment = kDebugMode && env == AppEnvironment.development;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.dark,
@@ -743,23 +765,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 ] else
                   const SizedBox(height: 24),
 
-                // Crisp Brand Header
-                Center(
-                  child: Container(
-                    width: 56,
-                    height: 56,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF0F172A),
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    alignment: Alignment.center,
-                    child: const Icon(
-                      Icons.inventory_2_outlined,
-                      size: 28,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
+                // Crisp Brand Header (same logo as the splash screen)
+                const Center(child: BrandLogo()),
                 const SizedBox(height: 18),
                 const Text(
                   'SEWAKASIR',
@@ -978,10 +985,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   children: [
                     const Text(
                       'Belum punya akun usaha?',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: Color(0xFF64748B),
-                      ),
+                      style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
                     ),
                     InkWell(
                       key: const Key('login_register_button'),
@@ -1005,7 +1009,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   ],
                 ),
 
-                if (isDevelopment) ...[
+                if (kDebugMode && isDevelopment) ...[
                   const SizedBox(height: 24),
                   _buildDemoSection(),
                 ],

@@ -4,6 +4,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/debounced_search_controller.dart';
 import '../../../core/utils/string_formatter.dart';
 import '../../../core/widgets/skeleton_loading.dart';
+import '../../../shared/widgets/airy_filter_pill.dart';
 import '../../../shared/widgets/rentcore_app_bar.dart';
 import '../providers/customer_provider.dart';
 import 'widgets/add_customer_sheet.dart';
@@ -143,31 +144,12 @@ class _CustomerDirectoryScreenState extends ConsumerState<CustomerDirectoryScree
   }
 
   Widget _buildFilterChip(String label, String value, String activeValue) {
-    final isSelected = value == activeValue;
-    return InkWell(
+    return AiryFilterPill(
+      label: label,
+      isSelected: value == activeValue,
       onTap: () {
         ref.read(customerProvider.notifier).setStatusFilter(value);
       },
-      borderRadius: BorderRadius.circular(8),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-        decoration: BoxDecoration(
-          color: isSelected ? AppColors.obsidian : AppColors.surfaceMuted,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: isSelected ? AppColors.obsidian : AppColors.border,
-          ),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-            color: isSelected ? Colors.white : AppColors.textSecondary,
-          ),
-        ),
-      ),
     );
   }
 

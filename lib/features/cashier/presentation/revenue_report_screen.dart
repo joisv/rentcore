@@ -114,9 +114,9 @@ class _RevenueReportViewState extends ConsumerState<RevenueReportView> {
 
               // 2. MAIN REVENUE CONTENT
               closingAsync.when(
-                loading: () => const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 16),
-                  child: CatalogTabSkeleton(count: 4),
+                loading: () => RevenueReportSkeleton(
+                  showBranchContribution:
+                      branches.length > 1 && isConsolidated,
                 ),
                 error: (e, _) => Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),

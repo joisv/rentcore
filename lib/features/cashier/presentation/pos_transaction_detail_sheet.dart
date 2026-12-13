@@ -243,23 +243,7 @@ class PosTransactionDetailSheet extends ConsumerWidget {
       0.0,
       double.infinity,
     );
-    final inspectionLateFee = CurrencyFormatter.parse(
-      returnInspection['late_fee'],
-    );
-    final inspectionDamageFee = CurrencyFormatter.parse(
-      returnInspection['damage_fee'],
-    );
-    final fallbackInspectionPenalty = inspectionLateFee + inspectionDamageFee;
-    final totalPenaltyDue = CurrencyFormatter.parse(
-      returnInspection['total_penalty'] ??
-          (fallbackInspectionPenalty > 0
-              ? fallbackInspectionPenalty
-              : (returnInspection['penalty_amount'] ??
-                    b['total_penalty'] ??
-                    b['penalty_amount'] ??
-                    b['late_fee'] ??
-                    0)),
-    );
+    final totalPenaltyDue = resolveTotalPenaltyDue(b);
     final remainingPenaltyDue = (totalPenaltyDue - penaltyPaid).clamp(
       0.0,
       double.infinity,

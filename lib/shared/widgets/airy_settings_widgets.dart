@@ -1,17 +1,18 @@
 import 'package:flutter/material.dart';
+import '../../core/constants/app_colors.dart';
 
 /// Shared Airy Minimalist tokens and building blocks for Settings screens.
 class AirySettingsColors {
   const AirySettingsColors._();
 
-  static const Color canvas = Color(0xFFFFFFFF);
-  static const Color surfaceSubtle = Color(0xFFF8FAFC);
+  static const Color canvas = AppColors.canvas;
+  static const Color surfaceSubtle = AppColors.surface;
   static const Color pillSurface = Color(0xFFF1F5F9);
   static const Color divider = Color(0xFFF1F5F9);
-  static const Color border = Color(0xFFE2E8F0);
-  static const Color obsidian = Color(0xFF0F172A);
-  static const Color inkMuted = Color(0xFF475569);
-  static const Color inkSecondary = Color(0xFF64748B);
+  static const Color border = AppColors.hairlineBorder;
+  static const Color obsidian = AppColors.inkPrimary;
+  static const Color inkSecondary = AppColors.inkSecondary;
+  static const Color inkMuted = AppColors.inkMuted;
 }
 
 /// High-contrast minimalist toggle switch matching Rentcore's Airy design system.

@@ -2,7 +2,7 @@
 
 Canonical HTTP contract shared by the Flutter client (`C:/Users/VyndhyCell/Projects/sewakasir`) and the Laravel 12 backend (`C:/laragon/www/sewakasir_backend`).
 
-- **Base URL (Production):** `https://api.rentcore.id/api/v1` (configured via `--dart-define=API_BASE_URL=...` in `lib/core/constants/api_constants.dart`).
+- **Base URL (Production):** `https://sewakasir.online/api/v1` (configured via `--dart-define=API_BASE_URL=...` in `lib/core/constants/api_constants.dart`).
 - **Route Prefix:** `/api/v1` (`routes/api.php`).
 - **Rate Limits (`app/Providers/AppServiceProvider.php`):**
   - `throttle:auth`: 15 req/min per IP (bypassed in `testing` env).

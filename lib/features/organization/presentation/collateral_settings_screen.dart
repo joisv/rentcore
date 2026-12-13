@@ -28,6 +28,7 @@ class _CollateralSettingsScreenState
   late List<CollateralTypeOption> _types;
   bool _initializedFromState = false;
   bool _isSaving = false;
+  bool _hasLocalEdits = false;
 
   @override
   void initState() {
@@ -46,7 +47,8 @@ class _CollateralSettingsScreenState
     try {
       final data =
           await ref.read(authRepositoryProvider).getCollateralSettings(bizId);
-      if (!mounted || data.isEmpty) return;
+      // A slow in-flight GET must never overwrite a toggle the user just set/saved.
+      if (!mounted || data.isEmpty || _hasLocalEdits || _isSaving) return;
       setState(() {
         _enableCollateral = resolveEnableCollateral(data);
         _requireCollateral = resolveRequireCollateral(data);
@@ -72,6 +74,7 @@ class _CollateralSettingsScreenState
       return;
     }
     setState(() {
+      _hasLocalEdits = true;
       _types[index] = _types[index].copyWith(isActive: nextVal);
     });
   }
@@ -92,6 +95,7 @@ class _CollateralSettingsScreenState
     if (result == null || !mounted) return;
 
     setState(() {
+      _hasLocalEdits = true;
       if (index != null) {
         _types[index] = result;
       } else {
@@ -122,20 +126,39 @@ class _CollateralSettingsScreenState
     final bizId = ref.read(businessProvider).activeBusinessId;
     if (bizId == null) return;
 
-    setState(() => _isSaving = true);
+    setState(() {
+      _isSaving = true;
+      _hasLocalEdits = true;
+    });
     final messenger = ScaffoldMessenger.of(context);
 
     try {
       final serialized = _types.map((t) => t.toJson()).toList();
-      await ref.read(authRepositoryProvider).updateCollateralSettings(
+      final saved = await ref
+          .read(authRepositoryProvider)
+          .updateCollateralSettings(
             bizId,
             enableCollateral: _enableCollateral,
             requireCollateral: _requireCollateral,
             collateralTypes: serialized,
           );
-      await ref.read(businessProvider.notifier).refresh();
       if (!mounted) return;
-      setState(() => _isSaving = false);
+      if (saved.isNotEmpty) {
+        // Apply the authoritative PUT response locally and to the provider,
+        // so no follow-up refetch can snap the toggle back to its old value.
+        await ref
+            .read(businessProvider.notifier)
+            .updateActiveBusinessProfile(bizId, saved);
+        if (!mounted) return;
+        setState(() {
+          _enableCollateral = resolveEnableCollateral(saved);
+          _requireCollateral = resolveRequireCollateral(saved);
+          _types = resolveBusinessCollateralTypes(saved);
+          _isSaving = false;
+        });
+      } else {
+        setState(() => _isSaving = false);
+      }
       messenger.showSnackBar(
         const SnackBar(
           content: Text('Pengaturan jaminan & deposit berhasil disimpan.'),
@@ -258,7 +281,10 @@ class _CollateralSettingsScreenState
                   key: const Key('switch_enable_collateral'),
                   value: _enableCollateral,
                   onChanged: canEdit
-                      ? (val) => setState(() => _enableCollateral = val)
+                      ? (val) => setState(() {
+                            _hasLocalEdits = true;
+                            _enableCollateral = val;
+                          })
                       : null,
                 ),
               ],
@@ -342,7 +368,10 @@ class _CollateralSettingsScreenState
                     key: const Key('switch_require_collateral'),
                     value: _requireCollateral,
                     onChanged: canEdit
-                        ? (val) => setState(() => _requireCollateral = val)
+                        ? (val) => setState(() {
+                              _hasLocalEdits = true;
+                              _requireCollateral = val;
+                            })
                         : null,
                   ),
                 ],

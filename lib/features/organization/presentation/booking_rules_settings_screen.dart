@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/app_colors.dart';
+import '../../../core/network/api_client.dart';
 import '../../../core/widgets/skeleton_loading.dart';
 import '../../../shared/widgets/rentcore_app_bar.dart';
 import '../../auth/providers/auth_provider.dart';
@@ -90,7 +91,7 @@ class _BookingRulesSettingsScreenState
       if (!mounted) return;
       setState(() {
         _isLoading = false;
-        _loadError = e.toString().replaceFirst(RegExp(r'^Exception:\s*'), '');
+        _loadError = ApiClient.extractErrorMessage(e);
       });
     }
   }
@@ -99,18 +100,19 @@ class _BookingRulesSettingsScreenState
     final branchId = _selectedBranchId;
     if (branchId == null) return;
 
+    final container = ProviderScope.containerOf(context, listen: false);
     setState(() => _isSaving = true);
     final messenger = ScaffoldMessenger.of(context);
 
     try {
-      await ref.read(authRepositoryProvider).updateBranchBookingRules(branchId, {
+      await container.read(authRepositoryProvider).updateBranchBookingRules(branchId, {
         'booking_grace_period_minutes': _gracePeriodMinutes,
         'turnaround_buffer_minutes': _turnaroundBufferMinutes,
         'booking_auto_noshow': _autoNoShow,
         'allow_floating_unit_booking': _allowFloatingUnit,
       });
 
-      await ref.read(businessProvider.notifier).refresh();
+      await container.read(businessProvider.notifier).refresh();
       if (!mounted) return;
       setState(() => _isSaving = false);
 
@@ -126,7 +128,7 @@ class _BookingRulesSettingsScreenState
       messenger.showSnackBar(
         SnackBar(
           content: Text(
-            'Gagal menyimpan aturan: ${e.toString().replaceFirst(RegExp(r'^Exception:\s*'), '')}',
+            'Gagal menyimpan aturan: ${ApiClient.extractErrorMessage(e)}',
           ),
           backgroundColor: AppColors.danger,
         ),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/network/api_client.dart';
 import '../../../auth/providers/business_provider.dart';
 import '../../providers/asset_provider.dart';
 import 'inventory_sheet_helpers.dart';
@@ -431,8 +432,9 @@ class _EditAssetSheetState extends ConsumerState<EditAssetSheet> {
                                     widget.asset['branch_id'],
                               ),
                             );
-                            nav.pop();
                             widget.onSuccess();
+                            if (!mounted) return;
+                            nav.pop();
                             messenger.showSnackBar(
                               const SnackBar(
                                 content: Text(
@@ -445,7 +447,9 @@ class _EditAssetSheetState extends ConsumerState<EditAssetSheet> {
                               setState(() => _isLoading = false);
                               messenger.showSnackBar(
                                 SnackBar(
-                                  content: Text('Gagal menyimpan: $e'),
+                                  content: Text(
+                                    'Gagal menyimpan: ${ApiClient.extractErrorMessage(e)}',
+                                  ),
                                   backgroundColor: AppColors.danger,
                                 ),
                               );
@@ -548,8 +552,9 @@ class _EditAssetSheetState extends ConsumerState<EditAssetSheet> {
                     widget.asset['affiliate_id'] ?? widget.asset['branch_id'],
                   ),
                 );
-                nav.pop();
                 widget.onSuccess();
+                if (!mounted) return;
+                nav.pop();
                 final msg =
                     res['message']?.toString() ??
                     'Unit inventaris berhasil diproses.';
@@ -564,7 +569,9 @@ class _EditAssetSheetState extends ConsumerState<EditAssetSheet> {
                   setState(() => _isLoading = false);
                   messenger.showSnackBar(
                     SnackBar(
-                      content: Text('Gagal menghapus unit: $e'),
+                      content: Text(
+                        'Gagal menghapus unit: ${ApiClient.extractErrorMessage(e)}',
+                      ),
                       backgroundColor: AppColors.danger,
                     ),
                   );

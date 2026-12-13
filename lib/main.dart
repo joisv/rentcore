@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import 'core/constants/navigation_keys.dart';
 import 'core/theme/app_theme.dart';
 import 'features/auth/presentation/login_screen.dart';
@@ -13,12 +14,15 @@ import 'features/bookings/presentation/direct_rental_screen.dart';
 import 'features/home/presentation/home_screen.dart';
 import 'features/inventory/presentation/inventory_screen.dart';
 import 'features/organization/presentation/store_settings_screen.dart';
+
 import 'package:intl/date_symbol_data_local.dart';
+
 import 'core/network/api_client.dart';
 import 'core/constants/app_colors.dart';
 import 'core/network/network_status_provider.dart';
 import 'core/widgets/spotlight_tour_overlay.dart';
 import 'shared/widgets/app_gate_overlay.dart';
+import 'shared/widgets/brand_logo.dart';
 import 'shared/widgets/floating_capsule_dock.dart';
 
 void main() async {
@@ -42,9 +46,31 @@ class RentCoreApp extends ConsumerWidget {
       builder: (context, child) =>
           AppConfigGateObserver(child: child ?? const SizedBox.shrink()),
       home: const AuthRoutingGate(),
-      routes: {
-        '/login': (context) => const AuthRoutingGate(),
-      },
+      routes: {'/login': (context) => const AuthRoutingGate()},
+    );
+  }
+}
+
+class _BootstrapSplash extends StatelessWidget {
+  const _BootstrapSplash({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      body: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const BrandLogo(),
+            const SizedBox(height: 20),
+            const CircularProgressIndicator(
+              color: AppColors.obsidian,
+              strokeWidth: 2.5,
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -58,16 +84,7 @@ class AuthRoutingGate extends ConsumerWidget {
 
     // Stay on neutral splash until initial session check (including offline fallback) settles.
     if (authState.isCheckingSession) {
-      return const Scaffold(
-        key: Key('auth_bootstrap_splash'),
-        backgroundColor: AppColors.background,
-        body: Center(
-          child: CircularProgressIndicator(
-            color: AppColors.obsidian,
-            strokeWidth: 2.5,
-          ),
-        ),
-      );
+      return const _BootstrapSplash(key: Key('auth_bootstrap_splash'));
     }
 
     if (!authState.isAuthenticated) {
@@ -91,15 +108,7 @@ class AuthRoutingGate extends ConsumerWidget {
     if (isBootstrappingAuth ||
         isBootstrappingBusiness ||
         isBootstrappingOnboarding) {
-      return const Scaffold(
-        backgroundColor: AppColors.background,
-        body: Center(
-          child: CircularProgressIndicator(
-            color: AppColors.obsidian,
-            strokeWidth: 2.5,
-          ),
-        ),
-      );
+      return const _BootstrapSplash();
     }
 
     // Tenant Owner setup gate: 0 businesses registered
@@ -168,9 +177,8 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(14)),
       ),
-      builder: (_) => const SizedBox.expand(
-        child: DirectRentalScreen(showAppBar: false),
-      ),
+      builder: (_) =>
+          const SizedBox.expand(child: DirectRentalScreen(showAppBar: false)),
     );
   }
 
@@ -190,7 +198,11 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
                 bottom: false,
                 child: Row(
                   children: [
-                    const Icon(Icons.wifi_off_rounded, color: Colors.white, size: 16),
+                    const Icon(
+                      Icons.wifi_off_rounded,
+                      color: Colors.white,
+                      size: 16,
+                    ),
                     const SizedBox(width: 8),
                     const Expanded(
                       child: Text(
@@ -203,9 +215,14 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
                       ),
                     ),
                     InkWell(
-                      onTap: () => ref.read(networkStatusProvider.notifier).checkConnectivity(),
+                      onTap: () => ref
+                          .read(networkStatusProvider.notifier)
+                          .checkConnectivity(),
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
                         decoration: BoxDecoration(
                           color: Colors.white.withValues(alpha: 0.2),
                           borderRadius: BorderRadius.circular(6),
@@ -237,12 +254,19 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
                     SizedBox(
                       width: 12,
                       height: 12,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
                     ),
                     SizedBox(width: 8),
                     Text(
                       'Memeriksa ketersediaan server...',
-                      style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600),
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ],
                 ),
@@ -254,9 +278,7 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
               children: [
                 TickerMode(
                   enabled: _currentTabIndex == 0,
-                  child: HomeScreen(
-                    onNavigateTab: _selectTab,
-                  ),
+                  child: HomeScreen(onNavigateTab: _selectTab),
                 ),
                 TickerMode(
                   enabled: _currentTabIndex == 1,

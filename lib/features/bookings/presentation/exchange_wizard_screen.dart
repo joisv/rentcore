@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/network/api_client.dart';
 import '../../../core/services/thermal_printer_service.dart';
 import '../../../shared/widgets/rentcore_app_bar.dart';
 import '../../../core/utils/currency_formatter.dart';
@@ -173,7 +174,7 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _candidateLoadError = e.toString();
+          _candidateLoadError = ApiClient.extractErrorMessage(e);
           _isLoadingCandidates = false;
         });
       }
@@ -824,7 +825,7 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
                   .where((item) => item['asset_id'] == selectedId)
                   .firstOrNull;
               if (picked != null) {
-                setState(() => _selectedCandidate = picked);
+                _selectCandidate(picked);
               }
             },
             child: ListView.builder(
@@ -839,7 +840,7 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
                 final tierCat = c['tier_category'] ?? 'same_tier';
 
                 return GestureDetector(
-                  onTap: () => setState(() => _selectedCandidate = c),
+                  onTap: () => _selectCandidate(c),
                   child: Container(
                     margin: const EdgeInsets.only(bottom: 12),
                     padding: const EdgeInsets.all(16),
@@ -954,6 +955,7 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
               (c) => c['asset_id'] == _selectedCandidate?['asset_id'],
             );
             if (!stillVisible) {
+              _clearWaiverState();
               _selectedCandidate = null;
             }
           }
@@ -1124,7 +1126,7 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
                 'Tarif Unit Baru',
                 CurrencyFormatter.format(replacementRate),
               ),
-              if (_feeWaived) ...[
+              if (diff > 0 && _feeWaived) ...[
                 const SizedBox(height: 8),
                 _buildBillingRow('Pembebasan Biaya', '-${CurrencyFormatter.format(diff)}', textColor: AppColors.success),
               ],
@@ -1206,7 +1208,7 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
         ],
 
         // Manager PIN Input if fee waived
-        if (_feeWaived) ...[
+        if (diff > 0 && _feeWaived) ...[
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
@@ -1491,12 +1493,30 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
     );
   }
 
+  void _clearWaiverState() {
+    _feeWaived = false;
+    _waiverReasonController.clear();
+    _managerPinController.clear();
+  }
+
+  void _selectCandidate(Map<String, dynamic> candidate) {
+    setState(() {
+      if (_selectedCandidate?['asset_id'] != candidate['asset_id']) {
+        _clearWaiverState();
+      }
+      _selectedCandidate = candidate;
+    });
+  }
+
+  bool get _isEffectiveFeeWaived => _calculatedDifferential > 0 && _feeWaived;
+
   Map<String, dynamic> _buildBaseExchangePayload() {
     final activeItem = _resolveActiveItem();
     final activeAssetId = widget.booking['active_asset']?['id'] ??
         activeItem?['asset_id'] ??
         activeItem?['asset']?['id'];
     final oldAssetId = _currentAssetInfo?['asset_id'] ?? activeAssetId;
+    final effectiveWaived = _isEffectiveFeeWaived;
 
     return {
       'old_asset_id': oldAssetId,
@@ -1509,9 +1529,10 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
       'old_unit_condition_grade': _oldConditionGrade,
       'icloud_signout_verified': _icloudSignedOut,
       'old_asset_disposition': _oldDisposition,
-      'fee_waived': _feeWaived,
-      'waiver_reason': _feeWaived ? _waiverReasonController.text.trim() : null,
-      'manager_pin': _feeWaived ? _managerPinController.text.trim() : null,
+      'fee_waived': effectiveWaived,
+      'waiver_reason':
+          effectiveWaived ? _waiverReasonController.text.trim() : null,
+      'manager_pin': effectiveWaived ? _managerPinController.text.trim() : null,
     };
   }
 
@@ -1548,12 +1569,15 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
   }
 
   Future<void> _launchPaymentScreenForExchange() async {
+    if (_isSubmitting) return;
     final payable = _payableDifferential;
     if (payable <= 0) {
       await _executeExchangeSubmission();
       return;
     }
 
+    final container = ProviderScope.containerOf(context, listen: false);
+    setState(() => _isSubmitting = true);
     final oldUnitName = _resolveOldUnitName();
     final oldAssetCode = _resolveOldAssetCode();
     final newModel = (_selectedCandidate?['model'] as Map?)?.cast<String, dynamic>() ?? {};
@@ -1571,28 +1595,36 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
       idempotencyKey: attemptKey,
     );
 
-    final result = await Navigator.push<PaymentResult>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => PaymentPage(
-          paymentContext: paymentContext,
+    try {
+      final result = await Navigator.push<PaymentResult>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => PaymentPage(
+            paymentContext: paymentContext,
+          ),
         ),
-      ),
-    );
+      );
 
-    if (result == null || !result.isSuccess) {
-      return;
+      if (result == null || !result.isSuccess) {
+        return;
+      }
+
+      _clearExchangeIdempotencyKey();
+      RentalQueueActions.invalidatePostTransactionProvidersWithContainer(
+        container,
+      );
+      if (!mounted) return;
+
+      setState(() {
+        _lastPaymentResult = result;
+        _exchangeResult = result.responseData;
+        _currentStep = 3;
+      });
+    } finally {
+      if (mounted && _isSubmitting) {
+        setState(() => _isSubmitting = false);
+      }
     }
-
-    _clearExchangeIdempotencyKey();
-    if (!mounted) return;
-    RentalQueueActions.invalidatePostTransactionProviders(ref);
-
-    setState(() {
-      _lastPaymentResult = result;
-      _exchangeResult = result.responseData;
-      _currentStep = 3;
-    });
   }
 
   String _resolveExchangeIdempotencyKey(Map<String, dynamic> payload) {
@@ -1611,13 +1643,15 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
   }
 
   Future<void> _executeExchangeSubmission() async {
-    if (_feeWaived && _managerPinController.text.trim().isEmpty) {
+    if (_isSubmitting) return;
+    if (_isEffectiveFeeWaived && _managerPinController.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Harap masukkan PIN Manager untuk pembebasan biaya.')),
       );
       return;
     }
 
+    final container = ProviderScope.containerOf(context, listen: false);
     setState(() => _isSubmitting = true);
 
     try {
@@ -1633,7 +1667,9 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
         branchId: _bookingBranchId,
       );
       _clearExchangeIdempotencyKey();
-      RentalQueueActions.invalidatePostTransactionProviders(ref);
+      RentalQueueActions.invalidatePostTransactionProvidersWithContainer(
+        container,
+      );
 
       if (mounted) {
         setState(() {
@@ -1648,7 +1684,9 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             backgroundColor: AppColors.danger,
-            content: Text('Gagal melakukan tukar unit: $e'),
+            content: Text(
+              'Gagal melakukan tukar unit: ${ApiClient.extractErrorMessage(e)}',
+            ),
           ),
         );
       }

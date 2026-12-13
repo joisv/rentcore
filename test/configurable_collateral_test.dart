@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -44,12 +46,20 @@ class _FakeCollateralAuthRepository extends AuthRepository {
               },
             ];
 
+  /// When set, the first GET stays in flight so tests can resolve it with a
+  /// stale snapshot after the user saves.
+  Completer<Map<String, dynamic>>? getGate;
+
   @override
-  Future<Map<String, dynamic>> getCollateralSettings(int businessId) async => {
-        'enable_collateral': enableCollateral,
-        'require_collateral': requireCollateral,
-        'collateral_types': collateralTypes,
-      };
+  Future<Map<String, dynamic>> getCollateralSettings(int businessId) {
+    final gate = getGate;
+    if (gate != null) return gate.future;
+    return Future.value({
+      'enable_collateral': enableCollateral,
+      'require_collateral': requireCollateral,
+      'collateral_types': collateralTypes,
+    });
+  }
 
   @override
   Future<Map<String, dynamic>> updateCollateralSettings(
@@ -275,6 +285,94 @@ void main() {
       expect(fakeRepo.collateralTypes.length, 3);
       expect(fakeRepo.collateralTypes.last['name'], 'Paspor');
       expect(fakeRepo.collateralTypes.last['input_mode'], 'note_only');
+
+      // Toggle stays ON immediately after save without leaving the screen.
+      expect(
+        tester
+            .widget<Switch>(find.byKey(const Key('switch_enable_collateral')))
+            .value,
+        isTrue,
+      );
+      expect(
+        find.byKey(const Key('collateral_disabled_status_strip')),
+        findsNothing,
+      );
+    },
+  );
+
+  testWidgets(
+    'Saved collateral toggle stays ON when a stale in-flight GET resolves',
+    (tester) async {
+      final fakeRepo = _FakeCollateralAuthRepository();
+      final gate = Completer<Map<String, dynamic>>();
+      fakeRepo.getGate = gate;
+
+      final bizState = BusinessState(
+        activeBusinessId: 1,
+        activeBusinessName: 'RentCore Flagship',
+        activeBranchId: 10,
+        activeBranchName: 'Pusat',
+        businesses: [
+          {
+            'id': 1,
+            'name': 'RentCore Flagship',
+            'role': 'owner',
+            'enable_collateral': false,
+            'require_collateral': false,
+            'collateral_types': fakeRepo.collateralTypes,
+            'branches': [
+              {'id': 10, 'name': 'Pusat', 'code': 'PST', 'is_central': true},
+            ],
+          }
+        ],
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authRepositoryProvider.overrideWithValue(fakeRepo),
+            authProvider.overrideWith(() => _FakeCollateralAuthNotifier()),
+            businessProvider.overrideWith(
+              () => _FakeCollateralBusinessNotifier(bizState),
+            ),
+          ],
+          child: const MaterialApp(home: CollateralSettingsScreen()),
+        ),
+      );
+      await tester.pump();
+
+      await tester.tap(find.byKey(const Key('switch_enable_collateral')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('save_collateral_settings_button')));
+      await tester.pumpAndSettle();
+
+      expect(fakeRepo.enableCollateral, isTrue);
+      expect(
+        tester
+            .widget<Switch>(find.byKey(const Key('switch_enable_collateral')))
+            .value,
+        isTrue,
+      );
+
+      // The GET started before saving returns the old OFF snapshot; it must be
+      // ignored so the freshly saved toggle does not snap back.
+      gate.complete({
+        'enable_collateral': false,
+        'require_collateral': false,
+        'collateral_types': fakeRepo.collateralTypes,
+      });
+      await tester.pumpAndSettle();
+
+      expect(
+        tester
+            .widget<Switch>(find.byKey(const Key('switch_enable_collateral')))
+            .value,
+        isTrue,
+      );
+      expect(
+        find.byKey(const Key('collateral_disabled_status_strip')),
+        findsNothing,
+      );
     },
   );
 

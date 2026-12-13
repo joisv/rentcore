@@ -40,15 +40,15 @@ class FloatingCapsuleDock extends StatelessWidget {
                 activeIcon: Icons.home_rounded,
               ),
               _buildDockItem(
-                index: 1,
-                icon: Icons.receipt_long_outlined,
-                activeIcon: Icons.receipt_long_rounded,
-              ),
-              _buildCenterActionButton(),
-              _buildDockItem(
                 index: 2,
                 icon: Icons.inventory_2_outlined,
                 activeIcon: Icons.inventory_2_rounded,
+              ),
+              _buildCenterActionButton(),
+              _buildDockItem(
+                index: 1,
+                icon: Icons.receipt_long_outlined,
+                activeIcon: Icons.receipt_long_rounded,
               ),
               _buildDockItem(
                 index: 3,
@@ -116,7 +116,7 @@ class FloatingCapsuleDock extends StatelessWidget {
           child: Icon(
             isSelected ? activeIcon : icon,
             size: 24,
-            color: isSelected ? AppColors.accent : AppColors.inkMuted,
+            color: isSelected ? AppColors.inkPrimary : AppColors.inkMuted,
           ),
         ),
       ),

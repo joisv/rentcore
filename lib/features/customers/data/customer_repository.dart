@@ -168,11 +168,23 @@ class CustomerRepository {
       if (response.data['success'] == true) {
         return Map<String, dynamic>.from(response.data['data']);
       }
-      throw Exception(response.data['message'] ?? 'Gagal mendaftarkan pelanggan.');
+      throw Exception(
+        response.data['message']?.toString() ?? 'Gagal mendaftarkan pelanggan.',
+      );
     } on DioException catch (e) {
-      throw Exception(e.error ?? 'Gagal mendaftarkan pelanggan.');
+      throw Exception(
+        ApiClient.extractErrorMessage(
+          e,
+          fallback: 'Gagal mendaftarkan pelanggan.',
+        ),
+      );
     } catch (e) {
-      throw Exception('Gagal mendaftarkan pelanggan: $e');
+      throw Exception(
+        ApiClient.extractErrorMessage(
+          e,
+          fallback: 'Gagal mendaftarkan pelanggan.',
+        ),
+      );
     }
   }
 
@@ -196,11 +208,23 @@ class CustomerRepository {
       if (response.data['success'] == true) {
         return Map<String, dynamic>.from(response.data['data']);
       }
-      throw Exception(response.data['message'] ?? 'Gagal mengunggah dokumen.');
+      throw Exception(
+        response.data['message']?.toString() ?? 'Gagal mengunggah dokumen.',
+      );
     } on DioException catch (e) {
-      throw Exception(e.error ?? 'Gagal mengunggah dokumen identitas.');
+      throw Exception(
+        ApiClient.extractErrorMessage(
+          e,
+          fallback: 'Gagal mengunggah dokumen identitas.',
+        ),
+      );
     } catch (e) {
-      throw Exception('Gagal mengunggah dokumen: $e');
+      throw Exception(
+        ApiClient.extractErrorMessage(
+          e,
+          fallback: 'Gagal mengunggah dokumen.',
+        ),
+      );
     }
   }
 
@@ -226,11 +250,24 @@ class CustomerRepository {
       if (response.data['success'] == true) {
         return Map<String, dynamic>.from(response.data['data']);
       }
-      throw Exception(response.data['message'] ?? 'Gagal memperbarui status blacklist.');
+      throw Exception(
+        response.data['message']?.toString() ??
+            'Gagal memperbarui status blacklist.',
+      );
     } on DioException catch (e) {
-      throw Exception(e.error ?? 'Gagal memperbarui status blacklist.');
+      throw Exception(
+        ApiClient.extractErrorMessage(
+          e,
+          fallback: 'Gagal memperbarui status blacklist.',
+        ),
+      );
     } catch (e) {
-      throw Exception('Gagal memperbarui status blacklist: $e');
+      throw Exception(
+        ApiClient.extractErrorMessage(
+          e,
+          fallback: 'Gagal memperbarui status blacklist.',
+        ),
+      );
     }
   }
 }

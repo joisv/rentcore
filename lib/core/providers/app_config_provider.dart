@@ -37,7 +37,9 @@ class AppConfigState {
 }
 
 final appConfigServiceProvider = Provider<AppConfigService>((ref) {
-  return AppConfigService();
+  final service = AppConfigService();
+  ref.onDispose(service.dispose);
+  return service;
 });
 
 final packageVersionLoaderProvider = Provider<Future<String> Function()>((ref) {

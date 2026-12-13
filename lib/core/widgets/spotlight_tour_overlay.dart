@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../constants/app_colors.dart';
 import '../theme/app_theme.dart';
+import 'spotlight_guide_overlay.dart';
 
 /// Alias for [SpotlightTourStep] used across per-screen 3-step tours.
 typedef SpotlightStep = SpotlightTourStep;
@@ -401,6 +402,7 @@ class ScreenTourManager {
     ++_tourGenerationId;
     _activeScreenKey = null;
     controller.dismiss();
+    SpotlightGuideOverlay.dismissActive();
     _notifyVisibilityListeners();
   }
 

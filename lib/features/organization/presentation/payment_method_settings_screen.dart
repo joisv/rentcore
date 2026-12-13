@@ -1,7 +1,7 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
@@ -381,7 +381,7 @@ class _PaymentMethodSettingsScreenState
     return Scaffold(
       backgroundColor: AirySettingsColors.canvas,
       appBar: const RentCoreAppBar(title: 'Metode Pembayaran'),
-      bottomNavigationBar: isOwnerOrAdmin
+      bottomNavigationBar: isOwnerOrAdmin && settingsAsync.hasValue
           ? airyStickyFooter(
               child: airyPrimaryCta(
                 buttonKey: const Key('save_payment_settings_button'),
@@ -879,17 +879,19 @@ class _PaymentMethodSettingsScreenState
                                       ),
                                     ),
                                   ),
-                                  const SizedBox(height: 4),
-                                  TextButton(
-                                    onPressed: _showImageUploadDialog,
-                                    child: const Text(
-                                      'Atau masukkan manual / sampel test',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        color: AirySettingsColors.inkSecondary,
+                                  if (kDebugMode) ...[
+                                    const SizedBox(height: 4),
+                                    TextButton(
+                                      onPressed: _showImageUploadDialog,
+                                      child: const Text(
+                                        'Atau masukkan manual / sampel test',
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          color: AirySettingsColors.inkSecondary,
+                                        ),
                                       ),
                                     ),
-                                  ),
+                                  ],
                                 ],
                               ],
                             ),

@@ -5,6 +5,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/services/thermal_printer_service.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/skeleton_loading.dart';
+import '../../../shared/widgets/airy_filter_pill.dart';
 import '../../../shared/widgets/rentcore_app_bar.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/date_formatter.dart';
@@ -266,17 +267,6 @@ class _VoucherScreenState extends ConsumerState<VoucherScreen> {
                           'Voucher promo yang diterbitkan akan muncul di sini.',
                           style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
                         ),
-                        if (isOwner) ...[
-                          const SizedBox(height: 16),
-                          ElevatedButton.icon(
-                            icon: const Icon(Icons.add_rounded, size: 18),
-                            label: const Text('Terbitkan Voucher Pertama'),
-                            onPressed: () => VoucherFormDialog.show(
-                              context,
-                              branches: branches,
-                            ),
-                          ),
-                        ],
                       ],
                     ),
                   );
@@ -549,18 +539,10 @@ class _VoucherScreenState extends ConsumerState<VoucherScreen> {
   }
 
   Widget _buildFilterChip(String label, String value, String activeValue) {
-    final isSelected = value == activeValue;
-    return ChoiceChip(
-      label: Text(label),
-      selected: isSelected,
-      selectedColor: AppColors.obsidian,
-      backgroundColor: AppColors.surface,
-      labelStyle: TextStyle(
-        color: isSelected ? Colors.white : AppColors.textPrimary,
-        fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-        fontSize: 12,
-      ),
-      onSelected: (_) {
+    return AiryFilterPill(
+      label: label,
+      isSelected: value == activeValue,
+      onTap: () {
         ref.read(voucherProvider.notifier).setStatusFilter(value);
       },
     );

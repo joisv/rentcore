@@ -11,6 +11,7 @@ import '../../../core/utils/debounced_search_controller.dart';
 import '../../../core/widgets/skeleton_loading.dart';
 import '../../../core/widgets/spotlight_guide_overlay.dart';
 import '../../../core/widgets/spotlight_tour_overlay.dart';
+import '../../../shared/widgets/airy_filter_pill.dart';
 import '../../../shared/widgets/status_badge.dart';
 import '../../auth/providers/business_provider.dart';
 import '../../cashier/presentation/pos_transaction_detail_sheet.dart';
@@ -160,11 +161,23 @@ class _BookingsScreenState extends ConsumerState<BookingsScreen> {
           ScreenTourManager.controller.hostContext == context) {
         ScreenTourManager.dismissActiveTour();
       }
-    } else if (!_spotlightCheckScheduled) {
-      final bookingsAsync = ref.read(bookingsListProvider);
-      _maybeScheduleBookingsSpotlightTour(
-        isLoading: bookingsAsync.isLoading && !bookingsAsync.hasValue,
-      );
+    } else {
+      if (_latestGuideTargetBooking != null &&
+          ref.read(firstBookingMenuGuideProvider) != null) {
+        RentalQueueActions.maybeShowFirstBookingMenuGuide(
+          context: context,
+          ref: ref,
+          targetKey: _firstBookingMenuButtonKey,
+          targetBooking: _latestGuideTargetBooking!,
+          onRefresh: () => ref.invalidate(bookingsListProvider),
+        );
+      }
+      if (!_spotlightCheckScheduled) {
+        final bookingsAsync = ref.read(bookingsListProvider);
+        _maybeScheduleBookingsSpotlightTour(
+          isLoading: bookingsAsync.isLoading && !bookingsAsync.hasValue,
+        );
+      }
     }
   }
 
@@ -1830,29 +1843,13 @@ class _BookingsScreenState extends ConsumerState<BookingsScreen> {
     String value,
     String? currentFilter,
   ) {
-    final isSelected = currentFilter == value;
-
-    return ChoiceChip(
-      label: Text(label),
-      selected: isSelected,
-      onSelected: (_) {
+    return AiryFilterPill(
+      label: label,
+      isSelected: currentFilter == value,
+      onTap: () {
         _resetBookingPagination();
         ref.read(bookingFilterStatusProvider.notifier).setFilter(value);
       },
-      selectedColor: AppColors.accentSoft,
-      backgroundColor: AppColors.canvas,
-      labelStyle: TextStyle(
-        color: isSelected ? AppColors.accent : AppColors.inkPrimary,
-        fontSize: 12,
-        fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-      ),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(8),
-        side: BorderSide(
-          color: isSelected ? AppColors.accentBorder : AppColors.hairlineBorder,
-        ),
-      ),
-      showCheckmark: false,
     );
   }
 

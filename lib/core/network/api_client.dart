@@ -92,6 +92,7 @@ class ApiException implements Exception {
         return ApiException(
           message: msg,
           statusCode: 401,
+          errorCode: _extractErrorCode(payloadMap),
           type: error.type,
           originalError: error,
         );
@@ -146,9 +147,16 @@ class ApiException implements Exception {
           originalError: error,
         );
       case 429:
+        final rateLimitMsg = payloadMap != null
+            ? ApiClient.extractMessageFromResponseData(
+                payloadMap,
+                fallback: rateLimitedMessage,
+              )
+            : rateLimitedMessage;
         return ApiException(
-          message: rateLimitedMessage,
+          message: rateLimitMsg,
           statusCode: 429,
+          errorCode: _extractErrorCode(payloadMap),
           type: error.type,
           originalError: error,
         );
@@ -159,6 +167,7 @@ class ApiException implements Exception {
         return ApiException(
           message: serverErrorMessage,
           statusCode: statusCode,
+          errorCode: _extractErrorCode(payloadMap),
           type: error.type,
           originalError: error,
         );
@@ -173,6 +182,7 @@ class ApiException implements Exception {
       return ApiException(
         message: extracted,
         statusCode: statusCode,
+        errorCode: _extractErrorCode(payloadMap),
         type: error.type,
         validationErrors: errorsMap,
         originalError: error,
@@ -459,7 +469,7 @@ class ApiClient {
   /// and centralized [ApiException] error mapping for unit testing.
   static Dio createDioForTesting({
     required HttpClientAdapter adapter,
-    String baseUrl = 'https://api.rentcore.id/api/v1',
+    String baseUrl = ApiConstants.productionBaseUrl,
     int maxRetries = 2,
     Duration baseDelay = const Duration(seconds: 1),
     Future<void> Function(Duration delay)? sleep,
@@ -563,6 +573,24 @@ class ApiClient {
     final raw =
         error.toString().replaceFirst(RegExp(r'^Exception:\s*'), '').trim();
     return raw.isNotEmpty ? raw : fallback;
+  }
+
+  /// Returns the machine-readable error code (`MODEL_HAS_UNITS`, ...) for a
+  /// mapped error, or `null` when unavailable.
+  static String? extractErrorCode(Object error) {
+    if (error is ApiException) return error.errorCode;
+    if (error is DioException) {
+      if (error.error is ApiException) {
+        return (error.error as ApiException).errorCode;
+      }
+      final rawData = error.response?.data;
+      if (rawData is Map) {
+        final code =
+            (rawData['error_code'] ?? rawData['code'])?.toString().trim();
+        if (code != null && code.isNotEmpty) return code.toUpperCase();
+      }
+    }
+    return null;
   }
 
   Future<void> init() async {

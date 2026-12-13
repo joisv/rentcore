@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/network/api_client.dart';
 import '../../../core/widgets/skeleton_loading.dart';
 import '../../../shared/widgets/airy_settings_widgets.dart';
 import '../../../shared/widgets/rentcore_app_bar.dart';
@@ -85,6 +86,7 @@ class _StoreProfileScreenState extends ConsumerState<StoreProfileScreen> {
         'phone': _phoneController.text.trim(),
       };
 
+      final container = ProviderScope.containerOf(context, listen: false);
       final updatedBiz = await repo.updateBusiness(bizId, payload);
       final mergedFields = <String, dynamic>{
         ...payload,
@@ -93,17 +95,17 @@ class _StoreProfileScreenState extends ConsumerState<StoreProfileScreen> {
             ? updatedBiz['name'].toString().trim()
             : trimmedName,
       };
-      await ref
+      await container
           .read(businessProvider.notifier)
           .updateActiveBusinessProfile(bizId, mergedFields);
-      ref
+      container
           .read(authProvider.notifier)
           .syncUpdatedBusiness(bizId, mergedFields);
       try {
-        await ref.read(businessProvider.notifier).refresh();
+        await container.read(businessProvider.notifier).refresh();
       } catch (_) {}
-      ref.invalidate(onboardingProvider);
-      ref.invalidate(storeChecklistProvider);
+      container.invalidate(onboardingProvider);
+      container.invalidate(storeChecklistProvider);
 
       if (mounted) {
         setState(() => _isLoading = false);
@@ -120,7 +122,9 @@ class _StoreProfileScreenState extends ConsumerState<StoreProfileScreen> {
         setState(() => _isLoading = false);
         messenger.showSnackBar(
           SnackBar(
-            content: Text('Gagal menyimpan profil toko: $e'),
+            content: Text(
+              'Gagal menyimpan profil toko: ${ApiClient.extractErrorMessage(e)}',
+            ),
             backgroundColor: AppColors.danger,
           ),
         );

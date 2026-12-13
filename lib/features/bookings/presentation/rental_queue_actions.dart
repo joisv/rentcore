@@ -13,6 +13,7 @@ import '../../../core/utils/idempotency_helper.dart';
 import '../../../core/widgets/spotlight_guide_overlay.dart';
 import '../../../core/widgets/spotlight_tour_overlay.dart';
 import '../../../shared/widgets/thermal_receipt_preview_dialog.dart';
+import '../../auth/providers/auth_provider.dart';
 import '../../auth/providers/business_provider.dart';
 import '../../cashier/presentation/pos_transaction_detail_sheet.dart';
 import '../../cashier/providers/cashier_provider.dart';
@@ -68,9 +69,44 @@ class RentalQueueActions {
     ];
   }
 
+  static Future<void> _waitForNextFrame() {
+    final completer = Completer<void>();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!completer.isCompleted) completer.complete();
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+    return completer.future;
+  }
+
+  static String? _resolveActiveUserId(ProviderContainer container) {
+    if (!container.exists(authProvider)) return null;
+    return normalizeEntityId(container.read(authProvider).user?['id']);
+  }
+
+  static bool _hasSeenBookingMenuGuide(
+    SharedPreferences prefs,
+    String? userId,
+  ) {
+    if (userId != null && userId.isNotEmpty) {
+      return prefs.getBool('${kHasSeenBookingMenuGuideKey}_$userId') ?? false;
+    }
+    return prefs.getBool(kHasSeenBookingMenuGuideKey) ?? false;
+  }
+
+  static Future<void> _markBookingMenuGuideSeen(
+    SharedPreferences prefs,
+    String? userId,
+  ) async {
+    if (userId != null && userId.isNotEmpty) {
+      await prefs.setBool('${kHasSeenBookingMenuGuideKey}_$userId', true);
+    }
+    await prefs.setBool(kHasSeenBookingMenuGuideKey, true);
+  }
+
   /// Checks `has_seen_booking_menu_guide` and, when [firstBookingMenuGuideProvider]
-  /// is active and [targetKey] is mounted on-screen, shows the one-time spotlight
-  /// coach mark pointing to the card's 3-dots (`⋮`) button.
+  /// is active and [targetKey] is mounted on-screen (scrolling it into view if
+  /// below the fold), shows the one-time spotlight coach mark pointing to the
+  /// card's 3-dots (`⋮`) button.
   static Future<void> maybeShowFirstBookingMenuGuide({
     required BuildContext context,
     required WidgetRef ref,
@@ -85,76 +121,90 @@ class RentalQueueActions {
     if (ref.read(firstBookingMenuGuideProvider) == null) return;
 
     final container = ProviderScope.containerOf(context, listen: false);
+    final userId = _resolveActiveUserId(container);
     _isSchedulingBookingMenuGuide = true;
-    bool handedOff = false;
+
+    bool canStillPresent() {
+      if (!context.mounted || !TickerMode.valuesOf(context).enabled) {
+        return false;
+      }
+      final currentRoute = ModalRoute.of(context);
+      if (currentRoute != null && !currentRoute.isCurrent) return false;
+      if (container.read(firstBookingMenuGuideProvider) == null ||
+          SpotlightGuideOverlay.isActive) {
+        return false;
+      }
+      return true;
+    }
 
     try {
       final prefs = await SharedPreferences.getInstance();
       if (!context.mounted) return;
 
-      final hasSeen = prefs.getBool(kHasSeenBookingMenuGuideKey) ?? false;
-      if (hasSeen) {
+      if (_hasSeenBookingMenuGuide(prefs, userId)) {
         container.read(firstBookingMenuGuideProvider.notifier).clear();
         return;
       }
 
-      if (container.read(firstBookingMenuGuideProvider) == null ||
-          SpotlightGuideOverlay.isActive) {
-        return;
+      if (!context.mounted || !canStillPresent()) return;
+      await _waitForNextFrame();
+      if (!context.mounted || !canStillPresent()) return;
+
+      var targetRect = SpotlightGuideOverlay.measureTargetRect(
+        targetKey,
+        hostContext: context,
+      );
+      if (targetRect == null) {
+        final targetCtx = targetKey.currentContext;
+        if (targetCtx != null &&
+            targetCtx.mounted &&
+            Scrollable.maybeOf(targetCtx) != null) {
+          // On real phone viewports the queue sits below the KPI grid / setup banner.
+          await Scrollable.ensureVisible(
+            targetCtx,
+            duration: const Duration(milliseconds: 280),
+            curve: Curves.easeOutCubic,
+            alignment: 0.5,
+          );
+          await _waitForNextFrame();
+          if (!context.mounted || !canStillPresent()) return;
+          targetRect = SpotlightGuideOverlay.measureTargetRect(
+            targetKey,
+            hostContext: context,
+          );
+        }
+      }
+      if (targetRect == null || !context.mounted) return;
+
+      if (ScreenTourManager.controller.isActive) {
+        ScreenTourManager.dismissActiveTour();
       }
 
-      handedOff = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _isSchedulingBookingMenuGuide = false;
-        if (!context.mounted || !TickerMode.valuesOf(context).enabled) return;
-        final currentRoute = ModalRoute.of(context);
-        if (currentRoute != null && !currentRoute.isCurrent) return;
-        if (container.read(firstBookingMenuGuideProvider) == null ||
-            SpotlightGuideOverlay.isActive) {
-          return;
-        }
-        if (SpotlightGuideOverlay.measureTargetRect(
-              targetKey,
-              hostContext: context,
-            ) ==
-            null) {
-          return;
-        }
-
-        if (ScreenTourManager.controller.isActive) {
-          ScreenTourManager.dismissActiveTour();
-        }
-
-        SpotlightGuideOverlay.show(
-          context: context,
-          targetKey: targetKey,
-          title: 'Kelola Transaksi di Sini',
-          bullets: bookingMenuGuideBulletsFor(targetBooking),
-          primaryActionLabel: 'Lihat Menu',
-          secondaryActionLabel: 'Mengerti',
-          onDismiss: () {
-            container.read(firstBookingMenuGuideProvider.notifier).clear();
-            unawaited(prefs.setBool(kHasSeenBookingMenuGuideKey, true));
-          },
-          onPrimaryAction: () {
-            if (!context.mounted) return;
-            showOverflowActionsSheet(
-              context,
-              ref,
-              targetBooking,
-              onRefresh: onRefresh,
-            );
-          },
-        );
-      });
-      // Ensure a frame runs so the post-frame measurement fires even when idle.
-      WidgetsBinding.instance.ensureVisualUpdate();
+      SpotlightGuideOverlay.show(
+        context: context,
+        targetKey: targetKey,
+        title: 'Kelola Transaksi di Sini',
+        bullets: bookingMenuGuideBulletsFor(targetBooking),
+        primaryActionLabel: 'Lihat Menu',
+        secondaryActionLabel: 'Mengerti',
+        onDismiss: () {
+          container.read(firstBookingMenuGuideProvider.notifier).clear();
+          unawaited(_markBookingMenuGuideSeen(prefs, userId));
+        },
+        onPrimaryAction: () {
+          if (!context.mounted) return;
+          showOverflowActionsSheet(
+            context,
+            ref,
+            targetBooking,
+            onRefresh: onRefresh,
+          );
+        },
+      );
     } catch (_) {
       // Non-critical onboarding hint; never interrupt booking queue rendering.
     } finally {
-      if (!handedOff) {
-        _isSchedulingBookingMenuGuide = false;
-      }
+      _isSchedulingBookingMenuGuide = false;
     }
   }
 
@@ -331,19 +381,7 @@ class RentalQueueActions {
     Map<String, dynamic> booking, {
     VoidCallback? onRefresh,
   }) {
-    final returnInspection =
-        booking['return_inspection'] as Map? ??
-        booking['returnInspection'] as Map? ??
-        {};
-    final totalPenaltyDue = CurrencyFormatter.parse(
-      returnInspection['total_penalty'] ??
-          returnInspection['late_fee'] ??
-          returnInspection['penalty_amount'] ??
-          booking['total_penalty'] ??
-          booking['penalty_amount'] ??
-          booking['late_fee'] ??
-          0,
-    );
+    final totalPenaltyDue = resolveTotalPenaltyDue(booking);
     final penaltyPaid = calculatePenaltyPaid(booking);
     final remainingPenalty = (totalPenaltyDue - penaltyPaid).clamp(
       0.0,
@@ -396,13 +434,33 @@ class RentalQueueActions {
   static Future<void> printBookingReceipt(
     BuildContext context,
     WidgetRef ref,
-    Map<String, dynamic> booking,
-  ) async {
+    Map<String, dynamic> booking, {
+    String title = 'STRUK TRANSAKSI SEWA',
+    String dialogTitle = 'Struk Transaksi Sewa',
+    bool isReprint = true,
+  }) async {
     try {
-      final payments = (booking['payments'] as List?) ?? [];
-      final latestTx = payments.isNotEmpty ? payments.last : null;
+      final payments = (booking['payments'] as List?) ?? const [];
+      Map? latestValidTx;
+      for (final raw in payments.reversed) {
+        if (raw is! Map) continue;
+        final status = raw['status']?.toString().toLowerCase();
+        if (status == 'void' || status == 'voided') continue;
+        latestValidTx = raw;
+        break;
+      }
       final receiptId =
-          latestTx?['receipt_number'] ?? latestTx?['id'] ?? booking['id'];
+          latestValidTx?['receipt_number'] ?? latestValidTx?['id'];
+      if (receiptId == null || receiptId.toString().trim().isEmpty) {
+        if (!context.mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Belum ada transaksi pembayaran untuk dicetak.'),
+            backgroundColor: AppColors.warning,
+          ),
+        );
+        return;
+      }
 
       final repo = ref.read(cashierRepositoryProvider);
       final receiptData = await repo.fetchReceipt(
@@ -418,14 +476,14 @@ class RentalQueueActions {
         booking: booking,
         receiptData: receiptData,
         settings: printerSettings,
-        title: 'STRUK TRANSAKSI SEWA',
-        isReprint: true,
+        title: title,
+        isReprint: isReprint,
       );
 
       showDialog(
         context: context,
         builder: (ctx) => ThermalReceiptPreviewDialog.fromDocument(
-          title: 'Struk Transaksi Sewa',
+          title: dialogTitle,
           document: document,
         ),
       );
@@ -433,7 +491,7 @@ class RentalQueueActions {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Gagal memuat struk: $e'),
+          content: Text('Gagal memuat struk: ${ApiClient.extractErrorMessage(e)}'),
           backgroundColor: AppColors.danger,
         ),
       );
@@ -447,12 +505,13 @@ class RentalQueueActions {
     Map<String, dynamic> booking, {
     VoidCallback? onRefresh,
   }) async {
+    final container = ProviderScope.containerOf(context, listen: false);
     final res = await Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => ExchangeWizardScreen(booking: booking)),
     );
     if (res != null) {
-      invalidateQueueProviders(ref);
+      invalidatePostTransactionProvidersWithContainer(container);
       onRefresh?.call();
     }
   }
@@ -464,13 +523,14 @@ class RentalQueueActions {
     Map<String, dynamic> booking, {
     VoidCallback? onRefresh,
   }) async {
+    final container = ProviderScope.containerOf(context, listen: false);
     final items = booking['items'];
     if (items is List && items.isNotEmpty) {
       await Navigator.push(
         context,
         MaterialPageRoute(builder: (_) => ReturnWizardScreen(booking: booking)),
       );
-      invalidateQueueProviders(ref);
+      invalidatePostTransactionProvidersWithContainer(container);
       onRefresh?.call();
       return;
     }
@@ -489,7 +549,7 @@ class RentalQueueActions {
     );
 
     try {
-      final fullBooking = await ref
+      final fullBooking = await container
           .read(bookingRepositoryProvider)
           .fetchBookingDetail(
             bookingId,
@@ -503,7 +563,7 @@ class RentalQueueActions {
             builder: (_) => ReturnWizardScreen(booking: fullBooking),
           ),
         );
-        invalidateQueueProviders(ref);
+        invalidatePostTransactionProvidersWithContainer(container);
         onRefresh?.call();
       }
     } catch (e) {
@@ -511,7 +571,9 @@ class RentalQueueActions {
         Navigator.pop(context);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Gagal memuat detail sewa: $e'),
+            content: Text(
+              'Gagal memuat detail sewa: ${ApiClient.extractErrorMessage(e)}',
+            ),
             backgroundColor: AppColors.danger,
           ),
         );
@@ -1105,13 +1167,14 @@ class RentalQueueActions {
   }) async {
     final bookingId = (booking['id'] as num?)?.toInt();
     if (bookingId == null) return;
+    final container = ProviderScope.containerOf(context, listen: false);
     final messenger = ScaffoldMessenger.of(context);
     final attemptKey = _graceAttemptKeys.putIfAbsent(
       bookingId,
       IdempotencyHelper.generateUuidV4,
     );
     try {
-      await ref
+      await container
           .read(bookingRepositoryProvider)
           .extendGracePeriod(
             bookingId,
@@ -1120,9 +1183,9 @@ class RentalQueueActions {
             branchId: resolveBookingBranchId(booking),
           );
       _graceAttemptKeys.remove(bookingId);
-      invalidateQueueProviders(ref);
-      ref.invalidate(bookingDetailProvider(bookingId));
-      ref.invalidate(bookingDetailByBranchProvider);
+      invalidatePostTransactionProvidersWithContainer(container);
+      container.invalidate(bookingDetailProvider(bookingId));
+      container.invalidate(bookingDetailByBranchProvider);
       onRefresh?.call();
       messenger.showSnackBar(
         SnackBar(
@@ -1133,7 +1196,9 @@ class RentalQueueActions {
     } catch (e) {
       messenger.showSnackBar(
         SnackBar(
-          content: Text('Gagal memperpanjang batas ambil: $e'),
+          content: Text(
+            'Gagal memperpanjang batas ambil: ${ApiClient.extractErrorMessage(e)}',
+          ),
           backgroundColor: AppColors.danger,
         ),
       );
@@ -1149,13 +1214,11 @@ class RentalQueueActions {
     final bookingId = (booking['id'] as num?)?.toInt();
     if (bookingId == null) return;
     final bookingCode = booking['booking_code']?.toString() ?? '#$bookingId';
-    final paidAmount = CurrencyFormatter.parse(booking['paid_amount']);
-    final branchId =
-        (booking['affiliate_id'] as num?)?.toInt() ??
-        (booking['branch_id'] as num?)?.toInt() ??
-        ((booking['affiliate'] is Map)
-            ? (booking['affiliate']['id'] as num?)?.toInt()
-            : null);
+    final paidAmount = calculateNetRentalPaid(
+      booking,
+      fallbackToPaidAmount: true,
+    );
+    final branchId = resolveBookingBranchId(booking);
     var reasonText = '';
     final messenger = ScaffoldMessenger.of(context);
     final container = ProviderScope.containerOf(context, listen: false);
@@ -1424,7 +1487,7 @@ class RentalQueueActions {
                                     messenger.showSnackBar(
                                       SnackBar(
                                         content: Text(
-                                          'Gagal menandai No-Show: $e',
+                                          'Gagal menandai No-Show: ${ApiClient.extractErrorMessage(e)}',
                                         ),
                                         backgroundColor: const Color(
                                           0xFFDC2626,
@@ -1629,6 +1692,7 @@ class _CancelBookingDialogState extends State<_CancelBookingDialog> {
       }
       widget.container.invalidate(closingSummaryProvider);
       widget.container.invalidate(bookingDetailProvider(widget.bookingId));
+      widget.container.invalidate(bookingDetailByBranchProvider);
       widget.onRefresh?.call();
       widget.messenger.showSnackBar(
         SnackBar(
@@ -1646,7 +1710,9 @@ class _CancelBookingDialogState extends State<_CancelBookingDialog> {
       }
       widget.messenger.showSnackBar(
         SnackBar(
-          content: Text('Gagal membatalkan booking: $e'),
+          content: Text(
+            'Gagal membatalkan booking: ${ApiClient.extractErrorMessage(e)}',
+          ),
           backgroundColor: AppColors.danger,
         ),
       );

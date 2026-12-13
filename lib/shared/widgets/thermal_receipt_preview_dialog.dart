@@ -552,7 +552,13 @@ class _ThermalReceiptPreviewDialogState
       }
 
       final image = await boundary.toImage(pixelRatio: 3.0);
-      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+      final ByteData? byteData;
+      try {
+        byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+      } finally {
+        image.dispose();
+      }
+      if (!mounted) return;
       if (byteData == null) {
         throw StateError('Gagal mengonversi struk menjadi PNG.');
       }

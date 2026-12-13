@@ -61,6 +61,7 @@ final dashboardQueueBookingsProvider =
         return [];
       }
       final repo = ref.watch(bookingRepositoryProvider);
+      // shortcut: Home queue slices the latest 50 rows on client; switch to a server-filtered queue endpoint once active rentals regularly exceed 50.
       return repo.fetchBookings(
         branchId: bizState.activeBranchId,
         allBranches: bizState.isConsolidated,

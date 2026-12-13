@@ -1,14 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../core/constants/app_colors.dart';
-import '../../../../core/network/api_client.dart';
-import '../../../../core/services/thermal_printer_service.dart';
-import '../../../../shared/widgets/thermal_receipt_preview_dialog.dart';
-import '../../../auth/providers/business_provider.dart';
 import '../../../bookings/presentation/rental_queue_actions.dart';
-import '../../../printer/providers/printer_provider.dart';
-import '../../providers/cashier_provider.dart';
 
 class PosDetailStickyFooter extends ConsumerWidget {
   final Map<String, dynamic> booking;
@@ -31,49 +24,15 @@ class PosDetailStickyFooter extends ConsumerWidget {
     WidgetRef ref,
     Map<String, dynamic> b, {
     bool isReprint = true,
-  }) async {
-    try {
-      final repo = ref.read(cashierRepositoryProvider);
-      final payments = (b['payments'] as List?) ?? [];
-      final latestTx = payments.isNotEmpty ? payments.last : null;
-      final receiptId =
-          latestTx?['receipt_number'] ?? latestTx?['id'] ?? b['id'];
-
-      final receiptData = await repo.fetchReceipt(
-        receiptId,
-        branchId: RentalQueueActions.resolveBookingBranchId(b),
-      );
-      if (!context.mounted) return;
-
-      final bizState = ref.read(businessProvider);
-      final printerSettings = ref.read(printerProvider).settings;
-      final document = ReceiptDocumentData.fromTransaction(
-        business: bizState,
-        booking: b,
-        receiptData: receiptData,
-        settings: printerSettings,
-        title: 'STRUK TRANSAKSI POS',
-        isReprint: isReprint,
-      );
-
-      showDialog(
-        context: context,
-        builder: (ctx) => ThermalReceiptPreviewDialog.fromDocument(
-          title: isReprint ? 'Cetak Ulang Struk POS' : 'Struk Transaksi POS',
-          document: document,
-        ),
-      );
-    } catch (e) {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Gagal mencetak struk: ${ApiClient.extractErrorMessage(e)}',
-          ),
-          backgroundColor: AppColors.danger,
-        ),
-      );
-    }
+  }) {
+    return RentalQueueActions.printBookingReceipt(
+      context,
+      ref,
+      b,
+      title: 'STRUK TRANSAKSI POS',
+      dialogTitle: isReprint ? 'Cetak Ulang Struk POS' : 'Struk Transaksi POS',
+      isReprint: isReprint,
+    );
   }
 
   @override
@@ -182,7 +141,7 @@ class PosDetailStickyFooter extends ConsumerWidget {
                             ref,
                             b,
                             onRefresh: () {
-                              if (Navigator.canPop(context)) {
+                              if (context.mounted && Navigator.canPop(context)) {
                                 Navigator.pop(context);
                               }
                             },
@@ -249,8 +208,12 @@ class PosDetailStickyFooter extends ConsumerWidget {
                       ),
                     ),
                     onPressed: () {
-                      Navigator.pop(context);
-                      onPaymentRequested?.call(b);
+                      if (onPaymentRequested != null) {
+                        Navigator.pop(context);
+                        onPaymentRequested!.call(b);
+                      } else {
+                        RentalQueueActions.openPosPaymentModal(context, ref, b);
+                      }
                     },
                   ),
                 ),

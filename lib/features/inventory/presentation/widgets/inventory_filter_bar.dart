@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../../shared/widgets/airy_filter_pill.dart';
 import '../../../../shared/widgets/business_selector_sheet.dart';
 import '../../../auth/providers/business_provider.dart';
 import '../../../cashier/presentation/widgets/report_shared_widgets.dart';
@@ -308,35 +309,10 @@ class InventoryCategoryQuickFilterStrip extends StatelessWidget {
     required bool selected,
     required VoidCallback onTap,
   }) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(10),
-        child: Container(
-          height: 34,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: selected ? AppColors.accentSoft : AppColors.canvas,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: selected
-                  ? AppColors.accentBorder
-                  : AppColors.hairlineBorder,
-              width: 1,
-            ),
-          ),
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 12.5,
-              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-              color: selected ? AppColors.accent : AppColors.inkSecondary,
-            ),
-          ),
-        ),
-      ),
+    return AiryFilterPill(
+      label: label,
+      isSelected: selected,
+      onTap: onTap,
     );
   }
 

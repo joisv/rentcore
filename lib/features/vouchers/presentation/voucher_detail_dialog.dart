@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/network/api_client.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/date_formatter.dart';
 import '../providers/voucher_provider.dart';
@@ -64,19 +65,35 @@ class VoucherDetailDialog extends ConsumerWidget {
               onPressed: () => Navigator.pop(ctx),
               child: const Text('Tutup'),
             ),
-            ElevatedButton(
-              onPressed: () async {
-                Navigator.pop(ctx);
-                await ref.read(voucherProvider.notifier).toggleStatus(id);
-                if (context.mounted) {
-                  Navigator.pop(context);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Voucher berhasil dinonaktifkan!')),
-                  );
-                }
-              },
-              child: const Text('Nonaktifkan Saja'),
-            ),
+            if (voucher['is_active'] == true)
+              ElevatedButton(
+                onPressed: () async {
+                  Navigator.pop(ctx);
+                  try {
+                    await ref.read(voucherProvider.notifier).toggleStatus(id);
+                    if (context.mounted) {
+                      Navigator.pop(context);
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Voucher berhasil dinonaktifkan!'),
+                        ),
+                      );
+                    }
+                  } catch (e) {
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            'Gagal menonaktifkan voucher: ${ApiClient.extractErrorMessage(e)}',
+                          ),
+                          backgroundColor: AppColors.danger,
+                        ),
+                      );
+                    }
+                  }
+                },
+                child: const Text('Nonaktifkan Saja'),
+              ),
           ],
         ),
       );
@@ -111,7 +128,12 @@ class VoucherDetailDialog extends ConsumerWidget {
               } catch (e) {
                 if (context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Gagal: $e'), backgroundColor: AppColors.danger),
+                    SnackBar(
+                      content: Text(
+                        'Gagal: ${ApiClient.extractErrorMessage(e)}',
+                      ),
+                      backgroundColor: AppColors.danger,
+                    ),
                   );
                 }
               }
@@ -284,12 +306,31 @@ class VoucherDetailDialog extends ConsumerWidget {
                       icon: Icon(isActive ? Icons.pause_circle_outline_rounded : Icons.play_circle_outline_rounded, size: 18),
                       label: Text(isActive ? 'Nonaktifkan' : 'Aktifkan'),
                       onPressed: () async {
-                        await ref.read(voucherProvider.notifier).toggleStatus(id);
-                        if (context.mounted) {
-                          Navigator.pop(context);
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text('Status voucher berhasil diubah menjadi ${!isActive ? "Aktif" : "Nonaktif"}!')),
-                          );
+                        try {
+                          await ref
+                              .read(voucherProvider.notifier)
+                              .toggleStatus(id);
+                          if (context.mounted) {
+                            Navigator.pop(context);
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  'Status voucher berhasil diubah menjadi ${!isActive ? "Aktif" : "Nonaktif"}!',
+                                ),
+                              ),
+                            );
+                          }
+                        } catch (e) {
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  'Gagal mengubah status voucher: ${ApiClient.extractErrorMessage(e)}',
+                                ),
+                                backgroundColor: AppColors.danger,
+                              ),
+                            );
+                          }
                         }
                       },
                     ),

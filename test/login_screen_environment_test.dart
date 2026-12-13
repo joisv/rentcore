@@ -10,6 +10,7 @@ import 'package:sewakasir/core/network/api_client.dart';
 import 'package:sewakasir/features/auth/data/auth_repository.dart';
 import 'package:sewakasir/features/auth/presentation/login_screen.dart';
 import 'package:sewakasir/features/auth/providers/auth_provider.dart';
+import 'package:sewakasir/shared/widgets/brand_logo.dart';
 
 class _IdleFakeAuthRepository extends AuthRepository {
   String? lastEmail;
@@ -48,24 +49,30 @@ void main() {
   });
 
   group('AppConfig & ApiClient Environment Separation', () {
-    test('resolveEnvironment applies strict production vs development rules', () {
-      expect(
-        AppConfig.resolveEnvironment(rawEnv: 'production', isReleaseMode: false),
-        AppEnvironment.production,
-      );
-      expect(
-        AppConfig.resolveEnvironment(rawEnv: '', isReleaseMode: true),
-        AppEnvironment.production,
-      );
-      expect(
-        AppConfig.resolveEnvironment(rawEnv: 'dev', isReleaseMode: true),
-        AppEnvironment.development,
-      );
-      expect(
-        AppConfig.resolveEnvironment(rawEnv: '', isReleaseMode: false),
-        AppEnvironment.development,
-      );
-    });
+    test(
+      'resolveEnvironment applies strict production vs development rules',
+      () {
+        expect(
+          AppConfig.resolveEnvironment(
+            rawEnv: 'production',
+            isReleaseMode: false,
+          ),
+          AppEnvironment.production,
+        );
+        expect(
+          AppConfig.resolveEnvironment(rawEnv: '', isReleaseMode: true),
+          AppEnvironment.production,
+        );
+        expect(
+          AppConfig.resolveEnvironment(rawEnv: 'dev', isReleaseMode: true),
+          AppEnvironment.production,
+        );
+        expect(
+          AppConfig.resolveEnvironment(rawEnv: '', isReleaseMode: false),
+          AppEnvironment.development,
+        );
+      },
+    );
 
     test('Production mode locks ApiClient baseUrl and ignores local server overrides', () async {
       SharedPreferences.setMockInitialValues({
@@ -82,18 +89,21 @@ void main() {
       expect(ApiClient().dio.options.baseUrl, AppConfig.productionBaseUrl);
     });
 
-    test('Development mode respects persisted and updated local baseUrl', () async {
-      SharedPreferences.setMockInitialValues({
-        'api_base_url': 'http://10.0.2.2:8000/api/v1',
-      });
-      AppConfig.debugEnvironmentOverride = AppEnvironment.development;
+    test(
+      'Development mode respects persisted and updated local baseUrl',
+      () async {
+        SharedPreferences.setMockInitialValues({
+          'api_base_url': 'http://10.0.2.2:8000/api/v1',
+        });
+        AppConfig.debugEnvironmentOverride = AppEnvironment.development;
 
-      await ApiClient().init();
-      expect(ApiClient().currentBaseUrl, 'http://10.0.2.2:8000/api/v1');
+        await ApiClient().init();
+        expect(ApiClient().currentBaseUrl, 'http://10.0.2.2:8000/api/v1');
 
-      await ApiClient().updateBaseUrl('http://127.0.0.1:8000/api/v1');
-      expect(ApiClient().currentBaseUrl, 'http://127.0.0.1:8000/api/v1');
-    });
+        await ApiClient().updateBaseUrl('http://127.0.0.1:8000/api/v1');
+        expect(ApiClient().currentBaseUrl, 'http://127.0.0.1:8000/api/v1');
+      },
+    );
   });
 
   group('LoginScreen Production vs Development UI Tests', () {
@@ -142,7 +152,10 @@ void main() {
 
         // Zero dev chrome or demo credentials exist in widget tree
         expect(find.byKey(const Key('login_dev_badge')), findsNothing);
-        expect(find.byKey(const Key('login_server_config_button')), findsNothing);
+        expect(
+          find.byKey(const Key('login_server_config_button')),
+          findsNothing,
+        );
         expect(find.byKey(const Key('login_demo_section')), findsNothing);
         expect(find.text('PILIHAN AKUN DEMO RESMI'), findsNothing);
         expect(find.text('Kasir Genteng'), findsNothing);
@@ -161,20 +174,42 @@ void main() {
 
         // Crisp Airy Minimalist branding, form labels, CTAs & onboarding footer exist
         expect(find.text('SEWAKASIR'), findsOneWidget);
-        expect(find.text('Sistem Kasir & Pencatatan Semua Bisnis Sewa'), findsOneWidget);
+        expect(find.byType(BrandLogo), findsOneWidget);
+        final logo = tester.widget<Image>(
+          find.descendant(
+            of: find.byType(BrandLogo),
+            matching: find.byType(Image),
+          ),
+        );
+        expect(
+          (logo.image as AssetImage).assetName,
+          'assets/branding/splash_logo.png',
+        );
+        expect(
+          find.text('Sistem Kasir & Pencatatan Semua Bisnis Sewa'),
+          findsOneWidget,
+        );
         expect(find.text('Email'), findsOneWidget);
         expect(find.text('Kata Sandi'), findsOneWidget);
-        expect(find.byKey(const Key('login_forgot_password_button')), findsOneWidget);
+        expect(
+          find.byKey(const Key('login_forgot_password_button')),
+          findsOneWidget,
+        );
         expect(find.text('Masuk'), findsOneWidget);
         expect(find.byKey(const Key('login_google_button')), findsOneWidget);
         expect(find.text('Masuk dengan Google'), findsOneWidget);
         expect(find.text('Belum punya akun usaha?'), findsOneWidget);
         expect(find.byKey(const Key('login_register_button')), findsOneWidget);
         expect(find.text('Daftar Gratis'), findsOneWidget);
-        expect(find.byKey(const Key('login_privacy_policy_button')), findsOneWidget);
+        expect(
+          find.byKey(const Key('login_privacy_policy_button')),
+          findsOneWidget,
+        );
 
         // Tapping Daftar Gratis opens onboarding registration sheet cleanly
-        await tester.ensureVisible(find.byKey(const Key('login_register_button')));
+        await tester.ensureVisible(
+          find.byKey(const Key('login_register_button')),
+        );
         await tester.tap(find.byKey(const Key('login_register_button')));
         await tester.pumpAndSettle();
         expect(find.text('Daftar Akun Usaha Gratis'), findsOneWidget);
@@ -183,7 +218,9 @@ void main() {
         await tester.pumpAndSettle();
 
         // Tapping Lupa Kata Sandi opens help sheet cleanly
-        await tester.ensureVisible(find.byKey(const Key('login_forgot_password_button')));
+        await tester.ensureVisible(
+          find.byKey(const Key('login_forgot_password_button')),
+        );
         await tester.tap(find.byKey(const Key('login_forgot_password_button')));
         await tester.pumpAndSettle();
         expect(find.text('Bantuan Kata Sandi'), findsOneWidget);
@@ -191,8 +228,9 @@ void main() {
         await tester.pumpAndSettle();
 
         FlutterError.onError = prevOnError;
-        final overflowErrors =
-            errors.where((e) => e.toString().contains('overflowed')).toList();
+        final overflowErrors = errors
+            .where((e) => e.toString().contains('overflowed'))
+            .toList();
         expect(overflowErrors, isEmpty);
       },
     );
@@ -296,8 +334,9 @@ void main() {
         await tester.pumpAndSettle();
 
         FlutterError.onError = prevOnError;
-        final overflowErrors =
-            errors.where((e) => e.toString().contains('overflowed')).toList();
+        final overflowErrors = errors
+            .where((e) => e.toString().contains('overflowed'))
+            .toList();
         expect(overflowErrors, isEmpty);
       },
     );

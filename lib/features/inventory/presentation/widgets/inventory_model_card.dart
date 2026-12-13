@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../auth/providers/business_provider.dart';
 import '../../../cashier/presentation/widgets/report_shared_widgets.dart';
+import '../../../../core/constants/app_colors.dart';
 import 'inventory_sheet_helpers.dart';
 
 class InventoryModelAssetGroup {
@@ -31,6 +32,8 @@ class InventoryModelCard extends StatelessWidget {
   final ValueChanged<Map<String, dynamic>> onEditProduct;
   final ValueChanged<Map<String, dynamic>>? onDeleteProduct;
   final ValueChanged<int?> onAddUnit;
+  final ValueChanged<int?>? onLoadUnits;
+  final bool isLoadingUnits;
   final ValueChanged<Map<String, dynamic>> onEditUnit;
   final ValueChanged<Map<String, dynamic>> onDeleteUnit;
   final ValueChanged<Map<String, dynamic>> onApproveUnit;
@@ -46,6 +49,8 @@ class InventoryModelCard extends StatelessWidget {
     required this.onEditProduct,
     this.onDeleteProduct,
     required this.onAddUnit,
+    this.onLoadUnits,
+    this.isLoadingUnits = false,
     required this.onEditUnit,
     required this.onDeleteUnit,
     required this.onApproveUnit,
@@ -426,6 +431,9 @@ class InventoryModelCard extends StatelessWidget {
     final dailyRateText = extractModelPrimaryRate(product, tiersOverride: tiers);
     final metadataText = _buildModelMetadata(product);
     final modelId = int.tryParse(product['id']?.toString() ?? '');
+    final unloadedCount = group.totalCount > group.allUnits.length
+        ? group.totalCount - group.allUnits.length
+        : 0;
     final canManageCatalog =
         bizState.isCurrentUserOwner || bizState.currentUserRole == 'admin';
     // Models are business-level; only an id-less orphan group cannot be deleted.
@@ -595,33 +603,78 @@ class InventoryModelCard extends StatelessWidget {
             Container(
               color: const Color(0xFFF8FAFC),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              child: Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Expanded(
-                    child: Text(
-                      'Belum ada unit fisik terdaftar',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: Color(0xFF64748B),
-                      ),
+                  Text(
+                    unloadedCount > 0
+                        ? '$unloadedCount unit terdaftar — belum dimuat'
+                        : 'Belum ada unit fisik terdaftar',
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      color: AppColors.inkSecondary,
                     ),
                   ),
-                  if (bizState.canRegisterUnits)
-                    InkWell(
-                      onTap: () => onAddUnit(modelId),
-                      borderRadius: BorderRadius.circular(6),
-                      child: const Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                        child: Text(
-                          '+ Tambah Unit',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFF0F172A),
+                  if (unloadedCount > 0 && modelId != null ||
+                      bizState.canRegisterUnits) ...[
+                    const SizedBox(height: 4),
+                    Wrap(
+                      spacing: 12,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        if (unloadedCount > 0 && modelId != null)
+                          InkWell(
+                            key: Key('load_units_btn_$modelId'),
+                            onTap: isLoadingUnits
+                                ? null
+                                : () => onLoadUnits?.call(modelId),
+                            borderRadius: BorderRadius.circular(6),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                                vertical: 2,
+                              ),
+                              child: isLoadingUnits
+                                  ? const SizedBox(
+                                      width: 14,
+                                      height: 14,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const Text(
+                                      'Muat unit',
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: AppColors.accent,
+                                      ),
+                                    ),
+                            ),
                           ),
-                        ),
-                      ),
+                        if (bizState.canRegisterUnits)
+                          InkWell(
+                            onTap: () => onAddUnit(modelId),
+                            borderRadius: BorderRadius.circular(6),
+                            child: const Padding(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: 4,
+                                vertical: 2,
+                              ),
+                              child: Text(
+                                '+ Tambah Unit',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xFF0F172A),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
+                  ],
                 ],
               ),
             )

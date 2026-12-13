@@ -34,12 +34,15 @@ class AppConfig {
   static AppEnvironment? debugEnvironmentOverride;
 
   /// Resolves [AppEnvironment] strictly:
-  /// - Production whenever `APP_ENV == 'production'` OR (`APP_ENV.isEmpty && kReleaseMode`).
-  /// - Development whenever `APP_ENV == 'dev'` OR (`APP_ENV.isEmpty && !kReleaseMode`).
+  /// - Release builds are always locked to Production, regardless of `APP_ENV`.
+  /// - Non-release builds honor `APP_ENV=production|dev` and default to Development.
   static AppEnvironment resolveEnvironment({
     String rawEnv = rawAppEnv,
     bool isReleaseMode = kReleaseMode,
   }) {
+    if (isReleaseMode) {
+      return AppEnvironment.production;
+    }
     final normalized = rawEnv.trim().toLowerCase();
     if (normalized == 'production' || normalized == 'prod') {
       return AppEnvironment.production;
@@ -47,9 +50,7 @@ class AppConfig {
     if (normalized == 'dev' || normalized == 'development') {
       return AppEnvironment.development;
     }
-    return isReleaseMode
-        ? AppEnvironment.production
-        : AppEnvironment.development;
+    return AppEnvironment.development;
   }
 
   /// Active application environment.

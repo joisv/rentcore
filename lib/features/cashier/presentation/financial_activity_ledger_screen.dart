@@ -3,12 +3,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/app_colors.dart';
+import '../../../core/network/api_client.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/date_formatter.dart';
 import '../../../core/utils/idempotency_helper.dart';
 import '../../../core/widgets/skeleton_loading.dart';
 import '../../../shared/widgets/rentcore_app_bar.dart';
+import '../../bookings/presentation/rental_queue_actions.dart';
 import '../providers/cashier_provider.dart';
 import 'pos_transaction_detail_sheet.dart';
 
@@ -108,7 +110,7 @@ class _FinancialActivityLedgerScreenState
                 loading: () => const PhysicalUnitsTabSkeleton(count: 5),
                 error: (e, _) => Center(
                   child: Text(
-                    'Gagal memuat buku kas: $e',
+                    'Gagal memuat buku kas: ${ApiClient.extractErrorMessage(e)}',
                     style: const TextStyle(color: AppColors.danger),
                   ),
                 ),
@@ -139,8 +141,13 @@ class _FinancialActivityLedgerScreenState
                     }
                   }
 
-                  // Sort by date descending
+                  // Sort by parsed local timestamp descending
                   ledgerItems.sort((a, b) {
+                    final dtA = DateFormatter.parseLocal(a['transacted_at']);
+                    final dtB = DateFormatter.parseLocal(b['transacted_at']);
+                    if (dtA != null && dtB != null) return dtB.compareTo(dtA);
+                    if (dtB != null) return 1;
+                    if (dtA != null) return -1;
                     final tA = a['transacted_at']?.toString() ?? '';
                     final tB = b['transacted_at']?.toString() ?? '';
                     return tB.compareTo(tA);
@@ -209,6 +216,47 @@ class _FinancialActivityLedgerScreenState
 
                   return Column(
                     children: [
+                      if (expensesAsync.hasError)
+                        Container(
+                          width: double.infinity,
+                          margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.dangerLight,
+                            borderRadius: BorderRadius.circular(AppRadius.control),
+                            border: Border.all(
+                              color: AppColors.danger.withValues(alpha: 0.3),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.warning_amber_rounded,
+                                size: 16,
+                                color: AppColors.danger,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  'Data pengeluaran gagal dimuat: ${ApiClient.extractErrorMessage(expensesAsync.error!)}',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: AppColors.danger,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: () =>
+                                    ref.invalidate(cashierExpensesProvider),
+                                child: const Text('Coba Lagi'),
+                              ),
+                            ],
+                          ),
+                        ),
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16, 12, 16, 2),
                         child: _buildSummaryStrip(ledgerItems),
@@ -444,23 +492,22 @@ class _FinancialActivityLedgerScreenState
                     firstDate: DateTime(2024),
                     lastDate: DateTime.now().add(const Duration(days: 30)),
                   );
-                  if (picked != null) {
-                    final startStr = picked.start.toIso8601String().substring(
-                      0,
-                      10,
-                    );
-                    final endStr = picked.end.toIso8601String().substring(
-                      0,
-                      10,
-                    );
-                    ref
-                        .read(posDateRangeProvider.notifier)
-                        .setDateRange(
-                          label: '$startStr s/d $endStr',
-                          startDate: startStr,
-                          endDate: endStr,
-                        );
-                  }
+                  if (!mounted || picked == null) return;
+                  final startStr = picked.start.toIso8601String().substring(
+                    0,
+                    10,
+                  );
+                  final endStr = picked.end.toIso8601String().substring(
+                    0,
+                    10,
+                  );
+                  ref
+                      .read(posDateRangeProvider.notifier)
+                      .setDateRange(
+                        label: '$startStr s/d $endStr',
+                        startDate: startStr,
+                        endDate: endStr,
+                      );
                 },
               );
             },
@@ -632,9 +679,11 @@ class _FinancialActivityLedgerScreenState
                         attemptKey = null;
 
                         container.invalidate(closingSummaryProvider);
+                        container.invalidate(cashierShiftSummaryProvider);
                         container.invalidate(cashierExpensesProvider);
                         container.invalidate(currentShiftProvider);
                         container.invalidate(currentShiftByBranchProvider);
+                        container.invalidate(shiftHistoryProvider);
 
                         if (ctx.mounted) Navigator.pop(ctx);
                         messenger.showSnackBar(
@@ -651,7 +700,9 @@ class _FinancialActivityLedgerScreenState
                         }
                         messenger.showSnackBar(
                           SnackBar(
-                            content: Text('Gagal membatalkan pengeluaran: $e'),
+                            content: Text(
+                              'Gagal membatalkan pengeluaran: ${ApiClient.extractErrorMessage(e)}',
+                            ),
                             backgroundColor: AppColors.danger,
                           ),
                         );
@@ -710,7 +761,16 @@ class _FinancialActivityLedgerScreenState
             context: context,
             isScrollControlled: true,
             backgroundColor: Colors.transparent,
-            builder: (_) => PosTransactionDetailSheet(booking: item),
+            builder: (_) => PosTransactionDetailSheet(
+              booking: item,
+              onPaymentRequested: (activeBooking) {
+                RentalQueueActions.openPosPaymentModal(
+                  context,
+                  ref,
+                  activeBooking,
+                );
+              },
+            ),
           );
         } else if (isExpense && !isVoid) {
           _showExpenseOptionsDialog(context, item);

@@ -182,7 +182,8 @@ class PrinterNotifier extends Notifier<PrinterState> {
       businessProvider.select((s) => s.activeBusinessId),
       (previous, next) {
         if (previous != next) {
-          syncHasEverConnectedFlag();
+          // Reload business-scoped receipt branding before any save can overwrite it.
+          Future.microtask(() => _init());
         }
       },
     );

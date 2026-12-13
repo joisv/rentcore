@@ -11,6 +11,7 @@ import 'package:sewakasir/features/vouchers/presentation/voucher_detail_dialog.d
 import 'package:sewakasir/features/vouchers/presentation/voucher_form_dialog.dart';
 import 'package:sewakasir/features/vouchers/presentation/voucher_screen.dart';
 import 'package:sewakasir/features/vouchers/providers/voucher_provider.dart';
+import 'package:sewakasir/shared/widgets/airy_filter_pill.dart';
 
 class MockVoucherRepository extends VoucherRepository {
   List<Map<String, dynamic>> mockVouchers = [];
@@ -255,10 +256,10 @@ void main() {
 
       // Verify title & filter chips
       expect(find.text('Voucher Promo'), findsOneWidget);
-      expect(find.widgetWithText(ChoiceChip, 'Semua'), findsOneWidget);
-      expect(find.widgetWithText(ChoiceChip, 'Aktif'), findsOneWidget);
-      expect(find.widgetWithText(ChoiceChip, 'Nonaktif'), findsOneWidget);
-      expect(find.widgetWithText(ChoiceChip, 'Kedaluwarsa'), findsOneWidget);
+      expect(find.widgetWithText(AiryFilterPill, 'Semua'), findsOneWidget);
+      expect(find.widgetWithText(AiryFilterPill, 'Aktif'), findsOneWidget);
+      expect(find.widgetWithText(AiryFilterPill, 'Nonaktif'), findsOneWidget);
+      expect(find.widgetWithText(AiryFilterPill, 'Kedaluwarsa'), findsOneWidget);
 
       // Verify Owner FAB is present (Header button removed to eliminate truncation)
       expect(find.byKey(const Key('create_voucher_header_button')), findsNothing);
@@ -270,6 +271,29 @@ void main() {
       expect(find.text('Semua Cabang'), findsOneWidget);
       expect(find.text('RC-VCR-15'), findsOneWidget);
       expect(find.text('Cetak Slip'), findsNWidgets(2));
+    });
+
+    testWidgets('Empty state no longer renders Terbitkan Voucher Pertama CTA', (tester) async {
+      mockRepo.mockVouchers = [];
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            voucherRepositoryProvider.overrideWithValue(mockRepo),
+            authProvider.overrideWith(() => MockAuthNotifier(isOwner: true)),
+            businessProvider.overrideWith(() => MockBusinessNotifier(isOwner: true)),
+            organizationProvider.overrideWith(() => MockOrganizationNotifier()),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: const VoucherScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Belum ada voucher promo.'), findsOneWidget);
+      expect(find.text('Terbitkan Voucher Pertama'), findsNothing);
     });
 
     testWidgets('Staff sees read-only screen without Buat Voucher FAB or edit controls', (tester) async {
@@ -301,8 +325,8 @@ void main() {
       expect(find.text('Buat Voucher'), findsNothing);
 
       // Staff must NOT see status filter chips
-      expect(find.widgetWithText(ChoiceChip, 'Semua'), findsNothing);
-      expect(find.widgetWithText(ChoiceChip, 'Nonaktif'), findsNothing);
+      expect(find.widgetWithText(AiryFilterPill, 'Semua'), findsNothing);
+      expect(find.widgetWithText(AiryFilterPill, 'Nonaktif'), findsNothing);
 
       // Staff can see active voucher cards and "Cetak Slip"
       expect(find.text('Promo Pelanggan Baru 15%'), findsOneWidget);

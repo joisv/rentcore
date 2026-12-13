@@ -209,7 +209,7 @@ void main() {
   });
 
   group('Strategic 10% Cobalt Blue Placement Across Core UI', () {
-    testWidgets('FloatingCapsuleDock renders #2563EB center + button and active tab icon', (tester) async {
+    testWidgets('FloatingCapsuleDock renders #2563EB center + button and #0F172A active tab icon', (tester) async {
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.lightTheme,
@@ -234,9 +234,9 @@ void main() {
       final addIcon = tester.widget<Icon>(find.byIcon(Icons.add_rounded));
       expect(addIcon.color, const Color(0xFFFFFFFF));
 
-      // Active tab (index 1 -> receipt_long_rounded) is #2563EB; inactive tab (index 0 -> home_outlined) is #64748B
+      // Active tab (index 1 -> receipt_long_rounded) is #0F172A; inactive tab (index 0 -> home_outlined) is #64748B
       final activeIcon = tester.widget<Icon>(find.byIcon(Icons.receipt_long_rounded));
-      expect(activeIcon.color, const Color(0xFF2563EB));
+      expect(activeIcon.color, const Color(0xFF0F172A));
 
       final inactiveIcon = tester.widget<Icon>(find.byIcon(Icons.home_outlined));
       expect(inactiveIcon.color, const Color(0xFF64748B));

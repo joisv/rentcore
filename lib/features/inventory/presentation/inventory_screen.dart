@@ -196,12 +196,63 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
   int _currentAssetPage = 1;
   bool _hasMoreAssets = true;
   bool _isLoadingMoreAssets = false;
+  final Set<int> _loadingModelUnits = <int>{};
+  final Set<int> _loadedModelUnits = <int>{};
 
   void _resetAssetPagination() {
     _extraAssets.clear();
+    _loadingModelUnits.clear();
+    _loadedModelUnits.clear();
     _currentAssetPage = 1;
     _hasMoreAssets = true;
     _isLoadingMoreAssets = false;
+  }
+
+  Future<void> _loadUnitsForModel(int modelId) async {
+    if (_loadingModelUnits.contains(modelId) ||
+        _loadedModelUnits.contains(modelId)) {
+      return;
+    }
+    setState(() => _loadingModelUnits.add(modelId));
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final bizState = ref.read(businessProvider);
+      final units = await ref.read(assetRepositoryProvider).fetchAssetsForModel(
+            modelId,
+            branchId: bizState.activeBranchId,
+            allBranches: bizState.isConsolidated,
+          );
+      if (!mounted) return;
+      setState(() {
+        final seenIds = <dynamic>{};
+        for (final a in _extraAssets) {
+          final id = a['id'];
+          if (id != null) seenIds.add(id);
+        }
+        final baseAssets = ref.read(inventoryListProvider).value ?? [];
+        for (final a in baseAssets) {
+          final id = a['id'];
+          if (id != null) seenIds.add(id);
+        }
+        _extraAssets.addAll(units.where((u) {
+          final id = u['id'];
+          return id == null || seenIds.add(id);
+        }));
+        _loadingModelUnits.remove(modelId);
+        _loadedModelUnits.add(modelId);
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _loadingModelUnits.remove(modelId));
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            ApiClient.extractErrorMessage(e, fallback: 'Gagal memuat unit.'),
+          ),
+          backgroundColor: AppColors.danger,
+        ),
+      );
+    }
   }
 
   Future<void> _onAssetsScroll() async {
@@ -879,7 +930,8 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
         readyCount: readyCount,
         totalCount: totalCount,
       );
-    }).toList();
+    // Archived models stay for history; /products hides them, so never resurrect one from its retired units.
+    }).where((group) => parseBoolFlag(group.model['is_active'], defaultValue: true)).toList();
   }
 
   List<InventoryModelAssetGroup> _filterModelAssetGroups(
@@ -1035,11 +1087,18 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
           }
           final group = filteredGroups[index];
           final isExpanded = _expandedModelKeys.contains(group.groupKey);
+          final cardModelId =
+              int.tryParse(group.model['id']?.toString() ?? '');
           return InventoryModelCard(
             bizState: bizState,
             group: group,
             isExpanded: isExpanded,
             forceExpandAll: hasActiveStatusOrSearch,
+            onLoadUnits: (modelId) {
+              if (modelId != null) _loadUnitsForModel(modelId);
+            },
+            isLoadingUnits: cardModelId != null &&
+                _loadingModelUnits.contains(cardModelId),
             onToggleExpand: () => setState(() {
               if (isExpanded) {
                 _expandedModelKeys.remove(group.groupKey);
@@ -1333,8 +1392,8 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
         ),
         content: Text(
           'Apakah Anda yakin ingin menghapus model "$modelName"?\n\n'
-          'Model hanya dapat dihapus jika tidak memiliki unit terdaftar sama sekali (termasuk unit yang sudah diarsipkan/Retired) dan tidak memiliki riwayat booking.\n\n'
-          'Unit yang memiliki riwayat sewa tidak dapat dihapus permanen, sehingga model yang masih memilikinya juga tidak dapat dihapus.',
+          'Model tidak dapat dihapus selama masih memiliki unit aktif (siap, disewa, perawatan, mutasi, atau menunggu persetujuan).\n\n'
+          'Jika seluruh unit sudah diarsipkan (Retired) atau model memiliki riwayat booking, model akan diarsipkan dan tidak tampil lagi di katalog aktif.',
           style: const TextStyle(
             fontSize: 13,
             height: 1.4,
@@ -1379,14 +1438,16 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                 );
               } catch (e) {
                 if (!mounted) return;
+                final base = ApiClient.extractErrorMessage(
+                  e,
+                  fallback: 'Gagal menghapus model.',
+                );
+                final msg = ApiClient.extractErrorCode(e) == 'MODEL_HAS_UNITS'
+                    ? '$base\nUnit mungkin berada di cabang lain. Buka "Semua Cabang" untuk melihat dan menghapusnya terlebih dahulu.'
+                    : base;
                 messenger.showSnackBar(
                   SnackBar(
-                    content: Text(
-                      ApiClient.extractErrorMessage(
-                        e,
-                        fallback: 'Gagal menghapus model.',
-                      ),
-                    ),
+                    content: Text(msg),
                     backgroundColor: AppColors.danger,
                   ),
                 );

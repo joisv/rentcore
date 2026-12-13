@@ -1011,59 +1011,70 @@ class _ReturnWizardScreenState extends ConsumerState<ReturnWizardScreen> {
 
     if (penaltyAmount > 0 && _payPenaltyNow) {
       if (_isSubmitting) return;
+      final container = ProviderScope.containerOf(context, listen: false);
+      setState(() => _isSubmitting = true);
       _returnIdempotencyKey ??= IdempotencyHelper.generateUuidV4();
-      // 1. Counter settlement: Launch Shared Payment Page FIRST to settle penalty atomically.
-      final result = await Navigator.push<PaymentResult>(
-        context,
-        MaterialPageRoute(
-          builder: (_) => PaymentPage(
-            paymentContext: PaymentContext.penalty(
-              booking: widget.booking,
-              penaltyDue: penaltyAmount,
-              idempotencyKey: _returnIdempotencyKey,
-              extraPayload: {
-                'is_return_workflow': true,
-                'return_payload': payload,
-                'penalty_amount': penaltyAmount,
-                'late_fee': penaltyAmount,
-                'total_penalty': penaltyAmount,
-                if (isApple || isMobile) 'frp_cleared': _accountCleared,
-                if (isApple || isMobile) 'account_removed': _accountCleared,
-              },
+      try {
+        // 1. Counter settlement: Launch Shared Payment Page FIRST to settle penalty atomically.
+        final result = await Navigator.push<PaymentResult>(
+          context,
+          MaterialPageRoute(
+            builder: (_) => PaymentPage(
+              paymentContext: PaymentContext.penalty(
+                booking: widget.booking,
+                penaltyDue: penaltyAmount,
+                idempotencyKey: _returnIdempotencyKey,
+                extraPayload: {
+                  'is_return_workflow': true,
+                  'return_payload': payload,
+                  'penalty_amount': penaltyAmount,
+                  'late_fee': penaltyAmount,
+                  'total_penalty': penaltyAmount,
+                  if (isApple || isMobile) 'frp_cleared': _accountCleared,
+                  if (isApple || isMobile) 'account_removed': _accountCleared,
+                },
+              ),
             ),
           ),
-        ),
-      );
+        );
 
-      // If user aborted/closed with X or payment failed, DO NOT mark as returned!
-      if (result == null || !result.isSuccess) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Pembayaran denda dibatalkan. Pengembalian unit belum diproses.'),
-              backgroundColor: AppColors.warning,
-            ),
-          );
+        // If user aborted/closed with X or payment failed, DO NOT mark as returned!
+        if (result == null || !result.isSuccess) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Pembayaran denda dibatalkan. Pengembalian unit belum diproses.'),
+                backgroundColor: AppColors.warning,
+              ),
+            );
+          }
+          return;
         }
-        return;
+
+        _returnIdempotencyKey = null;
+        // Succeeded: Unit returned and penalty paid atomically in one transaction
+        RentalQueueActions.invalidatePostTransactionProvidersWithContainer(
+          container,
+        );
+        if (!mounted) return;
+
+        _showReturnSuccessDialog(
+          penaltyAmount,
+          true,
+          calculatedPenalty: calculatedPenalty,
+          waivedAmount: waivedAmount,
+          waiveReason: waiveReason,
+        );
+      } finally {
+        if (mounted && _isSubmitting) {
+          setState(() => _isSubmitting = false);
+        }
       }
-
-      _returnIdempotencyKey = null;
-      // Succeeded: Unit returned and penalty paid atomically in one transaction
-      if (!mounted) return;
-      RentalQueueActions.invalidatePostTransactionProviders(ref);
-
-      _showReturnSuccessDialog(
-        penaltyAmount,
-        true,
-        calculatedPenalty: calculatedPenalty,
-        waivedAmount: waivedAmount,
-        waiveReason: waiveReason,
-      );
       return;
     }
 
     // 2. On-time return (penaltyAmount <= 0) OR explicit cashier deferral (_payPenaltyNow == false)
+    final container = ProviderScope.containerOf(context, listen: false);
     setState(() => _isSubmitting = true);
     _returnIdempotencyKey ??= IdempotencyHelper.generateUuidV4();
 
@@ -1075,7 +1086,9 @@ class _ReturnWizardScreenState extends ConsumerState<ReturnWizardScreen> {
         branchId: _bookingBranchId,
       );
       _returnIdempotencyKey = null;
-      RentalQueueActions.invalidatePostTransactionProviders(ref);
+      RentalQueueActions.invalidatePostTransactionProvidersWithContainer(
+        container,
+      );
 
       // Server-persisted penalty is authoritative (client value was only a preview).
       final serverPenalty = inspection['total_penalty'];

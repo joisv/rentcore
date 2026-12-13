@@ -51,10 +51,9 @@ class BulkInventoryImportScreen extends ConsumerStatefulWidget {
 class _BulkInventoryImportScreenState
     extends ConsumerState<BulkInventoryImportScreen> {
   static const String sampleWhatsAppText =
-      'Kamera Sony A7 III - 250rb - 3 unit\n'
-      'Motor Vario 160 - 120rb - MTR-01, MTR-02\n'
-      '3 unit - Tenda Camping 4P - 75rb\n'
-      'Baterai Cadangan - 25rb - 2 pcs (add-on)';
+      'Kamera Sony A7 III - 6j: 100rb, 12j: 175rb, 24j: 250rb - 3 unit\n'
+      'PlayStation 5 - 12j: 90rb, 24j: 150rb - PS5-01, PS5-02\n'
+      'Lensa Sigma 35mm - 100rb - 2 unit';
 
   int _activeTabIndex = 0; // 0 = Tempel Teks WA, 1 = File Excel / CSV
   final TextEditingController _waTextController = TextEditingController();
@@ -950,13 +949,13 @@ class _BulkInventoryImportScreenState
               const SizedBox(width: 8),
               const Expanded(
                 child: Text(
-                  'Format bebas • Mendukung multi-durasi',
+                  'Format: Nama Produk - Tarif (atau 6j: 100rb, 12j: 175rb, 24j: 250rb) - Jumlah/Kode Unit',
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w500,
                     color: Color(0xFF475569),
                   ),
-                  maxLines: 1,
+                  maxLines: 3,
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
@@ -1049,8 +1048,8 @@ class _BulkInventoryImportScreenState
             hintMaxLines: 3,
             hintText:
                 'Contoh:\n'
-                'Kamera Sony A7 III - 250rb - 3 unit\n'
-                'Motor Vario 160: 12 Jam 80rb, 24 Jam 120rb',
+                'Kamera Sony A7 III - 6j: 100rb, 12j: 175rb, 24j: 250rb - 3 unit\n'
+                'Lensa Sigma 35mm - 100rb - 2 unit',
             hintStyle: const TextStyle(
               fontSize: 13,
               color: Color(0xFF94A3B8),
@@ -1530,8 +1529,8 @@ class _BulkInventoryImportScreenState
                 ],
               ),
 
-              // Conditional Multi-Duration Chips (shown only when tiers.length > 1)
-              if (tiers.length > 1) ...[
+              // Conditional multi-rate chips (hidden for a single default 24h tier)
+              if (tiers.length > 1 || tiers.first.durationHours != 24) ...[
                 const SizedBox(height: 10),
                 Wrap(
                   spacing: 6,
@@ -1547,10 +1546,10 @@ class _BulkInventoryImportScreenState
                           vertical: 5,
                         ),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFF8FAFC),
+                          color: AppColors.surface,
                           borderRadius: BorderRadius.circular(8),
                           border: Border.all(
-                            color: const Color(0xFFE2E8F0),
+                            color: AppColors.hairlineBorder,
                             width: 1,
                           ),
                         ),
@@ -1562,7 +1561,7 @@ class _BulkInventoryImportScreenState
                               style: const TextStyle(
                                 fontSize: 11.5,
                                 fontWeight: FontWeight.w600,
-                                color: Color(0xFF0F172A),
+                                color: AppColors.inkPrimary,
                                 fontFeatures: [
                                   FontFeature.tabularFigures(),
                                 ],
@@ -1577,7 +1576,7 @@ class _BulkInventoryImportScreenState
                               child: const Icon(
                                 Icons.close_rounded,
                                 size: 13,
-                                color: Color(0xFF64748B),
+                                color: AppColors.inkMuted,
                               ),
                             ),
                           ],

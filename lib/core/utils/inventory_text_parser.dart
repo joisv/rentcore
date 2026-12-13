@@ -331,7 +331,7 @@ class InventoryTextParser {
 
     // Pattern: "<N> <Jam|Hari|Minggu|Bulan> [:=-]? <Price>" (plus optional trailing comma separator)
     final durationFirstRegex = RegExp(
-      r'\b(\d+)\s*(jam|hr|hours?|hari|days?|minggu|weeks?|bulan|months?)\b\s*[:=\-]?\s*(rp\.?\s*\d+(?:[.,]\d+)*\s*(?:rb|ribu|k|jt|juta)?|\d+(?:[.,]\d+)*\s*(?:rb|ribu|k|jt|juta)|\d{1,3}(?:[.,]\d{3})+|\d{4,})\b\s*,?',
+      r'\b(\d+)\s*(jam|j|hr|hours?|hari|days?|minggu|weeks?|bulan|months?)\b\s*[:=\-]?\s*(rp\.?\s*\d+(?:[.,]\d+)*\s*(?:rb|ribu|k|jt|juta)?|\d+(?:[.,]\d+)*\s*(?:rb|ribu|k|jt|juta)|\d{1,3}(?:[.,]\d{3})+|\d{4,})\b\s*,?',
       caseSensitive: false,
     );
 
@@ -381,6 +381,8 @@ class InventoryTextParser {
     return (value, '$value Jam');
   }
 
+  static const int maxImportUnits = 2000;
+
   /// Parses single-line, multi-tier, or multi-line WhatsApp / Notes text into [BulkImportDraftItem] rows.
   static List<BulkImportDraftItem> parse(String rawText) {
     if (rawText.trim().isEmpty) return [];
@@ -394,11 +396,20 @@ class InventoryTextParser {
         pending = _PendingItemBlock();
         return;
       }
-      results.addAll(pending.toDraftItems());
+      final remaining = maxImportUnits - results.length;
+      if (remaining > 0) {
+        final nextItems = pending.toDraftItems();
+        if (nextItems.length <= remaining) {
+          results.addAll(nextItems);
+        } else {
+          results.addAll(nextItems.take(remaining));
+        }
+      }
       pending = _PendingItemBlock();
     }
 
     for (final rawLine in rawLines) {
+      if (results.length >= maxImportUnits) break;
       if (rawLine.trim().isEmpty) {
         if (pending.isValidItem) {
           flushPending();
@@ -762,7 +773,7 @@ class InventoryTextParser {
 
     return normalized
         .split('|||')
-        .map((s) => s.trim())
+        .map((s) => s.trim().replaceFirst(RegExp(r'^[\-–—]+\s*'), ''))
         .where((s) => s.isNotEmpty)
         .toList();
   }

@@ -1196,7 +1196,13 @@ class _CashierShiftViewState extends ConsumerState<CashierShiftView> {
     final branchPhone = (user?['affiliate']?['phone']?.toString() ??
             bizState.resolvedBranchPhone)
         .trim();
-    final cashierName = user?['name'] ?? 'Kasir Bertugas';
+    final cashierName =
+        (activeShift?['cashier_name'] ??
+                activeShift?['opened_by_name'] ??
+                activeShift?['cashier']?['name'] ??
+                user?['name'] ??
+                'Kasir Bertugas')
+            .toString();
     final totalRev = CurrencyFormatter.parse(data['total_revenue']);
     final totalTx =
         int.tryParse(data['total_transactions']?.toString() ?? '0') ?? 0;
@@ -1216,7 +1222,9 @@ class _CashierShiftViewState extends ConsumerState<CashierShiftView> {
     final shiftNum = activeShift?['shift_number']?.toString();
     final openingFloat = CurrencyFormatter.parse(recon['opening_cash_float']);
     final netCash = CurrencyFormatter.parse(recon['net_cash_revenue']);
-    final cashExpenses = CurrencyFormatter.parse(recon['cash_drawer_expenses']);
+    final cashExpenses = CurrencyFormatter.parse(
+      recon['cash_drawer_expenses'] ?? data['cash_drawer_expenses'],
+    );
     final expectedDrawerCash = recon.containsKey('expected_cash_in_drawer')
         ? CurrencyFormatter.parse(recon['expected_cash_in_drawer'])
         : null;

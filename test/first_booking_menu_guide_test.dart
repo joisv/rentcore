@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,19 +15,42 @@ import 'package:sewakasir/features/auth/providers/business_provider.dart';
 import 'package:sewakasir/features/bookings/data/booking_repository.dart';
 import 'package:sewakasir/features/bookings/presentation/bookings_screen.dart';
 import 'package:sewakasir/features/bookings/providers/booking_provider.dart';
+import 'package:sewakasir/features/home/presentation/home_screen.dart';
 import 'package:sewakasir/features/home/presentation/widgets/home_active_queue_section.dart';
 import 'package:sewakasir/features/home/providers/dashboard_provider.dart';
+import 'package:sewakasir/features/notifications/providers/notification_provider.dart';
+import 'package:sewakasir/features/onboarding/providers/onboarding_provider.dart';
 
 class _FakeAuthNotifier extends AuthNotifier {
+  final int userId;
+  _FakeAuthNotifier({this.userId = 1});
+
   @override
-  AuthState build() => const AuthState(
+  AuthState build() => AuthState(
         isAuthenticated: true,
         user: {
-          'id': 1,
+          'id': userId,
           'name': 'Owner SewaKasir',
-          'email': 'owner@sewakasir.id',
+          'email': 'owner$userId@sewakasir.id',
           'role': 'owner',
         },
+      );
+}
+
+class _SilentNotificationNotifier extends NotificationNotifier {
+  @override
+  NotificationState build() => const NotificationState();
+
+  @override
+  Future<void> fetchUnreadCountOnly() async {}
+}
+
+class _IncompleteChecklistOnboardingNotifier extends OnboardingNotifier {
+  @override
+  OnboardingState build() => const OnboardingState(
+        hasCompletedWalkthrough: true,
+        isChecklistCompleted: false,
+        isChecklistDismissed: false,
       );
 }
 
@@ -441,6 +466,259 @@ void main() {
 
         final prefs = await SharedPreferences.getInstance();
         expect(prefs.getBool(kHasSeenBookingMenuGuideKey), isNull);
+      },
+    );
+
+    testWidgets(
+      '5. Full HomeScreen auto-scrolls below-the-fold booking card ⋮ button into view and resets active queue filter on trigger',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 780);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        SharedPreferences.setMockInitialValues({
+          ScreenTourManager.homeKey: true,
+        });
+
+        final activeBooking = _sampleActiveCard(id: 303);
+        final container = ProviderContainer(
+          overrides: [
+            authProvider.overrideWith(() => _FakeAuthNotifier(userId: 1)),
+            businessProvider.overrideWith(_FakeBusinessNotifier.new),
+            notificationProvider.overrideWith(_SilentNotificationNotifier.new),
+            onboardingProvider.overrideWith(
+              _IncompleteChecklistOnboardingNotifier.new,
+            ),
+            dashboardKpiProvider.overrideWith(
+              (_) async => {
+                'kpi': {
+                  'models_total': 1,
+                  'units_total': 2,
+                  'units_ready': 1,
+                  'active_rentals': 1,
+                  'today_revenue': 200000,
+                  'today_transactions_count': 1,
+                },
+              },
+            ),
+            dashboardQueueBookingsProvider.overrideWith(
+              (_) async => [activeBooking],
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              navigatorObservers: [ScreenTourManager.routeObserver],
+              theme: AppTheme.lightTheme,
+              home: HomeScreen(onNavigateTab: (_) {}),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Confirm the first card's ⋮ button starts below the 780px viewport (behind checklist + KPI grid).
+        final initialMenuRect = tester.getRect(
+          find.byIcon(Icons.more_vert_rounded),
+        );
+        expect(initialMenuRect.bottom, greaterThan(780));
+
+        // Switch Home filter to 'Selesai' (hides the active 'rented' card) before triggering.
+        await tester.ensureVisible(find.text('Selesai'));
+        await tester.tap(find.text('Selesai'));
+        await tester.pumpAndSettle();
+        expect(find.byIcon(Icons.more_vert_rounded), findsNothing);
+
+        // Scroll back to top so the card will again be below the fold when filter resets.
+        await tester.drag(find.byType(SingleChildScrollView).first, const Offset(0, 600));
+        await tester.pumpAndSettle();
+
+        // Trigger first-booking guide -> must reset filter to 'Semua', scroll card into view, and show overlay.
+        container
+            .read(firstBookingMenuGuideProvider.notifier)
+            .trigger(bookingId: 303);
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('spotlight_guide_overlay')), findsOneWidget);
+        expect(find.text('Kelola Transaksi di Sini'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      '6. Recovers after modal bottom sheet pop and AsyncLoading->AsyncData refetch without premature persistence',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 780);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        // Simulate User 1 already saw the guide on this device; User 2 must still see it.
+        SharedPreferences.setMockInitialValues({
+          ScreenTourManager.homeKey: true,
+          kHasSeenBookingMenuGuideKey: true,
+          '${kHasSeenBookingMenuGuideKey}_1': true,
+        });
+
+        final queueCompleter = Completer<List<Map<String, dynamic>>>();
+        final container = ProviderContainer(
+          overrides: [
+            authProvider.overrideWith(() => _FakeAuthNotifier(userId: 2)),
+            businessProvider.overrideWith(_FakeBusinessNotifier.new),
+            notificationProvider.overrideWith(_SilentNotificationNotifier.new),
+            onboardingProvider.overrideWith(
+              _IncompleteChecklistOnboardingNotifier.new,
+            ),
+            dashboardKpiProvider.overrideWith(
+              (_) async => {
+                'kpi': {
+                  'models_total': 1,
+                  'units_total': 1,
+                  'units_ready': 0,
+                  'active_rentals': 1,
+                },
+              },
+            ),
+            dashboardQueueBookingsProvider.overrideWith(
+              (_) => queueCompleter.future,
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        final navKey = GlobalKey<NavigatorState>();
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              navigatorKey: navKey,
+              navigatorObservers: [ScreenTourManager.routeObserver],
+              theme: AppTheme.lightTheme,
+              home: HomeScreen(onNavigateTab: (_) {}),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        // Open a modal bottom sheet (simulating DirectRentalScreen) while queue is still loading.
+        unawaited(
+          showModalBottomSheet<void>(
+            context: navKey.currentContext!,
+            builder: (_) => const SizedBox(height: 300, child: Text('Booking Sheet')),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 350));
+
+        // Trigger guide while modal is still open & queue is AsyncLoading -> must NOT show or mark seen.
+        container
+            .read(firstBookingMenuGuideProvider.notifier)
+            .trigger(bookingId: 404);
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(find.byKey(const Key('spotlight_guide_overlay')), findsNothing);
+        var prefs = await SharedPreferences.getInstance();
+        expect(prefs.getBool('${kHasSeenBookingMenuGuideKey}_2'), isNull);
+
+        // Pop the modal bottom sheet -> RouteObserver.didPop fires; queue is still loading.
+        navKey.currentState!.pop();
+        await tester.pump(const Duration(milliseconds: 350));
+        expect(find.byKey(const Key('spotlight_guide_overlay')), findsNothing);
+
+        // Now network finishes (AsyncLoading -> AsyncData) -> guide must scroll into view & appear for User 2!
+        queueCompleter.complete([_sampleActiveCard(id: 404)]);
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('spotlight_guide_overlay')), findsOneWidget);
+        expect(find.text('Kelola Transaksi di Sini'), findsOneWidget);
+
+        // Dismiss -> persists User 2 key.
+        await tester.tap(find.byKey(const Key('spotlight_guide_dismiss_button')));
+        await tester.pumpAndSettle();
+        prefs = await SharedPreferences.getInstance();
+        expect(prefs.getBool('${kHasSeenBookingMenuGuideKey}_2'), isTrue);
+      },
+    );
+
+    testWidgets(
+      '7. Recovers via RouteObserver.didPop when queue already finished loading before modal bottom sheet popped',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 780);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        SharedPreferences.setMockInitialValues({
+          ScreenTourManager.homeKey: true,
+        });
+
+        final container = ProviderContainer(
+          overrides: [
+            authProvider.overrideWith(() => _FakeAuthNotifier(userId: 3)),
+            businessProvider.overrideWith(_FakeBusinessNotifier.new),
+            notificationProvider.overrideWith(_SilentNotificationNotifier.new),
+            onboardingProvider.overrideWith(
+              _IncompleteChecklistOnboardingNotifier.new,
+            ),
+            dashboardKpiProvider.overrideWith(
+              (_) async => {
+                'kpi': {
+                  'models_total': 1,
+                  'units_total': 1,
+                  'units_ready': 0,
+                  'active_rentals': 1,
+                },
+              },
+            ),
+            dashboardQueueBookingsProvider.overrideWith(
+              (_) async => [_sampleActiveCard(id: 505)],
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        final navKey = GlobalKey<NavigatorState>();
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              navigatorKey: navKey,
+              navigatorObservers: [ScreenTourManager.routeObserver],
+              theme: AppTheme.lightTheme,
+              home: HomeScreen(onNavigateTab: (_) {}),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Modal bottom sheet is open over already-loaded HomeScreen (paid flow).
+        unawaited(
+          showModalBottomSheet<void>(
+            context: navKey.currentContext!,
+            builder: (_) => const SizedBox(height: 300, child: Text('Booking Sheet')),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Even if trigger fires while modal is still current, it must NOT show over the modal...
+        container
+            .read(firstBookingMenuGuideProvider.notifier)
+            .trigger(bookingId: 505);
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('spotlight_guide_overlay')), findsNothing);
+
+        // ...and as soon as the modal pops, RouteObserver visibility listener retries and shows it!
+        navKey.currentState!.pop();
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('spotlight_guide_overlay')), findsOneWidget);
+        expect(find.text('Kelola Transaksi di Sini'), findsOneWidget);
       },
     );
   });

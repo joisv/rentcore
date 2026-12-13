@@ -94,6 +94,38 @@ class AssetRepository {
     }
   }
 
+  /// Fetches every unit of a single model (unpaginated) so a card whose units
+  /// fell off the global 20-per-page asset list can still be shown and managed.
+  Future<List<Map<String, dynamic>>> fetchAssetsForModel(
+    int modelId, {
+    int? branchId,
+    bool allBranches = false,
+    CancelToken? cancelToken,
+  }) async {
+    final queryParams = <String, dynamic>{
+      'model_id': modelId,
+      'all': 1,
+    };
+    if (branchId != null) queryParams['branch_id'] = branchId;
+    if (allBranches) queryParams['all_branches'] = 1;
+
+    final response = await _dio.get(
+      ApiConstants.assets,
+      queryParameters: queryParams,
+      options: _branchOverrideOptions(branchId: branchId, allBranches: allBranches),
+      cancelToken: cancelToken,
+    );
+    final data = response.data;
+    final items = _extractList(
+      data is Map && data.containsKey('data') ? data['data'] : data,
+    );
+    final seenIds = <dynamic>{};
+    return items.where((item) {
+      final id = item['id'];
+      return id == null || seenIds.add(id);
+    }).toList();
+  }
+
   Future<PaginatedResult<Map<String, dynamic>>> fetchAssetsPaginated({
     String? status,
     String? search,
