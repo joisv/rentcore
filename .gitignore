@@ -61,3 +61,8 @@ graphify-out/
 *.apk
 test_dio*.dart
 opencode.json
+
+# Android release signing secrets
+android/key.properties
+*.jks
+*.keystore
