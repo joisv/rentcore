@@ -11,11 +11,47 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/utils/legal_links.dart';
 import '../../../shared/widgets/airy_settings_widgets.dart';
-import '../../../shared/widgets/brand_logo.dart';
 import '../providers/auth_provider.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
+
+  @visibleForTesting
+  static String? extractGoogleSignInErrorCode(Object error) {
+    final text = error is PlatformException
+        ? '${error.code} ${error.message ?? ''} ${error.details ?? ''}'
+        : error.toString();
+    final apiMatch = RegExp(r'ApiException:\s*(\d+)').firstMatch(text);
+    if (apiMatch != null) return apiMatch.group(1);
+    if (error is PlatformException) {
+      final code = error.code.trim();
+      if (code.isNotEmpty) return code;
+    }
+    return null;
+  }
+
+  @visibleForTesting
+  static bool isGoogleSignInCancelled(Object error) {
+    final code = extractGoogleSignInErrorCode(error)?.toLowerCase();
+    return code == '12501' ||
+        code == 'sign_in_canceled' ||
+        code == 'sign_in_cancelled';
+  }
+
+  @visibleForTesting
+  static String formatGoogleSignInReleaseError(Object error) {
+    final code = extractGoogleSignInErrorCode(error);
+    if (code == '10' || code == '12500') {
+      return 'Konfigurasi autentikasi Google belum sesuai (Kode: $code). Hubungi tim dukungan atau masuk dengan email dan kata sandi.';
+    }
+    if (code == '7' || code == 'network_error') {
+      return 'Koneksi internet bermasalah saat autentikasi Google (Kode: $code). Periksa jaringan Anda lalu coba lagi.';
+    }
+    if (code != null && code.isNotEmpty) {
+      return 'Autentikasi Google gagal (Kode: $code). Silakan coba lagi atau masuk dengan email dan kata sandi.';
+    }
+    return 'Autentikasi Google gagal. Silakan coba lagi atau masuk dengan email dan kata sandi.';
+  }
 
   @override
   ConsumerState<LoginScreen> createState() => _LoginScreenState();
@@ -26,6 +62,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
   bool _isDemoExpanded = true;
+  bool _isGoogleSigningIn = false;
 
   @override
   void dispose() {
@@ -69,38 +106,35 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       return ApiConstants.googleServerClientId.trim();
     }
     final prefs = await SharedPreferences.getInstance();
-    final custom = prefs.getString('google_server_client_id');
-    if (custom != null && custom.trim().isNotEmpty) {
-      if (custom.contains('8uqr0atc9aiojvg8g3bubj0m609ko1ar')) {
-        await prefs.setString(
-          'google_server_client_id',
-          ApiConstants.googleServerClientId,
-        );
-        return ApiConstants.googleServerClientId;
-      }
-      return custom.trim();
+    final custom = prefs.getString('google_server_client_id')?.trim();
+    if (custom != null && custom.isNotEmpty) {
+      return custom;
     }
     return ApiConstants.googleServerClientId.trim();
   }
 
   Future<void> _handleGoogleSignIn() async {
-    final serverClientId = await _getEffectiveServerClientId();
-    if (serverClientId.isEmpty) {
-      if (!mounted) return;
-      if (_isDevelopmentMode) {
-        _showConfigGoogleClientIdDialog();
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Konfigurasi Google Sign-In belum tersedia.'),
-            backgroundColor: AppColors.danger,
-          ),
-        );
-      }
-      return;
-    }
+    if (_isGoogleSigningIn) return;
+    setState(() => _isGoogleSigningIn = true);
+    var serverClientId = ApiConstants.googleServerClientId.trim();
 
     try {
+      serverClientId = await _getEffectiveServerClientId();
+      if (serverClientId.isEmpty) {
+        if (!mounted) return;
+        if (_isDevelopmentMode) {
+          _showConfigGoogleClientIdDialog();
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Konfigurasi Google Sign-In belum tersedia.'),
+              backgroundColor: AppColors.danger,
+            ),
+          );
+        }
+        return;
+      }
+
       final googleSignIn = GoogleSignIn(
         serverClientId: serverClientId,
         scopes: ['email', 'profile'],
@@ -131,8 +165,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       '1. Pastikan Web Client ID yang digunakan ($serverClientId) benar dari menu Credentials > OAuth 2.0 Client IDs > Web application.\n'
                       '2. Pastikan Android Client ID sudah dibuat dengan:\n'
                       '   - Package name: id.sewakasir.mobile\n'
-                      '   - SHA-1: 98:8C:86:65:AA:EF:A8:F8:57:E2:F0:89:E1:1C:E1:D3:BD:7B:96:D6'
-                : 'Autentikasi Google belum dapat diproses saat ini. Silakan coba lagi atau masuk menggunakan email dan kata sandi.',
+                      '   - Debug SHA-1: 98:8C:86:65:AA:EF:A8:F8:57:E2:F0:89:E1:1C:E1:D3:BD:7B:96:D6\n'
+                      '   - Release Upload SHA-1: 78:BD:2E:CA:9B:D4:B1:63:C5:FB:F5:39:E0:87:22:61:D6:C4:6F:9B (atau Play App Signing SHA-1)'
+                : 'Autentikasi Google belum dapat diproses saat ini (Kode: NO_ID_TOKEN). Silakan coba lagi atau masuk menggunakan email dan kata sandi.',
           );
         }
         return;
@@ -159,11 +194,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         );
       }
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || LoginScreen.isGoogleSignInCancelled(e)) return;
       final errorStr = e.toString();
+      final errorCode = LoginScreen.extractGoogleSignInErrorCode(e);
       if (kDebugMode &&
           _isDevelopmentMode &&
-          (errorStr.contains('ApiException: 10') || errorStr.contains('10:'))) {
+          (errorCode == '10' || errorStr.contains('10:'))) {
         _showDiagnosticErrorDialog(
           title: 'Google Sign-In Error 10 (DEVELOPER_ERROR)',
           message:
@@ -171,7 +207,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               'Pastikan di Google Cloud Console:\n'
               '1. Android Client ID terdaftar:\n'
               '   Package: id.sewakasir.mobile\n'
-              '   SHA-1: 98:8C:86:65:AA:EF:A8:F8:57:E2:F0:89:E1:1C:E1:D3:BD:7B:96:D6\n'
+              '   Debug SHA-1: 98:8C:86:65:AA:EF:A8:F8:57:E2:F0:89:E1:1C:E1:D3:BD:7B:96:D6\n'
+              '   Release Upload SHA-1: 78:BD:2E:CA:9B:D4:B1:63:C5:FB:F5:39:E0:87:22:61:D6:C4:6F:9B\n'
               '2. Web Client ID terdaftar & cocok dengan serverClientId:\n'
               '   $serverClientId\n'
               '3. OAuth consent screen sudah diatur dan menyertakan akun Google uji coba sebagai Test User (jika status masih Testing).',
@@ -183,8 +220,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               ? errorStr
                     .replaceAll('Exception: ', '')
                     .replaceAll('PlatformException(', '')
-              : 'Autentikasi Google gagal. Periksa koneksi internet Anda lalu coba lagi.',
+              : LoginScreen.formatGoogleSignInReleaseError(e),
         );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isGoogleSigningIn = false);
       }
     }
   }
@@ -754,291 +795,287 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       child: Scaffold(
         backgroundColor: const Color(0xFFFFFFFF),
         body: SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (isDevelopment) ...[
-                  _buildDevTopBar(context),
-                  const SizedBox(height: 16),
-                ] else
-                  const SizedBox(height: 24),
+          child: LayoutBuilder(
+            builder: (context, constraints) => SingleChildScrollView(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 24,
+                      vertical: 24,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (isDevelopment) ...[
+                          _buildDevTopBar(context),
+                          const SizedBox(height: 16),
+                        ],
 
-                // Crisp Brand Header (same logo as the splash screen)
-                const Center(child: BrandLogo()),
-                const SizedBox(height: 18),
-                const Text(
-                  'SEWAKASIR',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1.8,
-                    color: Color(0xFF0F172A),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                const Text(
-                  'Sistem Kasir & Pencatatan Semua Bisnis Sewa',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w400,
-                    color: Color(0xFF64748B),
-                  ),
-                ),
-                const SizedBox(height: 32),
-
-                // Borderless Airy Minimalist Form
-                airyFieldLabel('Email'),
-                const SizedBox(height: 6),
-                TextField(
-                  key: const Key('login_email_field'),
-                  controller: _emailController,
-                  keyboardType: TextInputType.emailAddress,
-                  textInputAction: TextInputAction.next,
-                  style: const TextStyle(
-                    fontSize: 14.5,
-                    color: Color(0xFF0F172A),
-                    fontWeight: FontWeight.w500,
-                  ),
-                  decoration: airyInputDecoration(
-                    hintText: 'nama@usaha.com',
-                    prefixIcon: const Icon(
-                      Icons.alternate_email_rounded,
-                      size: 20,
-                      color: Color(0xFF64748B),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                airyFieldLabel('Kata Sandi'),
-                const SizedBox(height: 6),
-                TextField(
-                  key: const Key('login_password_field'),
-                  controller: _passwordController,
-                  obscureText: _obscurePassword,
-                  textInputAction: TextInputAction.done,
-                  onSubmitted: (_) => _login(),
-                  style: const TextStyle(
-                    fontSize: 14.5,
-                    color: Color(0xFF0F172A),
-                    fontWeight: FontWeight.w500,
-                  ),
-                  decoration: airyInputDecoration(
-                    hintText: 'Masukkan kata sandi',
-                    prefixIcon: const Icon(
-                      Icons.lock_outline_rounded,
-                      size: 20,
-                      color: Color(0xFF64748B),
-                    ),
-                    suffixIcon: IconButton(
-                      key: const Key('login_password_visibility_toggle'),
-                      icon: Icon(
-                        _obscurePassword
-                            ? Icons.visibility_off_outlined
-                            : Icons.visibility_outlined,
-                        size: 20,
-                        color: const Color(0xFF64748B),
-                      ),
-                      onPressed: () {
-                        setState(() {
-                          _obscurePassword = !_obscurePassword;
-                        });
-                      },
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: InkWell(
-                    key: const Key('login_forgot_password_button'),
-                    borderRadius: BorderRadius.circular(6),
-                    onTap: _showForgotPasswordSheet,
-                    child: const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-                      child: Text(
-                        'Lupa Kata Sandi?',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                          color: Color(0xFF475569),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 18),
-
-                // Primary Sign-In CTA
-                SizedBox(
-                  height: 48,
-                  child: ElevatedButton(
-                    key: const Key('login_submit_button'),
-                    onPressed: authState.isLoading ? null : _login,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF0F172A),
-                      disabledBackgroundColor: const Color(0xFF0F172A)
-                          .withValues(alpha: 0.65),
-                      foregroundColor: Colors.white,
-                      elevation: 0,
-                      minimumSize: const Size(double.infinity, 48),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    child: authState.isLoading
-                        ? const SizedBox(
-                            height: 20,
-                            width: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2.2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : const Text(
-                            'Masuk',
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w600,
-                              color: Colors.white,
-                            ),
-                          ),
-                  ),
-                ),
-                const SizedBox(height: 20),
-
-                // Hairline Divider
-                const Row(
-                  children: [
-                    Expanded(
-                      child: Divider(
-                        height: 1,
-                        thickness: 1,
-                        color: Color(0xFFF1F5F9),
-                      ),
-                    ),
-                    Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 14),
-                      child: Text(
-                        'atau',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                          color: Color(0xFF94A3B8),
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      child: Divider(
-                        height: 1,
-                        thickness: 1,
-                        color: Color(0xFFF1F5F9),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 20),
-
-                // Google Sign-In Secondary CTA
-                SizedBox(
-                  height: 48,
-                  child: OutlinedButton.icon(
-                    key: const Key('login_google_button'),
-                    onPressed: authState.isLoading ? null : _handleGoogleSignIn,
-                    icon: const Icon(
-                      Icons.g_mobiledata_rounded,
-                      size: 24,
-                      color: Color(0xFF0F172A),
-                    ),
-                    label: const Text(
-                      'Masuk dengan Google',
-                      style: TextStyle(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w600,
-                        color: Color(0xFF0F172A),
-                      ),
-                    ),
-                    style: OutlinedButton.styleFrom(
-                      backgroundColor: const Color(0xFFFFFFFF),
-                      side: const BorderSide(
-                        color: Color(0xFFE2E8F0),
-                        width: 1,
-                      ),
-                      elevation: 0,
-                      minimumSize: const Size(double.infinity, 48),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 24),
-
-                // Registration Footer
-                Wrap(
-                  alignment: WrapAlignment.center,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 4,
-                  children: [
-                    const Text(
-                      'Belum punya akun usaha?',
-                      style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
-                    ),
-                    InkWell(
-                      key: const Key('login_register_button'),
-                      borderRadius: BorderRadius.circular(6),
-                      onTap: _showRegistrationOnboardingSheet,
-                      child: const Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: 4,
-                          vertical: 4,
-                        ),
-                        child: Text(
-                          'Daftar Gratis',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
+                        // Borderless Airy Minimalist Form
+                        airyFieldLabel('Email'),
+                        const SizedBox(height: 6),
+                        TextField(
+                          key: const Key('login_email_field'),
+                          controller: _emailController,
+                          keyboardType: TextInputType.emailAddress,
+                          textInputAction: TextInputAction.next,
+                          style: const TextStyle(
+                            fontSize: 14.5,
                             color: Color(0xFF0F172A),
+                            fontWeight: FontWeight.w500,
+                          ),
+                          decoration: airyInputDecoration(
+                            hintText: 'nama@usaha.com',
+                            prefixIcon: const Icon(
+                              Icons.alternate_email_rounded,
+                              size: 20,
+                              color: Color(0xFF64748B),
+                            ),
                           ),
                         ),
-                      ),
-                    ),
-                  ],
-                ),
+                        const SizedBox(height: 16),
+                        airyFieldLabel('Kata Sandi'),
+                        const SizedBox(height: 6),
+                        TextField(
+                          key: const Key('login_password_field'),
+                          controller: _passwordController,
+                          obscureText: _obscurePassword,
+                          textInputAction: TextInputAction.done,
+                          onSubmitted: (_) => _login(),
+                          style: const TextStyle(
+                            fontSize: 14.5,
+                            color: Color(0xFF0F172A),
+                            fontWeight: FontWeight.w500,
+                          ),
+                          decoration: airyInputDecoration(
+                            hintText: 'Masukkan kata sandi',
+                            prefixIcon: const Icon(
+                              Icons.lock_outline_rounded,
+                              size: 20,
+                              color: Color(0xFF64748B),
+                            ),
+                            suffixIcon: IconButton(
+                              key: const Key(
+                                'login_password_visibility_toggle',
+                              ),
+                              icon: Icon(
+                                _obscurePassword
+                                    ? Icons.visibility_off_outlined
+                                    : Icons.visibility_outlined,
+                                size: 20,
+                                color: const Color(0xFF64748B),
+                              ),
+                              onPressed: () {
+                                setState(() {
+                                  _obscurePassword = !_obscurePassword;
+                                });
+                              },
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: InkWell(
+                            key: const Key('login_forgot_password_button'),
+                            borderRadius: BorderRadius.circular(6),
+                            onTap: _showForgotPasswordSheet,
+                            child: const Padding(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: 4,
+                                vertical: 4,
+                              ),
+                              child: Text(
+                                'Lupa Kata Sandi?',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xFF475569),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 18),
 
-                if (kDebugMode && isDevelopment) ...[
-                  const SizedBox(height: 24),
-                  _buildDemoSection(),
-                ],
+                        // Primary Sign-In CTA
+                        SizedBox(
+                          height: 48,
+                          child: ElevatedButton(
+                            key: const Key('login_submit_button'),
+                            onPressed: authState.isLoading ? null : _login,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF0F172A),
+                              disabledBackgroundColor: const Color(0xFF0F172A)
+                                  .withValues(alpha: 0.65),
+                              foregroundColor: Colors.white,
+                              elevation: 0,
+                              minimumSize: const Size(double.infinity, 48),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                            child: authState.isLoading
+                                ? const SizedBox(
+                                    height: 20,
+                                    width: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2.2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : const Text(
+                                    'Masuk',
+                                    style: TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w600,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                          ),
+                        ),
+                        const SizedBox(height: 20),
 
-                const SizedBox(height: 16),
-                Center(
-                  child: TextButton.icon(
-                    key: const Key('login_privacy_policy_button'),
-                    onPressed: () => LegalLinks.openExternal(
-                      context,
-                      LegalLinks.privacyPolicyUri,
-                    ),
-                    icon: const Icon(
-                      Icons.privacy_tip_outlined,
-                      size: 15,
-                      color: Color(0xFF64748B),
-                    ),
-                    label: const Text(
-                      'Kebijakan Privasi',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: Color(0xFF64748B),
-                        decoration: TextDecoration.underline,
-                      ),
+                        // Hairline Divider
+                        const Row(
+                          children: [
+                            Expanded(
+                              child: Divider(
+                                height: 1,
+                                thickness: 1,
+                                color: Color(0xFFF1F5F9),
+                              ),
+                            ),
+                            Padding(
+                              padding: EdgeInsets.symmetric(horizontal: 14),
+                              child: Text(
+                                'atau',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w500,
+                                  color: Color(0xFF94A3B8),
+                                ),
+                              ),
+                            ),
+                            Expanded(
+                              child: Divider(
+                                height: 1,
+                                thickness: 1,
+                                color: Color(0xFFF1F5F9),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 20),
+
+                        // Google Sign-In Secondary CTA
+                        SizedBox(
+                          height: 48,
+                          child: OutlinedButton.icon(
+                            key: const Key('login_google_button'),
+                            onPressed: (authState.isLoading || _isGoogleSigningIn)
+                                ? null
+                                : _handleGoogleSignIn,
+                            icon: const Icon(
+                              Icons.g_mobiledata_rounded,
+                              size: 24,
+                              color: Color(0xFF0F172A),
+                            ),
+                            label: const Text(
+                              'Masuk dengan Google',
+                              style: TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF0F172A),
+                              ),
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              backgroundColor: const Color(0xFFFFFFFF),
+                              side: const BorderSide(
+                                color: Color(0xFFE2E8F0),
+                                width: 1,
+                              ),
+                              elevation: 0,
+                              minimumSize: const Size(double.infinity, 48),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 24),
+
+                        // Registration Footer
+                        Wrap(
+                          alignment: WrapAlignment.center,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 4,
+                          children: [
+                            const Text(
+                              'Belum punya akun usaha?',
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: Color(0xFF64748B),
+                              ),
+                            ),
+                            InkWell(
+                              key: const Key('login_register_button'),
+                              borderRadius: BorderRadius.circular(6),
+                              onTap: _showRegistrationOnboardingSheet,
+                              child: const Padding(
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: 4,
+                                  vertical: 4,
+                                ),
+                                child: Text(
+                                  'Daftar Gratis',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: Color(0xFF0F172A),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+
+                        if (kDebugMode && isDevelopment) ...[
+                          const SizedBox(height: 24),
+                          _buildDemoSection(),
+                        ],
+
+                        const SizedBox(height: 16),
+                        Center(
+                          child: TextButton.icon(
+                            key: const Key('login_privacy_policy_button'),
+                            onPressed: () => LegalLinks.openExternal(
+                              context,
+                              LegalLinks.privacyPolicyUri,
+                            ),
+                            icon: const Icon(
+                              Icons.privacy_tip_outlined,
+                              size: 15,
+                              color: Color(0xFF64748B),
+                            ),
+                            label: const Text(
+                              'Kebijakan Privasi',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF64748B),
+                                decoration: TextDecoration.underline,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
-              ],
+              ),
             ),
           ),
         ),

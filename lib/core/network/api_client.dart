@@ -164,10 +164,18 @@ class ApiException implements Exception {
       case 502:
       case 503:
       case 504:
+        final errorCode = _extractErrorCode(payloadMap);
+        final msg = errorCode == 'GOOGLE_AUTH_NOT_CONFIGURED' &&
+                payloadMap != null
+            ? ApiClient.extractMessageFromResponseData(
+                payloadMap,
+                fallback: serverErrorMessage,
+              )
+            : serverErrorMessage;
         return ApiException(
-          message: serverErrorMessage,
+          message: msg,
           statusCode: statusCode,
-          errorCode: _extractErrorCode(payloadMap),
+          errorCode: errorCode,
           type: error.type,
           originalError: error,
         );
