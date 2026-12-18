@@ -19,6 +19,9 @@ import 'package:sewakasir/features/vouchers/providers/voucher_provider.dart';
 class _FakeAuthRepository extends AuthRepository {
   String? currentUserEmail;
   bool isLoggedOut = true;
+  int googleSignInCalls = 0;
+
+  _FakeAuthRepository({super.googleSignOut});
 
   final Map<String, List<Map<String, dynamic>>> userBusinesses = {
     'user.a@rentcore.id': [
@@ -79,6 +82,15 @@ class _FakeAuthRepository extends AuthRepository {
   }
 
   @override
+  Future<Map<String, dynamic>> googleSignIn({required String idToken}) async {
+    googleSignInCalls++;
+    final email = idToken.contains('beta')
+        ? 'user.b@rentcore.id'
+        : 'user.a@rentcore.id';
+    return login(email, 'google_oauth');
+  }
+
+  @override
   Future<List<dynamic>> fetchBusinesses() async {
     if (isLoggedOut || currentUserEmail == null) return [];
     return userBusinesses[currentUserEmail] ?? [];
@@ -88,16 +100,7 @@ class _FakeAuthRepository extends AuthRepository {
   Future<void> logout() async {
     isLoggedOut = true;
     currentUserEmail = null;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove('active_business_id');
-    await prefs.remove('active_business_name');
-    await prefs.remove('active_branch_id');
-    await prefs.remove('branch_name');
-    await prefs.remove('branch_code');
-    await prefs.remove('user_name');
-    await prefs.remove('user_role');
-    await prefs.remove('user_email');
-    await prefs.remove('user_avatar');
+    await super.logout();
   }
 }
 
@@ -339,6 +342,51 @@ void main() {
       expect(bizStateB.activeBusinessId, 102);
       expect(bizStateB.activeBusinessName, 'Tenant Beta Store');
       expect(bizStateB.activeBranchId, 202);
+    });
+
+    test('Google Sign-In -> Logout (triggers Google SDK signOut) -> Google re-login reloads account cleanly', () async {
+      var googleSdkSignOutCalls = 0;
+      final fakeAuthRepo = _FakeAuthRepository(
+        googleSignOut: () async {
+          googleSdkSignOutCalls++;
+        },
+      );
+
+      final container = ProviderContainer(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(fakeAuthRepo),
+          dashboardRepositoryProvider.overrideWithValue(_FakeDashboardRepository()),
+          assetRepositoryProvider.overrideWithValue(_FakeAssetRepository()),
+          bookingRepositoryProvider.overrideWithValue(_FakeBookingRepository()),
+          voucherRepositoryProvider.overrideWithValue(_FakeVoucherRepository()),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final authNotifier = container.read(authProvider.notifier);
+
+      // 1. Initial Google Sign-In
+      final firstSignIn = await authNotifier.googleSignIn(idToken: 'fake_google_id_token_alpha');
+      expect(firstSignIn, isTrue);
+      expect(container.read(authProvider).isAuthenticated, isTrue);
+      expect(container.read(authProvider).user?['email'], 'user.a@rentcore.id');
+      expect(container.read(businessProvider).activeBusinessId, 101);
+
+      // 2. Logout must invoke Google SDK signOut once and clear local tenant state
+      await authNotifier.logout();
+      expect(googleSdkSignOutCalls, 1);
+      expect(container.read(authProvider).isAuthenticated, isFalse);
+      expect(container.read(businessProvider).activeBusinessId, isNull);
+
+      // 3. Immediate Google re-login reloads full tenant & dashboard context cleanly
+      final secondSignIn = await authNotifier.googleSignIn(idToken: 'fake_google_id_token_alpha');
+      expect(secondSignIn, isTrue);
+      expect(fakeAuthRepo.googleSignInCalls, 2);
+      expect(container.read(authProvider).isAuthenticated, isTrue);
+      expect(container.read(businessProvider).activeBusinessId, 101);
+      expect(container.read(businessProvider).activeBranchId, 201);
+      final kpi = await container.read(dashboardKpiProvider.future);
+      expect(kpi['stats']['total_units'], 15);
     });
   });
 }

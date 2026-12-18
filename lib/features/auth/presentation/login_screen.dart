@@ -2,7 +2,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:google_sign_in/google_sign_in.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/config/app_config.dart';
@@ -11,6 +10,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/utils/legal_links.dart';
 import '../../../shared/widgets/airy_settings_widgets.dart';
+import '../data/auth_repository.dart';
 import '../providers/auth_provider.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -135,14 +135,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         return;
       }
 
-      final googleSignIn = GoogleSignIn(
+      final googleSignIn = AuthRepository.sharedGoogleSignIn(
         serverClientId: serverClientId,
-        scopes: ['email', 'profile'],
       );
 
-      // Sign out cached account locally to guarantee account picker shows on every attempt
+      // Logout already signs out the SDK; only clear a lingering Google session
+      // (e.g. after a prior backend 403/409 rejection) so the account picker opens.
       try {
-        await googleSignIn.signOut();
+        if (await googleSignIn.isSignedIn()) {
+          await googleSignIn.signOut().timeout(const Duration(seconds: 2));
+        }
       } catch (_) {}
 
       final account = await googleSignIn.signIn();
@@ -166,7 +168,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       '2. Pastikan Android Client ID sudah dibuat dengan:\n'
                       '   - Package name: id.sewakasir.mobile\n'
                       '   - Debug SHA-1: 98:8C:86:65:AA:EF:A8:F8:57:E2:F0:89:E1:1C:E1:D3:BD:7B:96:D6\n'
-                      '   - Release Upload SHA-1: 78:BD:2E:CA:9B:D4:B1:63:C5:FB:F5:39:E0:87:22:61:D6:C4:6F:9B (atau Play App Signing SHA-1)'
+                      '   - Release Upload SHA-1: 78:BD:2E:CA:9B:D4:B1:63:C5:FB:F5:39:E0:87:22:61:D6:C4:6F:9B\n'
+                      '   - Play App Signing SHA-1: 26:8D:40:81:23:4E:00:26:CC:A5:1E:CD:C2:98:6D:CE:F3:B3:EF:C3'
                 : 'Autentikasi Google belum dapat diproses saat ini (Kode: NO_ID_TOKEN). Silakan coba lagi atau masuk menggunakan email dan kata sandi.',
           );
         }
@@ -175,12 +178,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
       final success = await ref
           .read(authProvider.notifier)
-          .googleSignIn(
-            idToken: idToken,
-            email: account.email,
-            name: account.displayName,
-            avatarUrl: account.photoUrl,
-          );
+          .googleSignIn(idToken: idToken);
 
       if (!success && mounted) {
         final error =
@@ -209,6 +207,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               '   Package: id.sewakasir.mobile\n'
               '   Debug SHA-1: 98:8C:86:65:AA:EF:A8:F8:57:E2:F0:89:E1:1C:E1:D3:BD:7B:96:D6\n'
               '   Release Upload SHA-1: 78:BD:2E:CA:9B:D4:B1:63:C5:FB:F5:39:E0:87:22:61:D6:C4:6F:9B\n'
+              '   Play App Signing SHA-1: 26:8D:40:81:23:4E:00:26:CC:A5:1E:CD:C2:98:6D:CE:F3:B3:EF:C3\n'
               '2. Web Client ID terdaftar & cocok dengan serverClientId:\n'
               '   $serverClientId\n'
               '3. OAuth consent screen sudah diatur dan menyertakan akun Google uji coba sebagai Test User (jika status masih Testing).',

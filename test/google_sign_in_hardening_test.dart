@@ -16,6 +16,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     FlutterSecureStorage.setMockInitialValues({});
     SecureTokenStorage().resetCache();
+    AuthRepository.resetSharedGoogleSignIn();
   });
 
   group('Google Sign-In error code parsing & release formatting', () {
@@ -145,16 +146,112 @@ void main() {
       final repo = AuthRepository(dio: dio);
       final data = await repo.googleSignIn(
         idToken: 'eyJhbGciOiJSUzI1NiJ9.payload.sig',
-        email: 'budi@example.com',
-        name: 'Budi',
-        avatarUrl: 'https://lh3.googleusercontent.com/avatar',
       );
 
       expect(capturedRequest?.path, ApiConstants.googleSignIn);
       expect(capturedRequest?.data['id_token'], 'eyJhbGciOiJSUzI1NiJ9.payload.sig');
-      expect(capturedRequest?.data['email'], 'budi@example.com');
+      expect(capturedRequest?.data.containsKey('email'), isFalse);
+      expect(capturedRequest?.data.containsKey('name'), isFalse);
+      expect(capturedRequest?.data.containsKey('avatar_url'), isFalse);
       expect(data['token'], 'sanctum_google_tok_123');
       expect(await SecureTokenStorage().getToken(), 'sanctum_google_tok_123');
+    });
+
+    test('preserves staff assigned non-first affiliate branch from /auth/google user payload', () async {
+      final dio = Dio(BaseOptions(baseUrl: 'https://sewakasir.online/api/v1'));
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            handler.resolve(
+              Response(
+                requestOptions: options,
+                statusCode: 200,
+                data: {
+                  'success': true,
+                  'data': {
+                    'token': 'sanctum_staff_tok_456',
+                    'user': {
+                      'id': 'u-2',
+                      'name': 'Kasir Cabang B',
+                      'email': 'kasir.b@example.com',
+                      'google_id': 'google_sub_staff_b',
+                      'role': 'staff',
+                      'affiliate_id': 20,
+                      'affiliate': {
+                        'id': 20,
+                        'code': 'CBG-B',
+                        'name': 'Cabang Selatan',
+                        'city': 'Surabaya',
+                        'is_central': false,
+                      },
+                    },
+                    'businesses': [
+                      {
+                        'id': 1,
+                        'name': 'Rental Nusantara',
+                        'role': 'staff',
+                        'branches': [
+                          {'id': 10, 'code': 'PST', 'name': 'Pusat'},
+                          {'id': 20, 'code': 'CBG-B', 'name': 'Cabang Selatan'},
+                        ],
+                      },
+                    ],
+                  },
+                },
+              ),
+            );
+          },
+        ),
+      );
+
+      final repo = AuthRepository(dio: dio);
+      await repo.googleSignIn(idToken: 'eyJhbGciOiJSUzI1NiJ9.payload.sig');
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getInt('active_branch_id'), 20);
+      expect(prefs.getString('branch_name'), 'Cabang Selatan');
+      expect(prefs.getString('branch_code'), 'CBG-B');
+    });
+  });
+
+  group('Shared GoogleSignIn helper & logout SDK sign-out', () {
+    test('sharedGoogleSignIn reuses cached instance and recreates only when serverClientId changes', () {
+      final first = AuthRepository.sharedGoogleSignIn(
+        serverClientId: 'client-a.apps.googleusercontent.com',
+      );
+      final second = AuthRepository.sharedGoogleSignIn(
+        serverClientId: 'client-a.apps.googleusercontent.com',
+      );
+      final implicit = AuthRepository.sharedGoogleSignIn();
+      final changed = AuthRepository.sharedGoogleSignIn(
+        serverClientId: 'client-b.apps.googleusercontent.com',
+      );
+
+      expect(identical(first, second), isTrue);
+      expect(identical(first, implicit), isTrue);
+      expect(identical(first, changed), isFalse);
+    });
+
+    test('logout invokes Google SDK sign-out and clears local session even if SDK sign-out throws', () async {
+      await SecureTokenStorage().saveToken('active_sanctum_token');
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt('active_business_id', 7);
+      await prefs.setString('user_email', 'owner@example.com');
+
+      var googleSignOutCalls = 0;
+      final repo = AuthRepository(
+        googleSignOut: () async {
+          googleSignOutCalls++;
+          throw PlatformException(code: 'network_error', message: 'offline');
+        },
+      );
+
+      await repo.logout();
+
+      expect(googleSignOutCalls, 1);
+      expect(await SecureTokenStorage().getToken(), isNull);
+      expect(prefs.getInt('active_business_id'), isNull);
+      expect(prefs.getString('user_email'), isNull);
     });
   });
 }

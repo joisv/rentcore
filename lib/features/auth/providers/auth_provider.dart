@@ -170,16 +170,8 @@ class AuthNotifier extends Notifier<AuthState> {
 
   Future<bool> googleSignIn({
     required String idToken,
-    String? email,
-    String? name,
-    String? avatarUrl,
   }) => _completeSignIn(
-    () => _repository.googleSignIn(
-      idToken: idToken,
-      email: email,
-      name: name,
-      avatarUrl: avatarUrl,
-    ),
+    () => _repository.googleSignIn(idToken: idToken),
   );
 
   Future<bool> updateProfile({

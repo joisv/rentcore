@@ -1,13 +1,50 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/widgets.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/services/secure_token_storage.dart';
 
 class AuthRepository {
+  static GoogleSignIn? _sharedGoogleSignIn;
+  static String? _sharedGoogleServerClientId;
+
+  /// Returns a cached [GoogleSignIn] instance, recreating it only when
+  /// [serverClientId] changes (e.g. custom dev override).
+  static GoogleSignIn sharedGoogleSignIn({String? serverClientId}) {
+    final normalized = serverClientId?.trim();
+    if (normalized == null && _sharedGoogleSignIn != null) {
+      return _sharedGoogleSignIn!;
+    }
+    final effectiveId =
+        (normalized ?? ApiConstants.googleServerClientId).trim();
+    if (_sharedGoogleSignIn != null &&
+        _sharedGoogleServerClientId == effectiveId) {
+      return _sharedGoogleSignIn!;
+    }
+    _sharedGoogleServerClientId = effectiveId;
+    _sharedGoogleSignIn = GoogleSignIn(
+      serverClientId: effectiveId.isEmpty ? null : effectiveId,
+      scopes: const ['email', 'profile'],
+    );
+    return _sharedGoogleSignIn!;
+  }
+
+  @visibleForTesting
+  static void resetSharedGoogleSignIn() {
+    _sharedGoogleSignIn = null;
+    _sharedGoogleServerClientId = null;
+  }
+
   final Dio _dio;
-  AuthRepository({Dio? dio}) : _dio = dio ?? ApiClient().dio;
+  @visibleForTesting
+  final Future<void> Function()? googleSignOut;
+
+  AuthRepository({
+    Dio? dio,
+    this.googleSignOut,
+  }) : _dio = dio ?? ApiClient().dio;
 
   Future<Map<String, dynamic>> login(String email, String password) async {
     final response = await _dio.post(
@@ -26,17 +63,11 @@ class AuthRepository {
 
   Future<Map<String, dynamic>> googleSignIn({
     required String idToken,
-    String? email,
-    String? name,
-    String? avatarUrl,
   }) async {
     final response = await _dio.post(
       ApiConstants.googleSignIn,
       data: {
         'id_token': idToken,
-        'email': email,
-        'name': name,
-        'avatar_url': avatarUrl,
         'device_name': 'SewaKasir Flutter Mobile Handheld (Google)',
       },
     );
@@ -736,6 +767,17 @@ class AuthRepository {
     } catch (_) {
       // Best-effort remote logout: 401, timeout, or offline must never block local session clear.
     } finally {
+      // Best-effort Google SDK sign-out so shared devices do not keep the previous Google session.
+      try {
+        if (googleSignOut != null) {
+          await googleSignOut!().timeout(const Duration(seconds: 2));
+        } else if (!isTesting) {
+          await sharedGoogleSignIn()
+              .signOut()
+              .timeout(const Duration(seconds: 2));
+        }
+      } catch (_) {}
+
       // Invalidate secure token storage defensively
       try {
         await SecureTokenStorage().clearToken();
