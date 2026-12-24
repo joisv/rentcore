@@ -824,7 +824,38 @@ class _NotificationCenterScreenState extends ConsumerState<NotificationCenterScr
     return 'Buka Detail';
   }
 
-  void _handleAction(NotificationItem item) {
+  /// Ensures an Owner deep-linking into a branch-scoped screen from a notification
+  /// lands on the branch (or Consolidated view) where that record is visible.
+  Future<void> _alignOwnerBranchScope(
+    NotificationItem item, {
+    bool fallbackToConsolidatedIfUnknown = false,
+  }) async {
+    final bizState = ref.read(businessProvider);
+    if (!bizState.isCurrentUserOwner || bizState.isConsolidated) return;
+    final branches = bizState.activeBranches;
+    if (branches.length <= 1) return;
+
+    final targetBranchId =
+        item.affiliateId ??
+        parseEntityIntId(
+          item.actionPayload?['affiliate_id'] ??
+              item.actionPayload?['branch_id'] ??
+              item.actionPayload?['from_affiliate_id'] ??
+              item.affiliate?['id'],
+        );
+
+    if (targetBranchId != null) {
+      if (targetBranchId == bizState.activeBranchId) return;
+      final targetBranch = branches
+          .where((b) => parseEntityIntId(b['id']) == targetBranchId)
+          .firstOrNull;
+      await ref.read(businessProvider.notifier).selectBranch(targetBranch);
+    } else if (fallbackToConsolidatedIfUnknown) {
+      await ref.read(businessProvider.notifier).selectBranch(null);
+    }
+  }
+
+  Future<void> _handleAction(NotificationItem item) async {
     final targetRoute = item.actionPayload?['target_route']?.toString();
     if (_isResignApproved(item) ||
         _isResignRejected(item) ||
@@ -871,6 +902,8 @@ class _NotificationCenterScreenState extends ConsumerState<NotificationCenterScr
         item.type == 'booking.auto_noshow' ||
         item.category == 'rental' ||
         item.actionRoute == '/bookings') {
+      await _alignOwnerBranchScope(item);
+      if (!mounted) return;
       final bookingCode = item.actionPayload?['booking_code']?.toString();
       if (bookingCode != null && bookingCode.isNotEmpty) {
         ref.read(bookingFilterStatusProvider.notifier).setFilter('all');
@@ -881,6 +914,11 @@ class _NotificationCenterScreenState extends ConsumerState<NotificationCenterScr
         MaterialPageRoute(builder: (_) => const BookingsScreen()),
       );
     } else if (item.type == 'unit_approval_requested') {
+      await _alignOwnerBranchScope(
+        item,
+        fallbackToConsolidatedIfUnknown: true,
+      );
+      if (!mounted) return;
       Navigator.push(
         context,
         MaterialPageRoute(
@@ -892,6 +930,8 @@ class _NotificationCenterScreenState extends ConsumerState<NotificationCenterScr
     } else if (item.type == 'unit_approved' ||
         item.type == 'unit_rejected' ||
         targetRoute == 'inventory') {
+      await _alignOwnerBranchScope(item);
+      if (!mounted) return;
       Navigator.push(
         context,
         MaterialPageRoute(
@@ -899,6 +939,8 @@ class _NotificationCenterScreenState extends ConsumerState<NotificationCenterScr
         ),
       );
     } else if (item.type == 'inventory.low_stock' || item.category == 'inventory' || item.actionRoute == '/inventory') {
+      await _alignOwnerBranchScope(item);
+      if (!mounted) return;
       Navigator.push(
         context,
         MaterialPageRoute(
@@ -906,6 +948,11 @@ class _NotificationCenterScreenState extends ConsumerState<NotificationCenterScr
         ),
       );
     } else if (item.category == 'transfer') {
+      await _alignOwnerBranchScope(
+        item,
+        fallbackToConsolidatedIfUnknown: true,
+      );
+      if (!mounted) return;
       Navigator.push(
         context,
         MaterialPageRoute(builder: (_) => const TransfersScreen()),

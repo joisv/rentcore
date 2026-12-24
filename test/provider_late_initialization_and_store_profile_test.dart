@@ -383,8 +383,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Panduan Persiapan Toko'), findsOneWidget);
-      // Initially 0 of 3 onboarding steps complete (models, units, payment/QRIS)
-      expect(find.text('0 dari 3 langkah selesai'), findsOneWidget);
+      // Initially 0 of 4 onboarding steps complete (models, units, payment/QRIS, late fee)
+      expect(find.text('0 dari 4 langkah selesai'), findsOneWidget);
 
       // Navigate to StoreProfileScreen via a pushed route, save profile, and pop cleanly
       await tester.pumpWidget(
@@ -435,7 +435,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Panduan Persiapan Toko'), findsOneWidget);
-      expect(find.text('1 dari 3 langkah selesai'), findsOneWidget);
+      expect(find.text('1 dari 4 langkah selesai'), findsOneWidget);
       expect(container.read(businessProvider).currentBusiness?['phone'], '081234567890');
     });
   });

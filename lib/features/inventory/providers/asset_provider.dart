@@ -102,8 +102,12 @@ final categoriesProvider = FutureProvider.autoDispose<List<Map<String, dynamic>>
 });
 
 final productsProvider = FutureProvider.autoDispose<List<Map<String, dynamic>>>((ref) async {
-  final bizState = ref.watch(businessProvider);
-  if (bizState.activeBusinessId == null) {
+  final (activeBusinessId, activeBranchId, _) = ref.watch(
+    businessProvider.select(
+      (s) => (s.activeBusinessId, s.activeBranchId, s.businesses.isEmpty),
+    ),
+  );
+  if (activeBusinessId == null) {
     return [];
   }
   final repo = ref.watch(assetRepositoryProvider);
@@ -119,13 +123,19 @@ final productsProvider = FutureProvider.autoDispose<List<Map<String, dynamic>>>(
   return repo.fetchProducts(
     categoryId: categoryId,
     search: search.isEmpty ? null : search,
+    branchId: activeBranchId,
+    allBranches: activeBranchId == null,
     cancelToken: cancelToken,
   );
 });
 
 final inventoryListProvider = FutureProvider.autoDispose<List<Map<String, dynamic>>>((ref) async {
-  final bizState = ref.watch(businessProvider);
-  if (bizState.activeBusinessId == null) {
+  final (activeBusinessId, activeBranchId, _) = ref.watch(
+    businessProvider.select(
+      (s) => (s.activeBusinessId, s.activeBranchId, s.businesses.isEmpty),
+    ),
+  );
+  if (activeBusinessId == null) {
     return [];
   }
   final repo = ref.watch(assetRepositoryProvider);
@@ -144,8 +154,8 @@ final inventoryListProvider = FutureProvider.autoDispose<List<Map<String, dynami
       status: status,
       categoryId: categoryId,
       search: search.isEmpty ? null : search,
-      branchId: bizState.activeBranchId,
-      allBranches: bizState.isConsolidated,
+      branchId: activeBranchId,
+      allBranches: activeBranchId == null,
       cancelToken: cancelToken,
     );
     final seenIds = <dynamic>{};
@@ -166,7 +176,11 @@ final catalogModelsProvider = FutureProvider.autoDispose<List<Map<String, dynami
   }
   final repo = ref.watch(assetRepositoryProvider);
   final categoryId = ref.watch(selectedAssetCategoryFilterProvider);
-  return repo.fetchModels(categoryId: categoryId);
+  return repo.fetchModels(
+    categoryId: categoryId,
+    branchId: bizState.activeBranchId,
+    allBranches: bizState.isConsolidated,
+  );
 });
 
 final allCatalogModelsProvider = FutureProvider.autoDispose<List<Map<String, dynamic>>>((ref) async {
@@ -175,7 +189,10 @@ final allCatalogModelsProvider = FutureProvider.autoDispose<List<Map<String, dyn
     return [];
   }
   final repo = ref.watch(assetRepositoryProvider);
-  return repo.fetchModels();
+  return repo.fetchModels(
+    branchId: bizState.activeBranchId,
+    allBranches: bizState.isConsolidated,
+  );
 });
 
 /// Parses booleans (`true`/`false`, `1`/`0`, `'true'`/`'false'`, `'1'`/`'0'`),

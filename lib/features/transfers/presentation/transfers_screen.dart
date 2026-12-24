@@ -60,6 +60,7 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
     List<Map<String, dynamic>> pageOneTransfers,
   ) async {
     if (_isLoadingMore || _hasMore == false) return;
+    final requestScopeKey = _lastScopeKey;
     setState(() => _isLoadingMore = true);
     try {
       final bizState = ref.read(businessProvider);
@@ -76,7 +77,7 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
         page: nextPage,
         perPage: _pageSize,
       );
-      if (!mounted) return;
+      if (!mounted || _lastScopeKey != requestScopeKey) return;
 
       final existingIds = <dynamic>{
         for (final t in pageOneTransfers)
@@ -96,7 +97,7 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
         _isLoadingMore = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || _lastScopeKey != requestScopeKey) return;
       setState(() => _isLoadingMore = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(

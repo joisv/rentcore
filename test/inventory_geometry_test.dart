@@ -25,7 +25,13 @@ class _Repo extends AssetRepository {
         {'id': 3, 'name': 'Laptops'},
       ];
   @override
-  Future<List<Map<String, dynamic>>> fetchProducts({int? categoryId, String? search, CancelToken? cancelToken}) async => [];
+  Future<List<Map<String, dynamic>>> fetchProducts({
+    int? categoryId,
+    String? search,
+    int? branchId,
+    bool allBranches = false,
+    CancelToken? cancelToken,
+  }) async => [];
   @override
   Future<List<Map<String, dynamic>>> fetchAssets({
     String? status,

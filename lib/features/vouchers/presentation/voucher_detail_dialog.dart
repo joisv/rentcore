@@ -4,6 +4,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/date_formatter.dart';
+import '../../trash/presentation/trash_screen.dart';
 import '../providers/voucher_provider.dart';
 import 'voucher_form_dialog.dart';
 
@@ -103,42 +104,74 @@ class VoucherDetailDialog extends ConsumerWidget {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Hapus Voucher Promo?'),
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Row(
+          children: [
+            Icon(Icons.delete_outline_rounded, color: AppColors.warning, size: 22),
+            SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Pindahkan Voucher ke Sampah?',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
+        ),
         content: Text(
-          'Apakah Anda yakin ingin menghapus voucher "${voucher['code']}"?\n\nVoucher belum pernah digunakan dalam transaksi apapun dan akan dihapus secara permanen.',
-          style: const TextStyle(fontSize: 13),
+          'Pindahkan voucher "${voucher['code']}" ke Sampah?\n\nItem dapat dipulihkan kapan saja dari menu Sampah. Riwayat transaksi & laporan tetap aman.',
+          style: const TextStyle(fontSize: 13, height: 1.4),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Batal'),
+            child: const Text(
+              'Batal',
+              style: TextStyle(color: AppColors.inkMuted),
+            ),
           ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.danger),
+            key: const Key('confirm_delete_voucher_button'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.warning,
+              foregroundColor: Colors.white,
+              elevation: 0,
+            ),
             onPressed: () async {
+              final messenger = ScaffoldMessenger.of(context);
+              final nav = Navigator.of(context);
+              final container = ProviderScope.containerOf(
+                context,
+                listen: false,
+              );
               Navigator.pop(ctx);
               try {
-                await ref.read(voucherProvider.notifier).deleteVoucher(id);
+                await container.read(voucherProvider.notifier).deleteVoucher(id);
                 if (context.mounted) {
-                  Navigator.pop(context);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Voucher berhasil dihapus!')),
-                  );
+                  nav.pop();
                 }
+                showTrashedUndoSnackBar(
+                  messenger: messenger,
+                  container: container,
+                  message: 'Voucher "${voucher['code']}" dipindahkan ke Sampah.',
+                  type: 'vouchers',
+                  id: id,
+                );
               } catch (e) {
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        'Gagal: ${ApiClient.extractErrorMessage(e)}',
-                      ),
-                      backgroundColor: AppColors.danger,
+                messenger.showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      'Gagal: ${ApiClient.extractErrorMessage(e)}',
                     ),
-                  );
-                }
+                    backgroundColor: AppColors.danger,
+                  ),
+                );
               }
             },
-            child: const Text('Hapus Permanen', style: TextStyle(color: Colors.white)),
+            child: const Text(
+              'Pindahkan ke Sampah',
+              style: TextStyle(color: Colors.white),
+            ),
           ),
         ],
       ),

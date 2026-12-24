@@ -275,5 +275,73 @@ void main() {
       );
       expect(zeroIgnored.calculatedPenalty, 40000.0);
     });
+
+    test(
+      'respects explicit zero late-fee store policy and authoritative server rate_source=none',
+      () {
+        // Reproduces RC-261213-5P9PS3AE: store default = 0, snapshot extension_hourly_rate = 0,
+        // daily cap = 50,000, overdue 15h -> must NOT invent Rp 15.000/jam fallback or Rp 50.000 penalty.
+        final zeroRateBooking = buildBooking(
+          activeItem: {
+            'applied_hourly_late_fee': '0.00',
+            'applied_daily_rate_cap': '50000.00',
+            'applied_grace_period_minutes': 15,
+            'applied_late_fee_grace_mode': 'forfeit',
+            'applied_late_fee_rounding_mode': 'hourly_ceil',
+            'rate_snapshot': {
+              'applied_hourly_late_fee': '0',
+              'extension_hourly_rate': '0',
+              'applied_daily_rate_cap': '50000',
+            },
+          },
+        );
+        final fifteenHoursLate = baseEndAt.add(const Duration(hours: 15));
+
+        final localOnly = ReturnLateFeeCalculator.calculate(
+          booking: zeroRateBooking,
+          activeBusiness: {
+            'default_hourly_late_fee': '0.00',
+            'late_fee_default_rate': 0,
+            'late_fee_default_type': 'fixed',
+            'late_fee_grace_minutes': 15,
+            'late_fee_grace_mode': 'forfeit',
+            'late_fee_rounding': 'hourly_ceil',
+            'late_fee_cap_daily': true,
+          },
+          now: fifteenHoursLate,
+        );
+        expect(localOnly.hourlyLateRate, 0.0);
+        expect(localOnly.calculatedPenalty, 0.0);
+        expect(localOnly.penaltyAmount, 0.0);
+        expect(localOnly.wasCapped, isFalse);
+
+        // Even when local calculation would otherwise be non-zero, an explicit server
+        // preview with rate_source: 'none' and applied_rate: 0 is authoritative.
+        final serverNone = ReturnLateFeeCalculator.calculate(
+          booking: buildBooking(
+            activeItem: {'applied_hourly_late_fee': 20000},
+          ),
+          liveBreakdown: {
+            'calculated_fee': 0,
+            'calculated_late_fee': 0,
+            'applied_rate': 0,
+            'hourly_rate': 0,
+            'rate_source': 'none',
+            'is_late': true,
+            'overdue_minutes': 900,
+            'billable_minutes': 900,
+            'billable_hours': 15,
+            'cap_applied': false,
+            'daily_rate_cap': 50000,
+          },
+          now: fifteenHoursLate,
+        );
+        expect(serverNone.hourlyLateRate, 0.0);
+        expect(serverNone.calculatedPenalty, 0.0);
+        expect(serverNone.penaltyAmount, 0.0);
+        expect(serverNone.wasCapped, isFalse);
+        expect(serverNone.rateSourceLabel, 'Tanpa Tarif Denda');
+      },
+    );
   });
 }

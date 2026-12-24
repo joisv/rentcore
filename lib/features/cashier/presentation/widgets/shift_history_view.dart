@@ -43,6 +43,7 @@ class _ShiftHistoryViewState extends ConsumerState<ShiftHistoryView> {
 
   Future<void> _loadMoreShifts(List<Map<String, dynamic>> pageOneShifts) async {
     if (_isLoadingMore || _hasMore == false) return;
+    final requestScopeKey = _lastScopeKey;
     setState(() => _isLoadingMore = true);
     try {
       final bizState = ref.read(businessProvider);
@@ -66,7 +67,7 @@ class _ShiftHistoryViewState extends ConsumerState<ShiftHistoryView> {
         page: nextPage,
         perPage: _pageSize,
       );
-      if (!mounted) return;
+      if (!mounted || _lastScopeKey != requestScopeKey) return;
 
       final existingIds = <dynamic>{
         for (final s in pageOneShifts)
@@ -86,7 +87,7 @@ class _ShiftHistoryViewState extends ConsumerState<ShiftHistoryView> {
         _isLoadingMore = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || _lastScopeKey != requestScopeKey) return;
       setState(() => _isLoadingMore = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(

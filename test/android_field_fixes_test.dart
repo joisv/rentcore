@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -65,6 +66,14 @@ class _StaticAuthNotifier extends AuthNotifier {
   _StaticAuthNotifier(this._state);
   @override
   AuthState build() => _state;
+}
+
+class _DelayedCheckSessionAuthRepo extends AuthRepository {
+  final Future<Map<String, dynamic>?> _sessionFuture;
+  _DelayedCheckSessionAuthRepo(this._sessionFuture);
+
+  @override
+  Future<Map<String, dynamic>?> checkSession() => _sessionFuture;
 }
 
 class _StaticBusinessNotifier extends BusinessNotifier {
@@ -387,10 +396,53 @@ void main() {
           child: const MaterialApp(home: AuthRoutingGate()),
         ),
       );
-      await tester.pump();
 
+      // Starts strictly at 0% on initial frame
       expect(find.byKey(const Key('auth_bootstrap_splash')), findsOneWidget);
+      expect(find.text('0%'), findsOneWidget);
+      expect(find.text('SewaKasir'), findsOneWidget);
+      expect(find.text('Smart Rental'), findsOneWidget);
+      expect(find.text('POS'), findsOneWidget);
+      expect(
+        find.byKey(const Key('ceramic_light_progress_segments')),
+        findsOneWidget,
+      );
+      expect(find.text('Time:Shine.world'), findsOneWidget);
       expect(find.byType(LoginScreen), findsNothing);
+
+      // Progress advances while session check is still running
+      await tester.pumpAndSettle();
+      expect(find.text('65%'), findsOneWidget);
+    });
+
+    testWidgets('AuthRoutingGate animates from 0% to 100% before transitioning when loading completes', (tester) async {
+      final sessionCompleter = Completer<Map<String, dynamic>?>();
+      final delayedRepo = _DelayedCheckSessionAuthRepo(sessionCompleter.future);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authRepositoryProvider.overrideWithValue(delayedRepo),
+          ],
+          child: const MaterialApp(home: AuthRoutingGate()),
+        ),
+      );
+
+      // Frame 0 starts at 0%
+      expect(find.byKey(const Key('auth_bootstrap_splash')), findsOneWidget);
+      expect(find.text('0%'), findsOneWidget);
+
+      // Complete session loading and verify splash reaches 100% before routing to LoginScreen
+      sessionCompleter.complete(null);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byKey(const Key('auth_bootstrap_splash')), findsOneWidget);
+      expect(find.text('100%'), findsOneWidget);
+      expect(find.byType(LoginScreen), findsNothing);
+
+      // After completion hold, routes cleanly to LoginScreen
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(find.byType(LoginScreen), findsOneWidget);
     });
 
     test('Offline fallback preserves cached walkthrough & checklist completion flags', () async {

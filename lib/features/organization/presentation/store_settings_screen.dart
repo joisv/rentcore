@@ -17,6 +17,7 @@ import '../../onboarding/presentation/feature_walkthrough_screen.dart';
 import '../../printer/providers/printer_provider.dart';
 import '../../printer/presentation/printer_settings_screen.dart';
 import '../../transfers/presentation/transfers_screen.dart';
+import '../../trash/presentation/trash_screen.dart';
 import '../../vouchers/presentation/voucher_screen.dart';
 import 'booking_rules_settings_screen.dart';
 import 'collateral_settings_screen.dart';
@@ -113,13 +114,13 @@ class StoreSettingsScreen extends ConsumerWidget {
     );
   }
 
-  void _showLateFeePolicySheet(
+  static Future<void> showLateFeePolicySheet(
     BuildContext context, {
     required int businessId,
     required Map<String, dynamic>? business,
     required bool isOwnerOrAdmin,
   }) {
-    showModalBottomSheet<void>(
+    return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: AppColors.canvas,
@@ -131,6 +132,20 @@ class StoreSettingsScreen extends ConsumerWidget {
         business: business,
         isOwnerOrAdmin: isOwnerOrAdmin,
       ),
+    );
+  }
+
+  void _showLateFeePolicySheet(
+    BuildContext context, {
+    required int businessId,
+    required Map<String, dynamic>? business,
+    required bool isOwnerOrAdmin,
+  }) {
+    showLateFeePolicySheet(
+      context,
+      businessId: businessId,
+      business: business,
+      isOwnerOrAdmin: isOwnerOrAdmin,
     );
   }
 
@@ -593,6 +608,21 @@ class StoreSettingsScreen extends ConsumerWidget {
               );
             },
           ),
+          if (isOwnerOrAdmin) ...[
+            _buildRowDivider(),
+            _buildMenuRow(
+              key: const Key('menu_trash_restore'),
+              icon: Icons.restore_from_trash_outlined,
+              title: 'Sampah & Pemulihan',
+              subtitle: 'Pulihkan unit, model, kategori & voucher yang dihapus',
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const TrashScreen()),
+                );
+              },
+            ),
+          ],
           _buildSectionDivider(),
 
           // SECTION 3: BANTUAN & LEGAL

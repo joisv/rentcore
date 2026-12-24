@@ -132,6 +132,8 @@ class _FakeAssetRepository extends AssetRepository {
   Future<List<Map<String, dynamic>>> fetchProducts({
     int? categoryId,
     String? search,
+    int? branchId,
+    bool allBranches = false,
     CancelToken? cancelToken,
   }) async =>
       mockProducts;

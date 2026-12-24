@@ -19,7 +19,13 @@ class _FakeAssetRepositoryForPolish extends AssetRepository {
       ];
 
   @override
-  Future<List<Map<String, dynamic>>> fetchProducts({int? categoryId, String? search, CancelToken? cancelToken}) async {
+  Future<List<Map<String, dynamic>>> fetchProducts({
+    int? categoryId,
+    String? search,
+    int? branchId,
+    bool allBranches = false,
+    CancelToken? cancelToken,
+  }) async {
     return products;
   }
 

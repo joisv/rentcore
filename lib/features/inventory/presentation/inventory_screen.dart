@@ -11,7 +11,9 @@ import '../../../core/widgets/skeleton_loading.dart';
 import '../../../core/widgets/spotlight_tour_overlay.dart';
 import '../../auth/providers/business_provider.dart';
 import '../../bookings/presentation/rental_queue_actions.dart';
+import '../../cashier/presentation/widgets/report_shared_widgets.dart';
 import '../../home/providers/dashboard_provider.dart';
+import '../../trash/presentation/trash_screen.dart';
 import '../providers/asset_provider.dart';
 import 'add_product_sheet.dart';
 import 'bulk_inventory_import_screen.dart';
@@ -196,16 +198,30 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
   int _currentAssetPage = 1;
   bool _hasMoreAssets = true;
   bool _isLoadingMoreAssets = false;
+  int _paginationGeneration = 0;
   final Set<int> _loadingModelUnits = <int>{};
   final Set<int> _loadedModelUnits = <int>{};
+  bool _isZeroUnitCatalogExpanded = false;
 
   void _resetAssetPagination() {
+    _paginationGeneration++;
     _extraAssets.clear();
     _loadingModelUnits.clear();
     _loadedModelUnits.clear();
+    _expandedModelKeys.clear();
+    _isZeroUnitCatalogExpanded = false;
     _currentAssetPage = 1;
     _hasMoreAssets = true;
     _isLoadingMoreAssets = false;
+  }
+
+  int? _resolveUnitBranchId(Map<String, dynamic> unit) {
+    final rawAff = unit['affiliate'] ?? unit['branch'];
+    return parseEntityIntId(
+      unit['affiliate_id'] ??
+          unit['branch_id'] ??
+          (rawAff is Map ? rawAff['id'] : null),
+    );
   }
 
   Future<void> _loadUnitsForModel(int modelId) async {
@@ -213,16 +229,18 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
         _loadedModelUnits.contains(modelId)) {
       return;
     }
+    final bizState = ref.read(businessProvider);
+    if (bizState.activeBusinessId == null) return;
+    final gen = _paginationGeneration;
     setState(() => _loadingModelUnits.add(modelId));
     final messenger = ScaffoldMessenger.of(context);
     try {
-      final bizState = ref.read(businessProvider);
       final units = await ref.read(assetRepositoryProvider).fetchAssetsForModel(
             modelId,
             branchId: bizState.activeBranchId,
             allBranches: bizState.isConsolidated,
           );
-      if (!mounted) return;
+      if (!mounted || gen != _paginationGeneration) return;
       setState(() {
         final seenIds = <dynamic>{};
         for (final a in _extraAssets) {
@@ -242,7 +260,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
         _loadedModelUnits.add(modelId);
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || gen != _paginationGeneration) return;
       setState(() => _loadingModelUnits.remove(modelId));
       messenger.showSnackBar(
         SnackBar(
@@ -268,10 +286,12 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
     if (_scrollController.position.pixels >=
         _scrollController.position.maxScrollExtent - 250) {
       final bizState = ref.read(businessProvider);
+      if (bizState.activeBusinessId == null) return;
       final repo = ref.read(assetRepositoryProvider);
       final status = ref.read(selectedAssetStatusFilterProvider);
       final categoryId = ref.read(selectedAssetCategoryFilterProvider);
       final search = _searchQuery.trim();
+      final gen = _paginationGeneration;
 
       setState(() => _isLoadingMoreAssets = true);
       try {
@@ -287,7 +307,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
           cancelToken: cancelToken,
         );
 
-        if (mounted) {
+        if (mounted && gen == _paginationGeneration) {
           final existingIds = <dynamic>{};
           for (final a in _extraAssets) {
             final id = a['id'];
@@ -312,7 +332,9 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
           });
         }
       } catch (_) {
-        if (mounted) setState(() => _isLoadingMoreAssets = false);
+        if (mounted && gen == _paginationGeneration) {
+          setState(() => _isLoadingMoreAssets = false);
+        }
       }
     }
   }
@@ -557,11 +579,22 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
       isInitialLoading: isInitialLoading,
     );
 
+    ref.listen<(int?, int?, bool)>(
+      businessProvider.select(
+        (s) => (s.activeBusinessId, s.activeBranchId, s.isConsolidated),
+      ),
+      (prev, next) {
+        if (prev != next) {
+          _searchDebouncer.cancelPending();
+          setState(_resetAssetPagination);
+        }
+      },
+    );
     ref.listen<AsyncValue<List<Map<String, dynamic>>>>(
       inventoryListProvider,
       (previous, next) {
-        if (next.hasValue && _extraAssets.isNotEmpty) {
-          _resetAssetPagination();
+        if (!next.isLoading && (previous?.isLoading ?? false)) {
+          setState(_resetAssetPagination);
         }
       },
     );
@@ -608,6 +641,59 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                             onPressed: () =>
                                 _startInventorySpotlightTour(force: true),
                           ),
+                          if (canManageCatalog)
+                            PopupMenuButton<String>(
+                              key: const Key('inventory_overflow_menu_button'),
+                              tooltip: 'Menu Lainnya',
+                              icon: const Icon(
+                                Icons.more_horiz_rounded,
+                                size: 20,
+                                color: AppColors.inkPrimary,
+                              ),
+                              color: AppColors.canvas,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(
+                                  AppRadius.card,
+                                ),
+                                side: const BorderSide(
+                                  color: AppColors.hairlineBorder,
+                                ),
+                              ),
+                              onSelected: (value) {
+                                if (value == 'trash') {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => const TrashScreen(),
+                                    ),
+                                  );
+                                }
+                              },
+                              itemBuilder: (_) => const [
+                                PopupMenuItem<String>(
+                                  value: 'trash',
+                                  key: Key('inventory_menu_trash'),
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        Icons.restore_from_trash_outlined,
+                                        size: 18,
+                                        color: AppColors.inkPrimary,
+                                      ),
+                                      SizedBox(width: 10),
+                                      Text(
+                                        'Sampah & Pemulihan',
+                                        style: TextStyle(
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: AppColors.inkPrimary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
                           if (bizState.canRegisterUnits && !isEmptyState) ...[
                             const SizedBox(width: 4),
                             SizedBox(
@@ -695,7 +781,8 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
           ? const InventoryNoBusinessView()
           : Column(
               children: [
-                if (bizState.isConsolidated)
+                if (bizState.isConsolidated ||
+                    bizState.activeBranches.length > 1)
                   InventoryBranchBar(bizState: bizState),
                 if (!bizState.canRegisterUnits)
                   const InventoryOwnerOnlyPolicyBanner(),
@@ -725,19 +812,22 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
     required AsyncValue<List<Map<String, dynamic>>> productsAsync,
   }) {
     final bool isInitialLoading =
-        (assetsAsync.isLoading && !assetsAsync.hasValue) &&
-        (productsAsync.isLoading && !productsAsync.hasValue);
+        assetsAsync.isReloading ||
+        productsAsync.isReloading ||
+        ((assetsAsync.isLoading && !assetsAsync.hasValue) &&
+            (productsAsync.isLoading && !productsAsync.hasValue));
     if (isInitialLoading) {
       return const PhysicalUnitsTabSkeleton(count: 5);
     }
 
-    final products = productsAsync.value ?? const <Map<String, dynamic>>[];
-    final rawAssets = assetsAsync.value ?? const <Map<String, dynamic>>[];
+    final products = productsAsync.hasError
+        ? const <Map<String, dynamic>>[]
+        : (productsAsync.value ?? const <Map<String, dynamic>>[]);
+    final rawAssets = assetsAsync.hasError
+        ? const <Map<String, dynamic>>[]
+        : (assetsAsync.value ?? const <Map<String, dynamic>>[]);
 
-    if (assetsAsync.hasError &&
-        products.isEmpty &&
-        rawAssets.isEmpty &&
-        !assetsAsync.isLoading) {
+    if (assetsAsync.hasError && !assetsAsync.isLoading) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24.0),
@@ -1065,57 +1155,239 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
       }
     }
 
+    final bool separateZeroUnitCatalog =
+        !bizState.isConsolidated &&
+        bizState.activeBranches.length > 1 &&
+        !hasActiveStatusOrSearch;
+    final List<InventoryModelAssetGroup> branchStockGroups =
+        separateZeroUnitCatalog
+            ? filteredGroups.where((g) => g.totalCount > 0).toList()
+            : filteredGroups;
+    final List<InventoryModelAssetGroup> zeroUnitCatalogGroups =
+        separateZeroUnitCatalog
+            ? filteredGroups.where((g) => g.totalCount == 0).toList()
+            : const <InventoryModelAssetGroup>[];
+
+    Widget buildModelCard(InventoryModelAssetGroup group) {
+      final isExpanded = _expandedModelKeys.contains(group.groupKey);
+      final cardModelId = int.tryParse(group.model['id']?.toString() ?? '');
+      return InventoryModelCard(
+        bizState: bizState,
+        group: group,
+        isExpanded: isExpanded,
+        forceExpandAll: hasActiveStatusOrSearch,
+        onLoadUnits: (modelId) {
+          if (modelId != null) _loadUnitsForModel(modelId);
+        },
+        isLoadingUnits:
+            cardModelId != null && _loadingModelUnits.contains(cardModelId),
+        onToggleExpand: () => setState(() {
+          if (isExpanded) {
+            _expandedModelKeys.remove(group.groupKey);
+          } else {
+            _expandedModelKeys.add(group.groupKey);
+          }
+        }),
+        onEditProduct: (p) => _openEditProductSheet(context, p),
+        onDeleteProduct: (p) => _confirmDeleteProduct(context, p),
+        onAddUnit: (modelId) =>
+            _openAddAssetSheet(context, initialModelId: modelId),
+        onEditUnit: (u) => _openEditAssetSheet(context, u),
+        onDeleteUnit: (u) => _confirmDeleteFromCard(context, u),
+        onApproveUnit: (u) => _approvePendingUnit(context, u),
+        onRejectUnit: (u) => _rejectPendingUnit(context, u),
+      );
+    }
+
+    final bool showEmptyBranchCard =
+        separateZeroUnitCatalog && branchStockGroups.isEmpty;
+    final bool showCatalogSection = zeroUnitCatalogGroups.isNotEmpty;
+
+    final items = <Widget>[
+      if (showEmptyBranchCard) _buildEmptyBranchCard(context, bizState),
+      for (final group in branchStockGroups) buildModelCard(group),
+      if (showCatalogSection)
+        _buildZeroUnitCatalogHeader(zeroUnitCatalogGroups.length),
+      if (showCatalogSection && _isZeroUnitCatalogExpanded)
+        for (final group in zeroUnitCatalogGroups) buildModelCard(group),
+      if (_isLoadingMoreAssets)
+        const Center(
+          child: Padding(
+            padding: EdgeInsets.symmetric(vertical: 16),
+            child: SizedBox(
+              width: 24,
+              height: 24,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+          ),
+        ),
+    ];
+
     return RefreshIndicator(
       onRefresh: () async => _refreshAll(),
       child: ListView.builder(
         controller: _scrollController,
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(20, 4, 20, 96),
-        itemCount: filteredGroups.length + (_isLoadingMoreAssets ? 1 : 0),
-        itemBuilder: (context, index) {
-          if (index >= filteredGroups.length) {
-            return const Center(
-              child: Padding(
-                padding: EdgeInsets.symmetric(vertical: 16),
-                child: SizedBox(
-                  width: 24,
-                  height: 24,
-                  child: CircularProgressIndicator(strokeWidth: 2),
+        itemCount: items.length,
+        itemBuilder: (context, index) => items[index],
+      ),
+    );
+  }
+
+  Widget _buildEmptyBranchCard(BuildContext context, BusinessState bizState) {
+    final branchLabel = bizState.resolvedBranchName.isNotEmpty
+        ? formatReportBranchName(bizState.resolvedBranchName)
+        : 'cabang ini';
+
+    return Container(
+      key: const Key('inventory_empty_branch_card'),
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        border: Border.all(color: AppColors.hairlineBorder, width: 1),
+      ),
+      child: Column(
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: AppColors.canvas,
+              shape: BoxShape.circle,
+              border: Border.all(color: AppColors.hairlineBorder, width: 1),
+            ),
+            child: const Icon(
+              Icons.inventory_2_outlined,
+              size: 22,
+              color: AppColors.inkMuted,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            'Belum ada unit terdaftar di $branchLabel',
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 14.5,
+              fontWeight: FontWeight.w700,
+              color: AppColors.inkPrimary,
+              letterSpacing: -0.2,
+            ),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Tambahkan unit fisik dari katalog model usaha di bawah atau impor daftar stok untuk cabang ini.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 12.5,
+              height: 1.4,
+              color: AppColors.inkSecondary,
+            ),
+          ),
+          if (bizState.canRegisterUnits) ...[
+            const SizedBox(height: 14),
+            SizedBox(
+              height: 40,
+              child: ElevatedButton(
+                key: const Key('inventory_empty_branch_add_unit_btn'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.accent,
+                  foregroundColor: AppColors.canvas,
+                  elevation: 0,
+                  padding: const EdgeInsets.symmetric(horizontal: 18),
+                  minimumSize: Size.zero,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppRadius.control),
+                  ),
+                ),
+                onPressed: () => _openAddAssetSheet(context),
+                child: const Text(
+                  '+ Tambah Unit',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                 ),
               ),
-            );
-          }
-          final group = filteredGroups[index];
-          final isExpanded = _expandedModelKeys.contains(group.groupKey);
-          final cardModelId =
-              int.tryParse(group.model['id']?.toString() ?? '');
-          return InventoryModelCard(
-            bizState: bizState,
-            group: group,
-            isExpanded: isExpanded,
-            forceExpandAll: hasActiveStatusOrSearch,
-            onLoadUnits: (modelId) {
-              if (modelId != null) _loadUnitsForModel(modelId);
-            },
-            isLoadingUnits: cardModelId != null &&
-                _loadingModelUnits.contains(cardModelId),
-            onToggleExpand: () => setState(() {
-              if (isExpanded) {
-                _expandedModelKeys.remove(group.groupKey);
-              } else {
-                _expandedModelKeys.add(group.groupKey);
-              }
-            }),
-            onEditProduct: (p) => _openEditProductSheet(context, p),
-            onDeleteProduct: (p) => _confirmDeleteProduct(context, p),
-            onAddUnit: (modelId) =>
-                _openAddAssetSheet(context, initialModelId: modelId),
-            onEditUnit: (u) => _openEditAssetSheet(context, u),
-            onDeleteUnit: (u) => _confirmDeleteFromCard(context, u),
-            onApproveUnit: (u) => _approvePendingUnit(context, u),
-            onRejectUnit: (u) => _rejectPendingUnit(context, u),
-          );
-        },
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildZeroUnitCatalogHeader(int count) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 2, bottom: 12),
+      child: Material(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        child: InkWell(
+          key: const Key('inventory_zero_unit_catalog_toggle'),
+          onTap: () => setState(
+            () => _isZeroUnitCatalogExpanded = !_isZeroUnitCatalogExpanded,
+          ),
+          borderRadius: BorderRadius.circular(AppRadius.card),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(AppRadius.card),
+              border: Border.all(color: AppColors.hairlineBorder, width: 1),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.layers_outlined,
+                  size: 18,
+                  color: AppColors.inkMuted,
+                ),
+                const SizedBox(width: 10),
+                const Expanded(
+                  child: Text(
+                    'Katalog Model Usaha (Belum ada unit di cabang ini)',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.inkPrimary,
+                      height: 1.3,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.canvas,
+                    borderRadius: BorderRadius.circular(AppRadius.badge),
+                    border: Border.all(
+                      color: AppColors.hairlineBorder,
+                      width: 1,
+                    ),
+                  ),
+                  child: Text(
+                    '$count model',
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.inkSecondary,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Icon(
+                  _isZeroUnitCatalogExpanded
+                      ? Icons.keyboard_arrow_up_rounded
+                      : Icons.keyboard_arrow_down_rounded,
+                  size: 20,
+                  color: AppColors.inkMuted,
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -1130,7 +1402,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
     try {
       await ref.read(assetRepositoryProvider).approveAsset(
         unitId,
-        branchId: parseEntityIntId(unit['affiliate_id'] ?? unit['branch_id']),
+        branchId: _resolveUnitBranchId(unit),
       );
       if (!mounted) return;
       _refreshAll();
@@ -1234,7 +1506,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
       await ref.read(assetRepositoryProvider).rejectAsset(
         unitId,
         reason: reason.isNotEmpty ? reason : null,
-        branchId: parseEntityIntId(unit['affiliate_id'] ?? unit['branch_id']),
+        branchId: _resolveUnitBranchId(unit),
       );
       _refreshAll();
       if (!mounted) return;
@@ -1373,14 +1645,14 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
         title: const Row(
           children: [
             Icon(
-              Icons.warning_amber_rounded,
-              color: AppColors.danger,
+              Icons.delete_outline_rounded,
+              color: AppColors.warning,
               size: 24,
             ),
             SizedBox(width: 8),
             Expanded(
               child: Text(
-                'Hapus Model',
+                'Pindahkan ke Sampah?',
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
@@ -1391,9 +1663,9 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
           ],
         ),
         content: Text(
-          'Apakah Anda yakin ingin menghapus model "$modelName"?\n\n'
-          'Model tidak dapat dihapus selama masih memiliki unit aktif (siap, disewa, perawatan, mutasi, atau menunggu persetujuan).\n\n'
-          'Jika seluruh unit sudah diarsipkan (Retired) atau model memiliki riwayat booking, model akan diarsipkan dan tidak tampil lagi di katalog aktif.',
+          'Pindahkan model "$modelName" ke Sampah?\n\n'
+          'Item dapat dipulihkan kapan saja dari menu Sampah. Riwayat transaksi & laporan tetap aman.\n\n'
+          'Model tidak dapat dipindahkan selama masih memiliki unit aktif atau booking berjalan.',
           style: const TextStyle(
             fontSize: 13,
             height: 1.4,
@@ -1411,7 +1683,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
           ElevatedButton(
             key: const Key('confirm_delete_model_button'),
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.danger,
+              backgroundColor: AppColors.warning,
               foregroundColor: Colors.white,
               elevation: 0,
               shape: RoundedRectangleBorder(
@@ -1422,28 +1694,39 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
               Navigator.pop(dialogCtx);
               if (!context.mounted) return;
               final messenger = ScaffoldMessenger.of(context);
+              final container = ProviderScope.containerOf(
+                context,
+                listen: false,
+              );
               try {
-                final repo = ref.read(assetRepositoryProvider);
+                final repo = container.read(assetRepositoryProvider);
                 final res = await repo.deleteProduct(modelId);
                 if (!mounted) return;
-                RentalQueueActions.invalidatePostTransactionProviders(ref);
+                RentalQueueActions.invalidatePostTransactionProvidersWithContainer(
+                  container,
+                );
                 _refreshAll();
                 final msg =
-                    res['message']?.toString() ?? 'Model berhasil dihapus.';
-                messenger.showSnackBar(
-                  SnackBar(
-                    content: Text(msg),
-                    backgroundColor: AppColors.obsidian,
-                  ),
+                    res['message']?.toString() ??
+                    'Model dipindahkan ke Sampah.';
+                showTrashedUndoSnackBar(
+                  messenger: messenger,
+                  container: container,
+                  message: msg,
+                  type: 'models',
+                  id: modelId,
+                  onRestored: () {
+                    if (mounted) _refreshAll();
+                  },
                 );
               } catch (e) {
                 if (!mounted) return;
                 final base = ApiClient.extractErrorMessage(
                   e,
-                  fallback: 'Gagal menghapus model.',
+                  fallback: 'Gagal memindahkan model ke Sampah.',
                 );
                 final msg = ApiClient.extractErrorCode(e) == 'MODEL_HAS_UNITS'
-                    ? '$base\nUnit mungkin berada di cabang lain. Buka "Semua Cabang" untuk melihat dan menghapusnya terlebih dahulu.'
+                    ? '$base\nUnit mungkin berada di cabang lain. Buka "Semua Cabang" untuk melihat dan memindahkannya terlebih dahulu.'
                     : base;
                 messenger.showSnackBar(
                   SnackBar(
@@ -1453,7 +1736,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                 );
               }
             },
-            child: const Text('Hapus Model'),
+            child: const Text('Pindahkan ke Sampah'),
           ),
         ],
       ),
@@ -1466,61 +1749,79 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
   ) {
     final assetCode = asset['asset_code']?.toString() ?? '-';
     final assetId = asset['id'] as int;
+    final unitBranchId = _resolveUnitBranchId(asset);
 
     showDialog(
       context: context,
       builder: (dialogCtx) => AlertDialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: const Row(
           children: [
             Icon(
-              Icons.warning_amber_rounded,
-              color: AppColors.danger,
+              Icons.delete_outline_rounded,
+              color: AppColors.warning,
               size: 24,
             ),
             SizedBox(width: 8),
-            Text(
-              'Hapus Unit Inventaris',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            Expanded(
+              child: Text(
+                'Pindahkan Unit ke Sampah?',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
             ),
           ],
         ),
         content: Text(
-          'Apakah Anda yakin ingin menghapus unit "$assetCode"?\n\n'
-          'Unit yang belum pernah disewa akan dihapus permanen. Unit dengan riwayat sewa akan otomatis diarsipkan (status Retired) demi menjaga integritas data akuntansi.',
+          'Pindahkan unit "$assetCode" ke Sampah?\n\n'
+          'Item dapat dipulihkan kapan saja dari menu Sampah. Riwayat transaksi & laporan tetap aman.',
           style: const TextStyle(fontSize: 13, height: 1.4),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogCtx),
-            child: const Text('Batal'),
+            child: const Text(
+              'Batal',
+              style: TextStyle(color: AppColors.inkMuted),
+            ),
           ),
           ElevatedButton(
+            key: const Key('confirm_delete_unit_button'),
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.danger,
+              backgroundColor: AppColors.warning,
               foregroundColor: Colors.white,
+              elevation: 0,
             ),
             onPressed: () async {
               Navigator.pop(dialogCtx);
+              if (!context.mounted) return;
               final messenger = ScaffoldMessenger.of(context);
+              final container = ProviderScope.containerOf(
+                context,
+                listen: false,
+              );
 
               try {
-                final repo = ref.read(assetRepositoryProvider);
+                final repo = container.read(assetRepositoryProvider);
                 final res = await repo.deleteAsset(
                   assetId,
-                  branchId: parseEntityIntId(
-                    asset['affiliate_id'] ?? asset['branch_id'],
-                  ),
+                  branchId: unitBranchId,
                 );
                 if (!mounted) return;
                 _refreshAll();
                 final msg =
                     res['message']?.toString() ??
-                    'Unit inventaris berhasil diproses.';
-                messenger.showSnackBar(
-                  SnackBar(
-                    content: Text(msg),
-                    backgroundColor: AppColors.obsidian,
-                  ),
+                    'Unit inventaris dipindahkan ke Sampah.';
+                showTrashedUndoSnackBar(
+                  messenger: messenger,
+                  container: container,
+                  message: msg,
+                  type: 'assets',
+                  id: assetId,
+                  branchId: unitBranchId,
+                  onRestored: () {
+                    if (mounted) _refreshAll();
+                  },
                 );
               } catch (e) {
                 if (!mounted) return;
@@ -1529,7 +1830,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                     content: Text(
                       ApiClient.extractErrorMessage(
                         e,
-                        fallback: 'Gagal menghapus unit.',
+                        fallback: 'Gagal memindahkan unit ke Sampah.',
                       ),
                     ),
                     backgroundColor: AppColors.danger,
@@ -1537,7 +1838,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                 );
               }
             },
-            child: const Text('Ya, Hapus'),
+            child: const Text('Pindahkan ke Sampah'),
           ),
         ],
       ),

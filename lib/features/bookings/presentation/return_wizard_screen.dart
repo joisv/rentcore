@@ -1023,6 +1023,7 @@ class _ReturnWizardScreenState extends ConsumerState<ReturnWizardScreen> {
               paymentContext: PaymentContext.penalty(
                 booking: widget.booking,
                 penaltyDue: penaltyAmount,
+                branchId: _bookingBranchId,
                 idempotencyKey: _returnIdempotencyKey,
                 extraPayload: {
                   'is_return_workflow': true,

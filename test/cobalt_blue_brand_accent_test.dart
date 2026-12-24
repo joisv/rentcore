@@ -25,6 +25,17 @@ import 'package:sewakasir/shared/widgets/floating_capsule_dock.dart';
 
 class _EmptyAssetRepo extends AssetRepository {
   @override
+  Future<List<Map<String, dynamic>>> fetchAssets({
+    String? status,
+    String? search,
+    int? categoryId,
+    int? branchId,
+    bool allBranches = false,
+    CancelToken? cancelToken,
+  }) async =>
+      const [];
+
+  @override
   Future<PaginatedResult<Map<String, dynamic>>> fetchAssetsPaginated({
     String? status,
     int? categoryId,
@@ -47,6 +58,8 @@ class _EmptyAssetRepo extends AssetRepository {
   Future<List<Map<String, dynamic>>> fetchProducts({
     int? categoryId,
     String? search,
+    int? branchId,
+    bool allBranches = false,
     CancelToken? cancelToken,
   }) async =>
       const [];

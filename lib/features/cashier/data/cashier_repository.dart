@@ -302,42 +302,6 @@ class CashierRepository {
     return {};
   }
 
-  Future<List<Map<String, dynamic>>> fetchBookingsForCashier({
-    int? branchId,
-    bool allBranches = false,
-    String? search,
-    String? paymentStatus,
-  }) async {
-    final queryParams = <String, dynamic>{'per_page': 25};
-    final headers = <String, dynamic>{};
-
-    if (allBranches) {
-      queryParams['all_branches'] = 1;
-      headers['X-Branch-Id'] = '';
-    } else if (branchId != null) {
-      queryParams['branch_id'] = branchId;
-      headers['X-Branch-Id'] = branchId.toString();
-    }
-    if (search != null && search.isNotEmpty) {
-      queryParams['search'] = search;
-    }
-    if (paymentStatus != null && paymentStatus.isNotEmpty) {
-      queryParams['payment_status'] = paymentStatus;
-    }
-    final response = await _dio.get(
-      ApiConstants.bookings,
-      queryParameters: queryParams,
-      options: headers.isNotEmpty ? Options(headers: headers) : null,
-    );
-    final data = response.data['data'];
-    if (data is Map && data['data'] is List) {
-      return (data['data'] as List)
-          .map((e) => Map<String, dynamic>.from(e as Map))
-          .toList();
-    }
-    return [];
-  }
-
   Future<Map<String, dynamic>> fetchBookingDetail(
     dynamic bookingId, {
     int? branchId,
@@ -438,11 +402,16 @@ class CashierRepository {
   }
 
   Future<Map<String, dynamic>> fetchCurrentShift({int? branchId}) async {
+    final queryParams = <String, dynamic>{};
     final headers = <String, dynamic>{};
-    if (branchId != null) headers['X-Branch-Id'] = branchId.toString();
+    if (branchId != null) {
+      queryParams['branch_id'] = branchId;
+      headers['X-Branch-Id'] = branchId.toString();
+    }
 
     final response = await _dio.get(
       ApiConstants.currentShift,
+      queryParameters: queryParams.isNotEmpty ? queryParams : null,
       options: headers.isNotEmpty ? Options(headers: headers) : null,
     );
     final data = response.data['data'];

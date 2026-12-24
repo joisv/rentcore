@@ -30,7 +30,7 @@ void main() {
   });
 
   testWidgets(
-      'ProgressiveChecklistBanner renders 3 Airy steps for Owner, tracks progress, and dismisses cleanly',
+      'ProgressiveChecklistBanner renders 4 Airy steps for Owner, tracks progress, and dismisses cleanly',
       (tester) async {
     final fakeRepo = _FakeChecklistAuthRepository();
 
@@ -75,12 +75,19 @@ void main() {
 
     expect(find.byKey(const Key('owner_setup_checklist_card')), findsOneWidget);
     expect(find.text('Panduan Persiapan Toko'), findsOneWidget);
-    // 2 of 3 completed: Create Model (yes), Register Unit (no), Payment/QRIS (yes)
-    expect(find.text('2 dari 3 langkah selesai'), findsOneWidget);
+    // 2 of 4 completed: Create Model (yes), Register Unit (no), Payment/QRIS (yes), Late Fee (no)
+    expect(find.text('2 dari 4 langkah selesai'), findsOneWidget);
 
     expect(find.text('Buat Model & Tarif Pertama'), findsOneWidget);
     expect(find.text('Daftarkan Unit Fisik Pertama'), findsOneWidget);
     expect(find.text('Atur Metode Pembayaran / QRIS'), findsOneWidget);
+    expect(find.text('Atur Denda Keterlambatan'), findsOneWidget);
+    expect(
+      find.text(
+        'Saat ini Rp 0/jam. Atur tarif agar denda unit telat terhitung otomatis.',
+      ),
+      findsOneWidget,
+    );
 
     // Dismiss banner
     await tester.tap(find.byKey(const Key('checklist_dismiss_button')));
@@ -91,7 +98,7 @@ void main() {
   });
 
   testWidgets(
-      'ProgressiveChecklistBanner auto-hides when all 3 steps complete and hides for staff role',
+      'ProgressiveChecklistBanner auto-hides when all 4 steps complete and hides for staff role',
       (tester) async {
     final fakeRepo = _FakeChecklistAuthRepository();
 
@@ -99,6 +106,7 @@ void main() {
       'id': 102,
       'name': 'Branch QRIS Rental',
       'role': 'owner',
+      'default_hourly_late_fee': 15000,
       'payment_methods_config': null,
       'branches': [
         {
@@ -138,10 +146,10 @@ void main() {
         .loadInitialContext(preloadedBusinesses: [completedOwnerBiz]);
     await tester.pumpAndSettle();
 
-    // 3/3 completed -> auto-hides
+    // 4/4 completed -> auto-hides
     expect(find.byKey(const Key('owner_setup_checklist_card')), findsNothing);
 
-    // Switch to invited staff business -> hidden even at 0/3
+    // Switch to invited staff business -> hidden even at 0/4
     final staffBiz = {
       'id': 103,
       'name': 'Staff Toko',
@@ -203,5 +211,52 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(PaymentMethodSettingsScreen), findsOneWidget);
+  });
+
+  testWidgets(
+      'ProgressiveChecklistBanner marks late fee step complete when default rate is above 0',
+      (tester) async {
+    for (final (index, lateFeeKey) in [
+      'default_hourly_late_fee',
+      'late_fee_default_rate',
+    ].indexed) {
+      final fakeRepo = _FakeChecklistAuthRepository();
+      final testBiz = {
+        'id': 110 + index,
+        'name': 'Late Fee Biz $index',
+        'role': 'owner',
+        lateFeeKey: 15000,
+        'branches': [
+          {'id': 210 + index, 'name': 'Pusat', 'code': 'PST', 'is_central': true}
+        ],
+      };
+
+      await tester.pumpWidget(
+        ProviderScope(
+          key: ValueKey('late_fee_key_$lateFeeKey'),
+          overrides: [
+            authRepositoryProvider.overrideWithValue(fakeRepo),
+            businessProvider.overrideWith(BusinessNotifier.new),
+            paymentSettingsProvider.overrideWith(
+              (ref, _) => Future.value(<String, dynamic>{}),
+            ),
+          ],
+          child: const MaterialApp(
+            home: Scaffold(body: ProgressiveChecklistBanner()),
+          ),
+        ),
+      );
+
+      final container =
+          ProviderScope.containerOf(tester.element(find.byType(Scaffold)));
+      await container
+          .read(businessProvider.notifier)
+          .loadInitialContext(preloadedBusinesses: [testBiz]);
+      await tester.pumpAndSettle();
+
+      expect(find.text('1 dari 4 langkah selesai'), findsOneWidget);
+      final title = tester.widget<Text>(find.text('Atur Denda Keterlambatan'));
+      expect(title.style?.decoration, TextDecoration.lineThrough);
+    }
   });
 }

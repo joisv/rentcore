@@ -6,9 +6,10 @@ import '../../../inventory/presentation/add_product_sheet.dart';
 import '../../../inventory/presentation/inventory_screen.dart';
 import '../../../onboarding/providers/onboarding_provider.dart';
 import '../../../organization/presentation/payment_method_settings_screen.dart';
+import '../../../organization/presentation/store_settings_screen.dart';
 
 /// Compact, dismissible Airy Minimalist setup checklist displayed above the KPI
-/// matrix on [HomeScreen] for Store Owners until all 3 starter steps are done
+/// matrix on [HomeScreen] for Store Owners until all 4 starter steps are done
 /// or dismissed for the active business.
 class ProgressiveChecklistBanner extends ConsumerWidget {
   final int totalModelCount;
@@ -60,6 +61,16 @@ class ProgressiveChecklistBanner extends ConsumerWidget {
     return rawPayload.isNotEmpty || qrisImage.isNotEmpty || hasQrisEnabled;
   }
 
+  bool _hasDefaultLateFee(Map<String, dynamic> currentBiz) {
+    final raw =
+        currentBiz['late_fee_default_rate'] ??
+        currentBiz['default_hourly_late_fee'];
+    final rate = raw is num
+        ? raw.toDouble()
+        : double.tryParse(raw?.toString() ?? '') ?? 0.0;
+    return rate > 0;
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final businessState = ref.watch(businessProvider);
@@ -83,15 +94,17 @@ class ProgressiveChecklistBanner extends ConsumerWidget {
     final hasUnits = totalAssetCount > 0;
     final hasPaymentOrQris =
         _isPaymentOrQrisConfigured(currentBiz, businessState.currentBranch);
+    final hasDefaultLateFee = _hasDefaultLateFee(currentBiz);
 
     final completedCount = [
       hasModels,
       hasUnits,
       hasPaymentOrQris,
+      hasDefaultLateFee,
     ].where((c) => c).length;
 
-    // Automatically hide & persist completion once all 3 onboarding steps are complete
-    if (completedCount >= 3) {
+    // Automatically hide & persist completion once all 4 onboarding steps are complete
+    if (completedCount >= 4) {
       if (bizId != null && !onboardingState.isChecklistCompleted) {
         Future.microtask(
           () => ref.read(onboardingProvider.notifier).markChecklistCompleted(bizId),
@@ -100,7 +113,7 @@ class ProgressiveChecklistBanner extends ConsumerWidget {
       return const SizedBox.shrink();
     }
 
-    final progressPercent = completedCount / 3.0;
+    final progressPercent = completedCount / 4.0;
 
     return Container(
       key: const Key('owner_setup_checklist_card'),
@@ -132,7 +145,7 @@ class ProgressiveChecklistBanner extends ConsumerWidget {
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        '$completedCount dari 3 langkah selesai',
+                        '$completedCount dari 4 langkah selesai',
                         style: const TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w500,
@@ -260,6 +273,33 @@ class ProgressiveChecklistBanner extends ConsumerWidget {
               if (context.mounted) {
                 try {
                   ref.read(businessProvider.notifier).refresh();
+                } catch (_) {}
+              }
+            },
+          ),
+          const Divider(
+            height: 1,
+            thickness: 1,
+            indent: 48,
+            color: Color(0xFFF1F5F9),
+          ),
+          _buildChecklistItem(
+            itemKey: const Key('checklist_step_late_fee'),
+            title: 'Atur Denda Keterlambatan',
+            subtitle:
+                'Saat ini Rp 0/jam. Atur tarif agar denda unit telat terhitung otomatis.',
+            isCompleted: hasDefaultLateFee,
+            onTap: () async {
+              if (bizId == null) return;
+              await StoreSettingsScreen.showLateFeePolicySheet(
+                context,
+                businessId: bizId,
+                business: currentBiz,
+                isOwnerOrAdmin: true,
+              );
+              if (context.mounted) {
+                try {
+                  await ref.read(businessProvider.notifier).refresh();
                 } catch (_) {}
               }
             },

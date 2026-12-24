@@ -13,16 +13,6 @@ class _FakeCashierRepoForSuggestions extends CashierRepository {
   _FakeCashierRepoForSuggestions(this.bookings);
 
   @override
-  Future<List<Map<String, dynamic>>> fetchBookingsForCashier({
-    int? branchId,
-    bool allBranches = false,
-    String? search,
-    String? paymentStatus,
-  }) async {
-    return bookings;
-  }
-
-  @override
   Future<List<Map<String, dynamic>>> fetchPaymentMethods({int? branchId}) async {
     return [
       {'id': 1, 'name': 'Tunai', 'code': 'CASH'},

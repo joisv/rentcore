@@ -57,13 +57,19 @@ class _TestAssetRepository extends AssetRepository {
   ];
 
   @override
-  Future<List<Map<String, dynamic>>> fetchModels({int? categoryId}) async =>
+  Future<List<Map<String, dynamic>>> fetchModels({
+    int? categoryId,
+    int? branchId,
+    bool allBranches = false,
+  }) async =>
       modelsFixture;
 
   @override
   Future<List<Map<String, dynamic>>> fetchProducts({
     int? categoryId,
     String? search,
+    int? branchId,
+    bool allBranches = false,
     CancelToken? cancelToken,
   }) async => modelsFixture;
 }

@@ -12,16 +12,6 @@ import 'package:sewakasir/features/cashier/providers/cashier_provider.dart';
 
 class _MockClosingCashierRepo extends CashierRepository {
   @override
-  Future<List<Map<String, dynamic>>> fetchBookingsForCashier({
-    int? branchId,
-    bool allBranches = false,
-    String? search,
-    String? paymentStatus,
-  }) async {
-    return [];
-  }
-
-  @override
   Future<Map<String, dynamic>> fetchClosingSummary({
     int? branchId,
     bool allBranches = false,

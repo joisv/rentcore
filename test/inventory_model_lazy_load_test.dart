@@ -67,13 +67,19 @@ class _MutableRepo extends AssetRepository {
   Future<List<Map<String, dynamic>>> fetchCategories() async => [];
 
   @override
-  Future<List<Map<String, dynamic>>> fetchModels({int? categoryId}) async =>
+  Future<List<Map<String, dynamic>>> fetchModels({
+    int? categoryId,
+    int? branchId,
+    bool allBranches = false,
+  }) async =>
       products;
 
   @override
   Future<List<Map<String, dynamic>>> fetchProducts({
     int? categoryId,
     String? search,
+    int? branchId,
+    bool allBranches = false,
     CancelToken? cancelToken,
   }) async => products;
 
@@ -211,10 +217,15 @@ void main() {
 
     await tester.tap(find.byKey(const Key('delete_unit_btn_11')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Ya, Hapus'));
+    await tester.tap(find.byKey(const Key('confirm_delete_unit_button')));
     await tester.pumpAndSettle();
     expect(repo.deleteAssetCalls, 1);
     expect(find.text('AST-014059'), findsNothing);
+
+    // With 0 units left on this sub-branch, the model collapses under the shared catalog section.
+    expect(find.byKey(const Key('inventory_zero_unit_catalog_toggle')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('inventory_zero_unit_catalog_toggle')));
+    await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const Key('model_menu_btn_2')));
     await tester.pumpAndSettle();

@@ -541,5 +541,45 @@ void main() {
       expect(debugManifest, contains('android:usesCleartextTraffic="true"'));
       expect(debugNetConfig, contains('cleartextTrafficPermitted="true"'));
     });
+
+    test('release manifest hardens Bluetooth permissions, Android 12+ backup rules, and gitignore protects signing secrets', () {
+      final mainManifest =
+          File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
+      final dataExtractionRules = File(
+        'android/app/src/main/res/xml/data_extraction_rules.xml',
+      ).readAsStringSync();
+      final gitignore = File('.gitignore').readAsStringSync();
+
+      expect(mainManifest, isNot(contains('ACCESS_FINE_LOCATION')));
+      expect(
+        mainManifest,
+        contains(
+          'android.permission.BLUETOOTH" android:maxSdkVersion="30" tools:node="replace"',
+        ),
+      );
+      expect(
+        mainManifest,
+        contains(
+          'android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" tools:node="replace"',
+        ),
+      );
+      expect(
+        mainManifest,
+        contains(
+          'android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" tools:node="replace"',
+        ),
+      );
+      expect(
+        mainManifest,
+        contains('android:dataExtractionRules="@xml/data_extraction_rules"'),
+      );
+      expect(dataExtractionRules, contains('<cloud-backup>'));
+      expect(dataExtractionRules, contains('<device-transfer>'));
+      expect(dataExtractionRules, contains('<exclude domain="sharedpref" />'));
+
+      expect(gitignore, contains('android/key.properties'));
+      expect(gitignore, contains('*.jks'));
+      expect(gitignore, contains('*.keystore'));
+    });
   });
 }

@@ -125,6 +125,8 @@ class _StubAssetRepo extends AssetRepository {
   Future<List<Map<String, dynamic>>> fetchProducts({
     int? categoryId,
     String? search,
+    int? branchId,
+    bool allBranches = false,
     CancelToken? cancelToken,
   }) async => const [];
 }
@@ -299,7 +301,7 @@ void main() {
         );
 
         await tester.pump();
-        await tester.pump(const Duration(milliseconds: 100));
+        await tester.pump(const Duration(milliseconds: 500));
         expect(find.byType(MainShellScreen), findsOneWidget);
         final initialShellElement = tester.element(find.byType(MainShellScreen));
 

@@ -22,7 +22,11 @@ class _DuplicateMockAssetRepository extends AssetRepository {
   ];
 
   @override
-  Future<List<Map<String, dynamic>>> fetchModels({int? categoryId}) async => [
+  Future<List<Map<String, dynamic>>> fetchModels({
+    int? categoryId,
+    int? branchId,
+    bool allBranches = false,
+  }) async => [
     {
       'id': 10,
       'name': 'iPhone 15 Pro 128GB',
@@ -35,6 +39,8 @@ class _DuplicateMockAssetRepository extends AssetRepository {
   Future<List<Map<String, dynamic>>> fetchProducts({
     int? categoryId,
     String? search,
+    int? branchId,
+    bool allBranches = false,
     CancelToken? cancelToken,
   }) async => [];
 

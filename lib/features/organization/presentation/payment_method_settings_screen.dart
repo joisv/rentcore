@@ -48,6 +48,9 @@ class _PaymentMethodSettingsScreenState
   XFile? _pickedQrisImage;
   Uint8List? _pickedQrisBytes;
   bool _removeQrisImage = false;
+  String? _removedQrisRawPayloadBackup;
+  bool _removedQrisEnabledBackup = false;
+  bool _removedDynamicQrisBackup = false;
   int _qrisCacheBust = 0;
 
   bool get _hasUploadedQrisImage =>
@@ -775,6 +778,12 @@ class _PaymentMethodSettingsScreenState
                                               ),
                                             ),
                                             onPressed: () => setState(() {
+                                              _removedQrisRawPayloadBackup =
+                                                  _qrisRawPayload;
+                                              _removedQrisEnabledBackup =
+                                                  _qrisEnabled;
+                                              _removedDynamicQrisBackup =
+                                                  _isDynamicQrisEnabled;
                                               _removeQrisImage = true;
                                               _newQrisBase64 = null;
                                               _pickedQrisImage = null;
@@ -793,6 +802,72 @@ class _PaymentMethodSettingsScreenState
                           ),
                         ),
                       ] else ...[
+                        if (_removeQrisImage &&
+                            _qrisImageUrl != null &&
+                            _qrisImageUrl!.trim().isNotEmpty)
+                          Container(
+                            key: const Key('qris_photo_removed_notice'),
+                            margin: const EdgeInsets.only(bottom: 10),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.warningLight,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: AppColors.warning.withValues(alpha: 0.35),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                const Icon(
+                                  Icons.info_outline_rounded,
+                                  size: 16,
+                                  color: AppColors.warning,
+                                ),
+                                const SizedBox(width: 8),
+                                const Expanded(
+                                  child: Text(
+                                    'Gambar QRIS akan dihapus setelah Anda menekan Simpan.',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: AppColors.inkPrimary,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ),
+                                TextButton(
+                                  key: const Key('qris_photo_undo_remove_button'),
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: AppColors.accent,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 4,
+                                    ),
+                                    minimumSize: Size.zero,
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                  ),
+                                  onPressed: () => setState(() {
+                                    _removeQrisImage = false;
+                                    _qrisRawPayload =
+                                        _removedQrisRawPayloadBackup;
+                                    _qrisEnabled = _removedQrisEnabledBackup;
+                                    _isDynamicQrisEnabled =
+                                        _removedDynamicQrisBackup;
+                                  }),
+                                  child: const Text(
+                                    'Urungkan',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                         InkWell(
                           onTap: isOwnerOrAdmin ? _pickQrisImage : null,
                           borderRadius: BorderRadius.circular(14),

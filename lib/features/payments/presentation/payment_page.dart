@@ -1142,8 +1142,10 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
       if (!mounted) return;
       setState(() => _isProcessing = false);
       final readableError = ApiClient.extractErrorMessage(e);
+      final errorCode = ApiClient.extractErrorCode(e);
       final errorStr = readableError.toLowerCase();
-      if (errorStr.contains('shift kasir belum dibuka') ||
+      if (errorCode == 'SHIFT_NOT_ACTIVE' ||
+          errorStr.contains('shift kasir belum dibuka') ||
           errorStr.contains('shift belum dibuka') ||
           errorStr.contains('cash_shift') ||
           errorStr.contains('shift_not_active')) {
@@ -1153,14 +1155,19 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
         return;
       }
       if (e is DioException && e.response?.statusCode == 422) {
+        final (dialogIcon, dialogTitle) = _resolve422DialogHeader(
+          errorCode: errorCode,
+          errorLower: errorStr,
+          transactionType: widget.paymentContext.transactionType,
+        );
         await showDialog<void>(
           context: context,
           builder: (ctx) => AlertDialog(
-            title: const Row(
+            title: Row(
               children: [
-                Icon(Icons.event_busy_rounded, color: AppColors.danger),
-                SizedBox(width: 8),
-                Expanded(child: Text('Jadwal / Stok Tidak Tersedia')),
+                Icon(dialogIcon, color: AppColors.danger),
+                const SizedBox(width: 8),
+                Expanded(child: Text(dialogTitle)),
               ],
             ),
             content: Text(readableError),
@@ -1185,6 +1192,34 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
         setState(() => _isProcessing = false);
       }
     }
+  }
+
+  (IconData, String) _resolve422DialogHeader({
+    required String? errorCode,
+    required String errorLower,
+    required PaymentTransactionType transactionType,
+  }) {
+    if (errorLower.contains('pin manager') ||
+        errorLower.contains('manager_pin') ||
+        errorLower.contains('otorisasi')) {
+      return (Icons.lock_outline_rounded, 'Otorisasi Manager Diperlukan');
+    }
+    if (errorCode == 'BRANCH_REQUIRED') {
+      return (Icons.store_mall_directory_outlined, 'Cabang Belum Dipilih');
+    }
+    final isAvailabilityError =
+        errorLower.contains('jadwal') ||
+        errorLower.contains('stok') ||
+        errorLower.contains('bentrok') ||
+        errorLower.contains('tersedia') ||
+        errorLower.contains('overlap') ||
+        transactionType == PaymentTransactionType.booking ||
+        transactionType == PaymentTransactionType.extension ||
+        transactionType == PaymentTransactionType.exchange;
+    if (isAvailabilityError) {
+      return (Icons.event_busy_rounded, 'Jadwal / Stok Tidak Tersedia');
+    }
+    return (Icons.error_outline_rounded, 'Transaksi Tidak Dapat Diproses');
   }
 
   String _normalizePaymentMethodDisplayName(String? name, String? code) {

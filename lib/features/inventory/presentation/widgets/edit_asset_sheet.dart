@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../auth/providers/business_provider.dart';
+import '../../../trash/presentation/trash_screen.dart';
 import '../../providers/asset_provider.dart';
 import 'inventory_sheet_helpers.dart';
 
@@ -424,12 +425,16 @@ class _EditAssetSheetState extends ConsumerState<EditAssetSheet> {
                               'notes': _notesController.text.trim(),
                             };
 
+                            final rawAff =
+                                widget.asset['affiliate'] ??
+                                widget.asset['branch'];
                             await repo.updateAsset(
                               assetId,
                               payload,
                               branchId: parseEntityIntId(
                                 widget.asset['affiliate_id'] ??
-                                    widget.asset['branch_id'],
+                                    widget.asset['branch_id'] ??
+                                    (rawAff is Map ? rawAff['id'] : null),
                               ),
                             );
                             widget.onSuccess();
@@ -479,8 +484,8 @@ class _EditAssetSheetState extends ConsumerState<EditAssetSheet> {
                 width: double.infinity,
                 child: OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.danger,
-                    side: const BorderSide(color: AppColors.danger),
+                    foregroundColor: AppColors.warning,
+                    side: const BorderSide(color: AppColors.warning),
                     padding: const EdgeInsets.symmetric(vertical: 14),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(8),
@@ -488,7 +493,7 @@ class _EditAssetSheetState extends ConsumerState<EditAssetSheet> {
                   ),
                   icon: const Icon(Icons.delete_outline_rounded, size: 18),
                   label: const Text(
-                    'Hapus / Arsipkan Unit',
+                    'Pindahkan ke Sampah',
                     style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
                   ),
                   onPressed: _isLoading ? null : () => _confirmDelete(context),
@@ -509,60 +514,82 @@ class _EditAssetSheetState extends ConsumerState<EditAssetSheet> {
     showDialog(
       context: context,
       builder: (dialogCtx) => AlertDialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: const Row(
           children: [
             Icon(
-              Icons.warning_amber_rounded,
-              color: AppColors.danger,
+              Icons.delete_outline_rounded,
+              color: AppColors.warning,
               size: 24,
             ),
             SizedBox(width: 8),
-            Text(
-              'Hapus Unit Inventaris',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            Expanded(
+              child: Text(
+                'Pindahkan Unit ke Sampah?',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
             ),
           ],
         ),
         content: Text(
-          'Apakah Anda yakin ingin menghapus unit "$assetCode"?\n\n'
-          'Unit yang belum pernah disewa akan dihapus permanen. Unit dengan riwayat sewa akan otomatis diarsipkan (status Retired) demi menjaga integritas data akuntansi.',
+          'Pindahkan unit "$assetCode" ke Sampah?\n\n'
+          'Item dapat dipulihkan kapan saja dari menu Sampah. Riwayat transaksi & laporan tetap aman.',
           style: const TextStyle(fontSize: 13, height: 1.4),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogCtx),
-            child: const Text('Batal'),
+            child: const Text(
+              'Batal',
+              style: TextStyle(color: AppColors.inkMuted),
+            ),
           ),
           ElevatedButton(
+            key: const Key('confirm_delete_unit_sheet_button'),
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.danger,
+              backgroundColor: AppColors.warning,
               foregroundColor: Colors.white,
+              elevation: 0,
             ),
             onPressed: () async {
               Navigator.pop(dialogCtx);
+              if (!mounted) return;
               setState(() => _isLoading = true);
               final messenger = ScaffoldMessenger.of(context);
               final nav = Navigator.of(context);
+              final container = ProviderScope.containerOf(
+                context,
+                listen: false,
+              );
+              final rawAff =
+                  widget.asset['affiliate'] ?? widget.asset['branch'];
+              final unitBranchId = parseEntityIntId(
+                widget.asset['affiliate_id'] ??
+                    widget.asset['branch_id'] ??
+                    (rawAff is Map ? rawAff['id'] : null),
+              );
 
               try {
-                final repo = ref.read(assetRepositoryProvider);
+                final repo = container.read(assetRepositoryProvider);
                 final res = await repo.deleteAsset(
                   assetId,
-                  branchId: parseEntityIntId(
-                    widget.asset['affiliate_id'] ?? widget.asset['branch_id'],
-                  ),
+                  branchId: unitBranchId,
                 );
                 widget.onSuccess();
                 if (!mounted) return;
                 nav.pop();
                 final msg =
                     res['message']?.toString() ??
-                    'Unit inventaris berhasil diproses.';
-                messenger.showSnackBar(
-                  SnackBar(
-                    content: Text(msg),
-                    backgroundColor: AppColors.obsidian,
-                  ),
+                    'Unit inventaris dipindahkan ke Sampah.';
+                showTrashedUndoSnackBar(
+                  messenger: messenger,
+                  container: container,
+                  message: msg,
+                  type: 'assets',
+                  id: assetId,
+                  branchId: unitBranchId,
+                  onRestored: widget.onSuccess,
                 );
               } catch (e) {
                 if (mounted) {
@@ -570,7 +597,7 @@ class _EditAssetSheetState extends ConsumerState<EditAssetSheet> {
                   messenger.showSnackBar(
                     SnackBar(
                       content: Text(
-                        'Gagal menghapus unit: ${ApiClient.extractErrorMessage(e)}',
+                        'Gagal memindahkan unit: ${ApiClient.extractErrorMessage(e)}',
                       ),
                       backgroundColor: AppColors.danger,
                     ),
@@ -578,7 +605,7 @@ class _EditAssetSheetState extends ConsumerState<EditAssetSheet> {
                 }
               }
             },
-            child: const Text('Ya, Hapus'),
+            child: const Text('Pindahkan ke Sampah'),
           ),
         ],
       ),

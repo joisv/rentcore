@@ -89,7 +89,9 @@ class AuthNotifier extends Notifier<AuthState> {
           preloadedBusinesses: businesses,
         );
       } catch (e) {
-        debugPrint('[AuthProvider] checkCurrentSession loadInitialContext error: $e');
+        if (kDebugMode) {
+          debugPrint('[AuthProvider] checkCurrentSession loadInitialContext error: $e');
+        }
       }
 
       if (!ref.mounted) return;
@@ -97,7 +99,9 @@ class AuthNotifier extends Notifier<AuthState> {
         try {
           ref.read(voucherProvider.notifier).loadVouchers();
         } catch (e) {
-          debugPrint('[AuthProvider] checkCurrentSession loadVouchers error: $e');
+          if (kDebugMode) {
+            debugPrint('[AuthProvider] checkCurrentSession loadVouchers error: $e');
+          }
         }
       }
 
@@ -139,14 +143,18 @@ class AuthNotifier extends Notifier<AuthState> {
           preloadedBusinesses: businesses is List ? businesses : null,
         );
       } catch (e) {
-        debugPrint('[AuthProvider] signIn loadInitialContext error: $e');
+        if (kDebugMode) {
+          debugPrint('[AuthProvider] signIn loadInitialContext error: $e');
+        }
       }
 
       if (ref.exists(voucherProvider)) {
         try {
           await ref.read(voucherProvider.notifier).loadVouchers();
         } catch (e) {
-          debugPrint('[AuthProvider] signIn loadVouchers error: $e');
+          if (kDebugMode) {
+            debugPrint('[AuthProvider] signIn loadVouchers error: $e');
+          }
         }
       }
 
@@ -273,7 +281,9 @@ class AuthNotifier extends Notifier<AuthState> {
     try {
       await _repository.logout();
     } catch (e) {
-      debugPrint('[AuthProvider] remote logout error (local session will still be cleared): $e');
+      if (kDebugMode) {
+        debugPrint('[AuthProvider] remote logout error (local session will still be cleared): $e');
+      }
     } finally {
       try {
         if (ref.mounted) {
@@ -289,7 +299,9 @@ class AuthNotifier extends Notifier<AuthState> {
           try {
             _invalidateTenantAndUserData();
           } catch (e) {
-            debugPrint('[AuthProvider] provider invalidation error during logout: $e');
+            if (kDebugMode) {
+              debugPrint('[AuthProvider] provider invalidation error during logout: $e');
+            }
           }
         }
         try {
@@ -298,7 +310,9 @@ class AuthNotifier extends Notifier<AuthState> {
             (route) => false,
           );
         } catch (e) {
-          debugPrint('[AuthProvider] logout navigation fallback: $e');
+          if (kDebugMode) {
+            debugPrint('[AuthProvider] logout navigation fallback: $e');
+          }
           rootNavigatorKey.currentState?.popUntil((route) => route.isFirst);
         }
       } finally {
@@ -356,7 +370,6 @@ class AuthNotifier extends Notifier<AuthState> {
     ref.invalidate(currentShiftByBranchProvider);
     ref.invalidate(closingSummaryProvider);
     ref.invalidate(cashierShiftSummaryProvider);
-    ref.invalidate(cashierBookingsProvider);
     ref.invalidate(bookingDetailProvider);
     ref.invalidate(bookingDetailByBranchProvider);
     ref.invalidate(cashierExpensesProvider);

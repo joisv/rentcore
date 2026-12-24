@@ -48,16 +48,18 @@ class HomeAccountDrawer extends ConsumerWidget {
               : businessState.resolvedStoreName)
         : null;
 
-    final shiftAsync = ref.watch(
-      currentShiftByBranchProvider(businessState.activeBranchId),
-    );
+    final isConsolidated = businessState.isConsolidated;
+    final shiftAsync = (isConsolidated || businessState.activeBranchId == null)
+        ? const AsyncValue<Map<String, dynamic>>.data(<String, dynamic>{})
+        : ref.watch(currentShiftByBranchProvider(businessState.activeBranchId));
     final shiftData = shiftAsync.value;
     final shiftObj = shiftData?['shift'] ?? shiftData?['data']?['shift'];
     final hasActiveShift =
-        shiftData?['has_active_shift'] == true ||
-        shiftData?['is_active'] == true ||
-        (shiftObj is Map &&
-            (shiftObj['status'] == 'open' || shiftObj['is_active'] == true));
+        !isConsolidated &&
+        (shiftData?['has_active_shift'] == true ||
+            shiftData?['is_active'] == true ||
+            (shiftObj is Map &&
+                (shiftObj['status'] == 'open' || shiftObj['is_active'] == true)));
     final shiftNumber = shiftObj is Map
         ? shiftObj['shift_number']?.toString()
         : null;
@@ -152,7 +154,9 @@ class HomeAccountDrawer extends ConsumerWidget {
                             width: 8,
                             height: 8,
                             decoration: BoxDecoration(
-                              color: hasActiveShift
+                              color: isConsolidated
+                                  ? const Color(0xFF64748B)
+                                  : hasActiveShift
                                   ? const Color(0xFF10B981)
                                   : const Color(0xFFF59E0B),
                               shape: BoxShape.circle,
@@ -161,7 +165,9 @@ class HomeAccountDrawer extends ConsumerWidget {
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              hasActiveShift
+                              isConsolidated
+                                  ? 'Mode Semua Cabang'
+                                  : hasActiveShift
                                   ? 'Shift Aktif${shiftNumber != null ? ' • $shiftNumber' : ''}'
                                   : 'Shift Kasir Belum Dibuka',
                               maxLines: 1,

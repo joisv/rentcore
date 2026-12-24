@@ -30,7 +30,6 @@ class _FakeDashboardRepository extends DashboardRepository {
 
 class _FakeCashierRepository extends CashierRepository {
   final List<int?> recordedClosingSummaryBranchRequests = [];
-  final List<int?> recordedBookingsBranchRequests = [];
 
   @override
   Future<Map<String, dynamic>> fetchClosingSummary({
@@ -45,19 +44,6 @@ class _FakeCashierRepository extends CashierRepository {
       'total_revenue': branchId == 10 ? 500000 : (branchId == 20 ? 300000 : 800000),
       'transactions_count': branchId == 10 ? 2 : (branchId == 20 ? 1 : 3),
     };
-  }
-
-  @override
-  Future<List<Map<String, dynamic>>> fetchBookingsForCashier({
-    int? branchId,
-    bool allBranches = false,
-    String? search,
-    String? paymentStatus,
-  }) async {
-    recordedBookingsBranchRequests.add(branchId);
-    return [
-      {'id': 1, 'affiliate_id': branchId ?? 10, 'booking_code': 'RC-001'},
-    ];
   }
 }
 
@@ -208,30 +194,6 @@ void main() {
       final summary20 = await container.read(closingSummaryProvider.future);
       expect(fakeCashier.recordedClosingSummaryBranchRequests.last, 20);
       expect(summary20['total_revenue'], 300000);
-    });
-
-    test('cashierBookingsProvider scopes queries with activeBranchId', () async {
-      final fakeCashier = _FakeCashierRepository();
-      final notifier = _TestBusinessNotifier(
-        const BusinessState(
-          activeBusinessId: 1,
-          activeBranchId: 15,
-          businesses: [{'id': 1, 'name': 'RentCore Central'}],
-        ),
-      );
-
-      final container = ProviderContainer(
-        overrides: [
-          cashierRepositoryProvider.overrideWithValue(fakeCashier),
-          businessProvider.overrideWith(() => notifier),
-        ],
-      );
-      addTearDown(container.dispose);
-
-      final bookings = await container.read(cashierBookingsProvider(null).future);
-      expect(fakeCashier.recordedBookingsBranchRequests.last, 15);
-      expect(bookings, isNotEmpty);
-      expect(bookings.first['affiliate_id'], 15);
     });
   });
 }

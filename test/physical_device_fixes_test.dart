@@ -729,7 +729,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        find.textContaining('diarsipkan (Retired)'),
+        find.textContaining('menu Sampah'),
         findsOneWidget,
       );
       await tester.tap(find.byKey(const Key('confirm_delete_model_button')));

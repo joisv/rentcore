@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -206,6 +207,21 @@ class _FakeBookingRepo extends BookingRepository {
             : 0.0,
       },
     };
+  }
+
+  DioException? processReturnError;
+
+  @override
+  Future<Map<String, dynamic>> processReturn(
+    int bookingId,
+    Map<String, dynamic> returnData, {
+    String? idempotencyKey,
+    int? branchId,
+  }) async {
+    if (processReturnError != null) {
+      throw processReturnError!;
+    }
+    return {'id': 1, 'booking_id': bookingId, 'total_penalty': 0};
   }
 }
 
@@ -870,6 +886,108 @@ void main() {
         expect(find.text('iPhone 14 Pro Max'), findsOneWidget);
         expect(find.text('Total'), findsOneWidget);
         expect(find.text('Rp 200.000'), findsAtLeastNWidgets(1));
+      },
+    );
+
+    testWidgets(
+      '11. Penalty return 422 Manager PIN error shows Otorisasi Manager Diperlukan (not Jadwal / Stok Tidak Tersedia)',
+      (tester) async {
+        tester.view.physicalSize = const Size(1080, 2200);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        const pinErrorMsg =
+            'Perubahan nominal denda keterlambatan dari hitungan sistem memerlukan otorisasi PIN Manager.';
+        fakeBookingRepo.processReturnError = DioException(
+          requestOptions: RequestOptions(path: '/bookings/1/return'),
+          response: Response(
+            requestOptions: RequestOptions(path: '/bookings/1/return'),
+            statusCode: 422,
+            data: {'message': pinErrorMsg},
+          ),
+          type: DioExceptionType.badResponse,
+        );
+
+        final context = PaymentContext.penalty(
+          booking: {
+            'id': 1,
+            'booking_code': 'RC-261213-5P9PS3AE',
+            'branch_id': '2',
+            'customer': {'name': 'Arins Jo'},
+          },
+          penaltyDue: 50000.0,
+          extraPayload: {
+            'is_return_workflow': true,
+            'return_payload': {'condition_grade': 'A'},
+          },
+        );
+        expect(context.branchId, 2);
+
+        await tester.pumpWidget(createTestWidget(context));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Tunai'));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('cash_sheet_process_button')));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Otorisasi Manager Diperlukan'), findsOneWidget);
+        expect(find.text('Jadwal / Stok Tidak Tersedia'), findsNothing);
+        expect(find.text(pinErrorMsg), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      '12. Penalty return generic 422 shows Transaksi Tidak Dapat Diproses',
+      (tester) async {
+        tester.view.physicalSize = const Size(1080, 2200);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        const generic422Msg = 'Alasan pembebasan denda wajib diisi.';
+        fakeBookingRepo.processReturnError = DioException(
+          requestOptions: RequestOptions(path: '/bookings/1/return'),
+          response: Response(
+            requestOptions: RequestOptions(path: '/bookings/1/return'),
+            statusCode: 422,
+            data: {'message': generic422Msg},
+          ),
+          type: DioExceptionType.badResponse,
+        );
+
+        final context = PaymentContext.penalty(
+          booking: {
+            'id': 1,
+            'booking_code': 'RC-261213-5P9PS3AE',
+            'affiliate_id': 1,
+            'customer': {'name': 'Arins Jo'},
+          },
+          penaltyDue: 50000.0,
+          extraPayload: {
+            'is_return_workflow': true,
+            'return_payload': {'condition_grade': 'A'},
+          },
+        );
+
+        await tester.pumpWidget(createTestWidget(context));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Tunai'));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('cash_sheet_process_button')));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Transaksi Tidak Dapat Diproses'), findsOneWidget);
+        expect(find.text('Jadwal / Stok Tidak Tersedia'), findsNothing);
+        expect(find.text(generic422Msg), findsOneWidget);
       },
     );
   });

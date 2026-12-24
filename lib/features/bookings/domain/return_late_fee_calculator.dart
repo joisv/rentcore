@@ -216,8 +216,14 @@ class ReturnLateFeeCalculator {
     } else if (rateSnap != null && rateSnap['extension_hourly_rate'] != null) {
       final extRate =
           double.tryParse(rateSnap['extension_hourly_rate'].toString()) ?? 0.0;
-      hourlyLateRate = extRate > 0 ? extRate : defaultHourlyRateFallback;
-      rateSourceLabel = 'Tarif Ekstensi';
+      if (extRate > 0) {
+        hourlyLateRate = extRate;
+        rateSourceLabel = 'Tarif Ekstensi';
+      } else if (rawBusinessDefaultRate != null) {
+        // Explicit 0 business default + 0 extension rate means no late fee policy.
+        hourlyLateRate = 0.0;
+        rateSourceLabel = 'Tarif Default Toko';
+      }
     } else if (modelTiers != null &&
         modelTiers.isNotEmpty &&
         modelTiers.first is Map &&
@@ -225,8 +231,13 @@ class ReturnLateFeeCalculator {
       final firstTier = modelTiers.first as Map;
       final extRate =
           double.tryParse(firstTier['extension_hourly_rate'].toString()) ?? 0.0;
-      hourlyLateRate = extRate > 0 ? extRate : defaultHourlyRateFallback;
-      rateSourceLabel = 'Tarif Ekstensi';
+      if (extRate > 0) {
+        hourlyLateRate = extRate;
+        rateSourceLabel = 'Tarif Ekstensi';
+      } else if (rawBusinessDefaultRate != null) {
+        hourlyLateRate = 0.0;
+        rateSourceLabel = 'Tarif Default Toko';
+      }
     } else if (rawBusinessDefaultRate != null) {
       hourlyLateRate = 0.0;
       rateSourceLabel = 'Tarif Default Toko';
@@ -289,10 +300,19 @@ class ReturnLateFeeCalculator {
       final serverFee = rawServerFee != null
           ? double.tryParse(rawServerFee.toString())
           : null;
+      final previewSource = rawPreview['rate_source']?.toString();
+      final serverRate = double.tryParse(
+        (rawPreview['applied_rate'] ?? rawPreview['hourly_rate'])?.toString() ??
+            '',
+      );
+      final bool isExplicitZeroPolicy =
+          previewSource == 'none' ||
+          (previewSource != null && serverRate == 0);
       final bool localOverdueWithFee =
           lateMinutes > gracePeriodMinutes && calculatedPenalty > 0;
       final bool trustServerPreview =
-          serverFee != null && (serverFee > 0 || !localOverdueWithFee);
+          serverFee != null &&
+          (serverFee > 0 || !localOverdueWithFee || isExplicitZeroPolicy);
 
       if (trustServerPreview) {
         lateMinutes = int.tryParse(
@@ -312,12 +332,7 @@ class ReturnLateFeeCalculator {
         billableHours =
             double.tryParse(rawPreview['billable_hours']?.toString() ?? '') ??
                 (billableMinutes / 60.0);
-        final serverRate = double.tryParse(
-          (rawPreview['applied_rate'] ?? rawPreview['hourly_rate'])
-                  ?.toString() ??
-              '',
-        );
-        if (serverRate != null && serverRate > 0) {
+        if (serverRate != null && (serverRate > 0 || isExplicitZeroPolicy)) {
           hourlyLateRate = serverRate;
         }
         calculatedPenalty = serverFee;
@@ -339,7 +354,6 @@ class ReturnLateFeeCalculator {
         if (rawPreview['rounding_mode'] != null) {
           roundingMode = rawPreview['rounding_mode'].toString();
         }
-        final previewSource = rawPreview['rate_source']?.toString();
         if (previewSource == 'model') {
           rateSourceLabel = 'Tarif Model';
         } else if (previewSource == 'unit' || previewSource == 'asset') {
@@ -351,6 +365,8 @@ class ReturnLateFeeCalculator {
           rateSourceLabel = '% Tarif Harian (Default Toko)';
         } else if (previewSource == 'business_default') {
           rateSourceLabel = 'Tarif Default Toko';
+        } else if (previewSource == 'none') {
+          rateSourceLabel = 'Tanpa Tarif Denda';
         }
       }
     }

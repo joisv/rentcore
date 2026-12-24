@@ -82,7 +82,13 @@ class _FakeGateAssetRepository extends AssetRepository {
   Future<List<Map<String, dynamic>>> fetchCategories() async => [];
 
   @override
-  Future<List<Map<String, dynamic>>> fetchProducts({int? categoryId, String? search, CancelToken? cancelToken}) async => [];
+  Future<List<Map<String, dynamic>>> fetchProducts({
+    int? categoryId,
+    String? search,
+    int? branchId,
+    bool allBranches = false,
+    CancelToken? cancelToken,
+  }) async => [];
 }
 
 void main() {
@@ -229,7 +235,7 @@ void main() {
     );
 
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 500));
     expect(find.byType(MainShellScreen), findsOneWidget);
     expect(find.byType(BusinessSetupWizardScreen), findsNothing);
     expect(find.byType(FeatureWalkthroughScreen), findsNothing);

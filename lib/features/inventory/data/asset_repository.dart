@@ -59,8 +59,11 @@ class AssetRepository {
     if (status != null && status.isNotEmpty) queryParams['status'] = status;
     if (search != null && search.isNotEmpty) queryParams['search'] = search;
     if (categoryId != null) queryParams['category_id'] = categoryId;
-    if (branchId != null) queryParams['branch_id'] = branchId;
-    if (allBranches) queryParams['all_branches'] = 1;
+    if (allBranches) {
+      queryParams['all_branches'] = 1;
+    } else if (branchId != null) {
+      queryParams['branch_id'] = branchId;
+    }
 
     try {
       final response = await _dio.get(
@@ -106,8 +109,11 @@ class AssetRepository {
       'model_id': modelId,
       'all': 1,
     };
-    if (branchId != null) queryParams['branch_id'] = branchId;
-    if (allBranches) queryParams['all_branches'] = 1;
+    if (allBranches) {
+      queryParams['all_branches'] = 1;
+    } else if (branchId != null) {
+      queryParams['branch_id'] = branchId;
+    }
 
     final response = await _dio.get(
       ApiConstants.assets,
@@ -143,8 +149,11 @@ class AssetRepository {
     if (status != null && status.isNotEmpty) queryParams['status'] = status;
     if (search != null && search.isNotEmpty) queryParams['search'] = search;
     if (categoryId != null) queryParams['category_id'] = categoryId;
-    if (branchId != null) queryParams['branch_id'] = branchId;
-    if (allBranches) queryParams['all_branches'] = 1;
+    if (allBranches) {
+      queryParams['all_branches'] = 1;
+    } else if (branchId != null) {
+      queryParams['branch_id'] = branchId;
+    }
 
     try {
       final response = await _dio.get(
@@ -214,13 +223,26 @@ class AssetRepository {
     }
   }
 
-  Future<List<Map<String, dynamic>>> fetchModels({int? categoryId}) async {
+  Future<List<Map<String, dynamic>>> fetchModels({
+    int? categoryId,
+    int? branchId,
+    bool allBranches = false,
+  }) async {
     final queryParams = <String, dynamic>{};
     if (categoryId != null) queryParams['category_id'] = categoryId;
+    if (allBranches) {
+      queryParams['all_branches'] = 1;
+    } else if (branchId != null) {
+      queryParams['branch_id'] = branchId;
+    }
 
     final response = await _dio.get(
       ApiConstants.assetModels,
       queryParameters: queryParams,
+      options: _branchOverrideOptions(
+        branchId: branchId,
+        allBranches: allBranches,
+      ),
     );
     final data = response.data;
     if (data is Map && data.containsKey('data')) {
@@ -244,15 +266,26 @@ class AssetRepository {
   Future<List<Map<String, dynamic>>> fetchProducts({
     int? categoryId,
     String? search,
+    int? branchId,
+    bool allBranches = false,
     CancelToken? cancelToken,
   }) async {
     final queryParams = <String, dynamic>{'all': true};
     if (categoryId != null) queryParams['category_id'] = categoryId;
     if (search != null && search.isNotEmpty) queryParams['search'] = search;
+    if (allBranches) {
+      queryParams['all_branches'] = 1;
+    } else if (branchId != null) {
+      queryParams['branch_id'] = branchId;
+    }
 
     final response = await _dio.get(
       ApiConstants.products,
       queryParameters: queryParams,
+      options: _branchOverrideOptions(
+        branchId: branchId,
+        allBranches: allBranches,
+      ),
       cancelToken: cancelToken,
     );
     final data = response.data;

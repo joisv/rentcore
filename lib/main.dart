@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -22,7 +24,6 @@ import 'core/constants/app_colors.dart';
 import 'core/network/network_status_provider.dart';
 import 'core/widgets/spotlight_tour_overlay.dart';
 import 'shared/widgets/app_gate_overlay.dart';
-import 'shared/widgets/brand_logo.dart';
 import 'shared/widgets/floating_capsule_dock.dart';
 
 void main() async {
@@ -52,72 +53,375 @@ class RentCoreApp extends ConsumerWidget {
 }
 
 class _BootstrapSplash extends StatelessWidget {
-  const _BootstrapSplash({super.key});
+  final Animation<double> progressAnimation;
+
+  const _BootstrapSplash({super.key, required this.progressAnimation});
+
+  static const TextStyle _heroBaseStyle = TextStyle(
+    fontFamily: 'Bahnschrift',
+    fontFamilyFallback: ['Plus Jakarta Sans', 'sans-serif'],
+    fontSize: 36,
+    fontWeight: FontWeight.w700,
+    height: 44 / 36,
+    letterSpacing: -0.4,
+  );
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
-      body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const BrandLogo(),
-            const SizedBox(height: 20),
-            const CircularProgressIndicator(
-              color: AppColors.obsidian,
-              strokeWidth: 2.5,
+      backgroundColor: AppColors.canvas,
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 402),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 40),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Spacer(),
+                  AnimatedBuilder(
+                    animation: progressAnimation,
+                    builder: (context, _) {
+                      final value = progressAnimation.value.clamp(0.0, 1.0);
+                      final percent = (value * 100).round();
+                      return Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'SewaKasir',
+                            style: _heroBaseStyle.copyWith(
+                              color: AppColors.obsidian,
+                            ),
+                          ),
+                          Text(
+                            'Smart Rental',
+                            style: _heroBaseStyle.copyWith(
+                              color: AppColors.obsidian,
+                            ),
+                          ),
+                          Text(
+                            'POS',
+                            style: _heroBaseStyle.copyWith(
+                              color: AppColors.inkMuted.withValues(alpha: 0.78),
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          SizedBox(
+                            key: const Key('ceramic_light_progress_segments'),
+                            width: double.infinity,
+                            height: 8,
+                            child: CustomPaint(
+                              painter: _SlantedSegmentsPainter(progress: value),
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: Text(
+                              '$percent%',
+                              key: const Key('ceramic_light_progress_percent'),
+                              style: const TextStyle(
+                                fontFamily: 'Bahnschrift',
+                                fontFamilyFallback: [
+                                  'Plus Jakarta Sans',
+                                  'sans-serif',
+                                ],
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.obsidian,
+                                fontFeatures: [FontFeature.tabularFigures()],
+                              ),
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                  const Spacer(),
+                  const Padding(
+                    padding: EdgeInsets.only(bottom: 24),
+                    child: Text(
+                      'Time:Shine.world',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        letterSpacing: 0.12,
+                        color: AppColors.inkMuted,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ],
+          ),
         ),
       ),
     );
   }
 }
 
-class AuthRoutingGate extends ConsumerWidget {
+class _SlantedSegmentsPainter extends CustomPainter {
+  final double progress;
+
+  const _SlantedSegmentsPainter({required this.progress});
+
+  static const int _segmentCount = 8;
+  static const double _segWidth = 34.0;
+  static const double _segHeight = 8.0;
+  static const double _slantDx = 6.2;
+  static const double _segStep = 36.5;
+  static const double _designSpan = (_segmentCount - 1) * _segStep + _segWidth;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final scale = size.width < _designSpan ? size.width / _designSpan : 1.0;
+    final w = _segWidth * scale;
+    final h = size.height > 0 ? size.height : _segHeight;
+    final dx = _slantDx * scale;
+    final run = w - dx;
+    final step = _segStep * scale;
+    final startX = size.width >= _designSpan + 1.0 ? 1.0 : 0.0;
+
+    final scaledProgress = progress.clamp(0.0, 1.0) * _segmentCount;
+    final trackPaint = Paint()
+      ..style = PaintingStyle.fill
+      ..color = AppColors.hairlineBorder;
+    final activePaint = Paint()..style = PaintingStyle.fill;
+
+    for (var i = 0; i < _segmentCount; i++) {
+      final x = startX + i * step;
+      final segFill = (scaledProgress - i).clamp(0.0, 1.0);
+
+      final fullPath = Path()
+        ..moveTo(x, h)
+        ..lineTo(x + dx, 0)
+        ..lineTo(x + w, 0)
+        ..lineTo(x + w - dx, h)
+        ..close();
+
+      if (segFill <= 0.0) {
+        canvas.drawPath(fullPath, trackPaint);
+      } else if (segFill >= 1.0) {
+        activePaint.color = AppColors.obsidian;
+        canvas.drawPath(fullPath, activePaint);
+      } else {
+        canvas.drawPath(fullPath, trackPaint);
+        final fillRun = run * segFill;
+        final partialPath = Path()
+          ..moveTo(x, h)
+          ..lineTo(x + dx, 0)
+          ..lineTo(x + dx + fillRun, 0)
+          ..lineTo(x + fillRun, h)
+          ..close();
+        activePaint.color = AppColors.obsidian.withValues(
+          alpha: 0.75 + 0.25 * segFill,
+        );
+        canvas.drawPath(partialPath, activePaint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _SlantedSegmentsPainter oldDelegate) =>
+      oldDelegate.progress != progress;
+}
+
+class AuthRoutingGate extends ConsumerStatefulWidget {
   const AuthRoutingGate({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final authState = ref.watch(authProvider);
+  ConsumerState<AuthRoutingGate> createState() => _AuthRoutingGateState();
+}
 
-    // Stay on neutral splash until initial session check (including offline fallback) settles.
+class _AuthRoutingGateState extends ConsumerState<AuthRoutingGate>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _progressController;
+  ProviderSubscription<AuthState>? _authSub;
+  ProviderSubscription<BusinessState>? _businessSub;
+  ProviderSubscription<OnboardingState>? _onboardingSub;
+  Timer? _completionTimer;
+  double _highestTarget = 0.0;
+  bool _didShowSplash = false;
+  bool _isCompletingTo100 = false;
+  bool _splashCompleted = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _progressController = AnimationController(
+      vsync: this,
+      value: 0.0,
+    );
+    _authSub = ref.listenManual<AuthState>(
+      authProvider,
+      (_, _) => _evaluateBootstrapProgress(),
+      fireImmediately: true,
+    );
+  }
+
+  @override
+  void dispose() {
+    _completionTimer?.cancel();
+    _onboardingSub?.close();
+    _businessSub?.close();
+    _authSub?.close();
+    _progressController.dispose();
+    super.dispose();
+  }
+
+  void _ensureAuthenticatedSubscriptions(AuthState authState) {
+    if (!authState.isCheckingSession && authState.isAuthenticated) {
+      _businessSub ??= ref.listenManual<BusinessState>(
+        businessProvider,
+        (_, _) => _evaluateBootstrapProgress(),
+      );
+      _onboardingSub ??= ref.listenManual<OnboardingState>(
+        onboardingProvider,
+        (_, _) => _evaluateBootstrapProgress(),
+      );
+    }
+  }
+
+  double? _resolveBootstrapStageTarget(
+    AuthState authState,
+    BusinessState? businessState,
+    OnboardingState? onboardingState,
+  ) {
     if (authState.isCheckingSession) {
-      return const _BootstrapSplash(key: Key('auth_bootstrap_splash'));
+      return 0.65;
+    }
+    if (!authState.isAuthenticated) {
+      return null;
+    }
+    final isPlatformAdmin = authState.user?['is_platform_admin'] == true;
+    final isBootstrappingAuth = authState.isLoading && authState.user == null;
+    if (isBootstrappingAuth) {
+      return 0.72;
+    }
+    final isBootstrappingBusiness =
+        businessState != null &&
+        businessState.isLoading &&
+        businessState.businesses.isEmpty &&
+        businessState.activeBusinessId == null &&
+        !isPlatformAdmin;
+    if (isBootstrappingBusiness) {
+      return 0.85;
+    }
+    final isBootstrappingOnboarding =
+        onboardingState != null &&
+        onboardingState.isLoading &&
+        !onboardingState.hasCompletedWalkthrough;
+    if (isBootstrappingOnboarding) {
+      return 0.92;
+    }
+    return null;
+  }
+
+  void _evaluateBootstrapProgress() {
+    if (!mounted || _splashCompleted) return;
+    final authState = ref.read(authProvider);
+    _ensureAuthenticatedSubscriptions(authState);
+
+    final businessState =
+        (!authState.isCheckingSession && authState.isAuthenticated)
+        ? ref.read(businessProvider)
+        : null;
+    final onboardingState =
+        (!authState.isCheckingSession && authState.isAuthenticated)
+        ? ref.read(onboardingProvider)
+        : null;
+
+    final stageTarget = _resolveBootstrapStageTarget(
+      authState,
+      businessState,
+      onboardingState,
+    );
+
+    if (stageTarget != null) {
+      _didShowSplash = true;
+      if (stageTarget > _highestTarget && !_isCompletingTo100) {
+        _highestTarget = stageTarget;
+        _progressController.animateTo(
+          _highestTarget,
+          duration: const Duration(milliseconds: 520),
+          curve: Curves.easeOutCubic,
+        );
+      }
+      return;
+    }
+
+    if (!_didShowSplash) {
+      _splashCompleted = true;
+      return;
+    }
+
+    if (!_isCompletingTo100) {
+      _isCompletingTo100 = true;
+      _highestTarget = 1.0;
+      _progressController.animateTo(
+        1.0,
+        duration: const Duration(milliseconds: 280),
+        curve: Curves.easeOutCubic,
+      );
+      _completionTimer?.cancel();
+      _completionTimer = Timer(const Duration(milliseconds: 380), () {
+        if (!mounted) return;
+        setState(() {
+          _isCompletingTo100 = false;
+          _splashCompleted = true;
+        });
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final authState = ref.watch(authProvider);
+    final businessState =
+        (!authState.isCheckingSession && authState.isAuthenticated)
+        ? ref.watch(businessProvider)
+        : null;
+    final onboardingState =
+        (!authState.isCheckingSession && authState.isAuthenticated)
+        ? ref.watch(onboardingProvider)
+        : null;
+
+    // Initial session & business bootstrap only — never tear down MainShellScreen
+    // during background refreshes or profile/password updates once loaded.
+    if (!_splashCompleted) {
+      final stageTarget = _resolveBootstrapStageTarget(
+        authState,
+        businessState,
+        onboardingState,
+      );
+      if (stageTarget != null || _didShowSplash) {
+        return _BootstrapSplash(
+          key: const Key('auth_bootstrap_splash'),
+          progressAnimation: _progressController,
+        );
+      }
     }
 
     if (!authState.isAuthenticated) {
       return const LoginScreen();
     }
 
-    final businessState = ref.watch(businessProvider);
-    final onboardingState = ref.watch(onboardingProvider);
-
-    // Initial session & business bootstrap only — never tear down MainShellScreen
-    // during background refreshes or profile/password updates once loaded.
+    final BusinessState resolvedBusinessState =
+        businessState ?? ref.watch(businessProvider);
+    final OnboardingState resolvedOnboardingState =
+        onboardingState ?? ref.watch(onboardingProvider);
     final isPlatformAdmin = authState.user?['is_platform_admin'] == true;
-    final isBootstrappingAuth = authState.isLoading && authState.user == null;
-    final isBootstrappingBusiness =
-        businessState.isLoading &&
-        businessState.businesses.isEmpty &&
-        businessState.activeBusinessId == null &&
-        !isPlatformAdmin;
-    final isBootstrappingOnboarding =
-        onboardingState.isLoading && !onboardingState.hasCompletedWalkthrough;
-    if (isBootstrappingAuth ||
-        isBootstrappingBusiness ||
-        isBootstrappingOnboarding) {
-      return const _BootstrapSplash();
-    }
 
     // Tenant Owner setup gate: 0 businesses registered
-    if (businessState.businesses.isEmpty && !isPlatformAdmin) {
+    if (resolvedBusinessState.businesses.isEmpty && !isPlatformAdmin) {
       return const BusinessSetupWizardScreen();
     }
 
     // Feature Walkthrough gate (Owners & Cashiers)
-    if (!onboardingState.hasCompletedWalkthrough) {
+    if (!resolvedOnboardingState.hasCompletedWalkthrough) {
       return const FeatureWalkthroughScreen();
     }
 

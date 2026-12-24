@@ -25,16 +25,6 @@ import 'package:sewakasir/shared/widgets/rentcore_app_bar.dart';
 
 class _MockCashierRepository extends CashierRepository {
   @override
-  Future<List<Map<String, dynamic>>> fetchBookingsForCashier({
-    int? branchId,
-    bool allBranches = false,
-    String? search,
-    String? paymentStatus,
-  }) async {
-    return [];
-  }
-
-  @override
   Future<Map<String, dynamic>> fetchClosingSummary({
     int? branchId,
     bool allBranches = false,

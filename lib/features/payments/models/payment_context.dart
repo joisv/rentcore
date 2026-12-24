@@ -414,6 +414,12 @@ class PaymentContext {
       ),
     ];
 
+    final rawBranchId =
+        branchId ?? affiliate['id'] ?? b['affiliate_id'] ?? b['branch_id'];
+    final resolvedBranchId = rawBranchId is num
+        ? rawBranchId.toInt()
+        : int.tryParse(rawBranchId?.toString() ?? '');
+
     return PaymentContext(
       transactionType: PaymentTransactionType.penalty,
       bookingId: bId,
@@ -428,7 +434,7 @@ class PaymentContext {
           : (totalPenalty > 0 ? totalPenalty : resolvedPenaltyDue),
       previouslyPaidAmount: penaltyPaid,
       remainingDue: finalPayableAmount,
-      branchId: branchId ?? affiliate['id'] ?? b['affiliate_id'],
+      branchId: resolvedBranchId,
       branchName: branchName ?? affiliate['name']?.toString(),
       isCentral: isCentral || affiliate['is_central'] == true,
       extraPayload: extraPayload != null ? {...b, ...extraPayload} : b,

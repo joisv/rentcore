@@ -9,8 +9,6 @@ import 'package:sewakasir/features/cashier/providers/cashier_provider.dart';
 class _SpyCashierRepository extends CashierRepository {
   int? lastClosingBranchId;
   bool? lastClosingAllBranches;
-  int? lastBookingsBranchId;
-  bool? lastBookingsAllBranches;
 
   @override
   Future<Map<String, dynamic>> fetchClosingSummary({
@@ -85,57 +83,6 @@ class _SpyCashierRepository extends CashierRepository {
         },
       ],
     };
-  }
-
-  @override
-  Future<List<Map<String, dynamic>>> fetchBookingsForCashier({
-    int? branchId,
-    bool allBranches = false,
-    String? search,
-    String? paymentStatus,
-  }) async {
-    lastBookingsBranchId = branchId;
-    lastBookingsAllBranches = allBranches;
-
-    return [
-      {
-        'id': 201,
-        'booking_code': 'BK-ALL-201',
-        'status': 'rented',
-        'payment_status': 'paid',
-        'total_bill': 500000.0,
-        'subtotal_amount': 500000.0,
-        'discount_amount': 0.0,
-        'duration_hours': 24,
-        'start_at': '2026-10-14 09:00:00',
-        'end_at': '2026-10-15 09:00:00',
-        'customer': {'name': 'Andi Pratama', 'phone': '081234567890'},
-        'affiliate': {
-          'id': branchId ?? 1,
-          'name': branchId == 2 ? 'RentCore Cabang Barat' : 'RentCore Pusat',
-          'is_central': branchId != 2,
-        },
-        'creator': {'name': 'Kasir Utama'},
-        'items': [
-          {
-            'unit_price': 500000.0,
-            'asset': {
-              'serial_number': 'SN-001',
-              'imei_1': '351234567890123',
-              'model': {'name': 'iPhone 15 Pro'},
-            },
-          },
-        ],
-        'payments': [
-          {
-            'amount': 500000.0,
-            'payment_method': {'name': 'Tunai'},
-            'processed_by': {'name': 'Kasir Utama'},
-            'transacted_at': '2026-10-14 09:00:00',
-          },
-        ],
-      },
-    ];
   }
 
   @override

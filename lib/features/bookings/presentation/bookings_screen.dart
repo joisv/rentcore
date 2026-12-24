@@ -90,6 +90,7 @@ class _BookingsScreenState extends ConsumerState<BookingsScreen> {
     if (_scrollController.position.pixels >=
         _scrollController.position.maxScrollExtent - 250) {
       final bizState = ref.read(businessProvider);
+      if (bizState.activeBusinessId == null) return;
       final repo = ref.read(bookingRepositoryProvider);
       final status = ref.read(bookingFilterStatusProvider);
       final searchQuery = ref.read(bookingSearchQueryProvider);

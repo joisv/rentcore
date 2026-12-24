@@ -76,15 +76,24 @@ class ApiConstants {
   static const String inventoryBulkImport = '/inventory/bulk-import';
   static const String inventoryImportTemplate = '/inventory/import-template';
   static const String categories = '/categories';
+  static String restoreCategory(dynamic id) => '/categories/$id/restore';
+  static String forceDeleteCategory(dynamic id) => '/categories/$id/force';
   static const String products = '/products';
   static String updateProduct(dynamic id) => '/products/$id';
   static String deleteProduct(dynamic id) => '/products/$id';
+  static String restoreProduct(dynamic id) => '/products/$id/restore';
+  static String forceDeleteProduct(dynamic id) => '/products/$id/force';
   static String productRates(dynamic id) => '/products/$id/rates';
   static const String calculatePrice = '/pricing/calculate';
   static String assetAvailability(dynamic id) => '/assets/$id/availability';
 
+  // Trash & Restore (Soft Delete)
+  static const String trash = '/trash';
+
   // Vouchers
   static const String vouchers = '/vouchers';
+  static String restoreVoucher(dynamic id) => '/vouchers/$id/restore';
+  static String forceDeleteVoucher(dynamic id) => '/vouchers/$id/force';
   static const String validateVoucher = '/vouchers/validate';
   static String printVoucherSlip(String code) => '/vouchers/$code/print-slip';
 
@@ -140,6 +149,8 @@ class ApiConstants {
   static String cancelTransfer(dynamic id) => '/transfers/$id/cancel';
   static String updateAsset(dynamic id) => '/assets/$id';
   static String deleteAsset(dynamic id) => '/assets/$id';
+  static String restoreAsset(dynamic id) => '/assets/$id/restore';
+  static String forceDeleteAsset(dynamic id) => '/assets/$id/force';
   static String approveAsset(dynamic id) => '/assets/$id/approve';
   static String rejectAsset(dynamic id) => '/assets/$id/reject';
 
@@ -150,6 +161,7 @@ class ApiConstants {
       '/customers/$id/identity-document';
   static String toggleCustomerBlacklist(dynamic id) =>
       '/customers/$id/blacklist';
+  static String restoreCustomer(dynamic id) => '/customers/$id/restore';
 
   // Tenant Notifications
   static const String notifications = '/notifications';

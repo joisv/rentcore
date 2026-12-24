@@ -439,7 +439,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                       ],
 
                       // 4. Progressive Setup Checklist Banner (Owner Only, Non-blocking & Dismissible)
-                      // Only render once KPI data has loaded so offline/loading startup never flashes 0/3 cards.
+                      // Only render once KPI data has loaded so offline/loading startup never flashes 0/4 cards.
                       if (businessState.activeBusinessId != null &&
                           kpiAsync.hasValue) ...[
                         ProgressiveChecklistBanner(

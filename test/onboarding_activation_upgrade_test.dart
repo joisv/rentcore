@@ -181,7 +181,7 @@ void main() {
 
   group('HomeScreen Setup Checklist Actions & StoreSettingsScreen Panduan Aplikasi Replay', () {
     testWidgets(
-      'Checklist card triggers Create Model & Register Unit callbacks and hides on 3/3 or dismiss',
+      'Checklist card triggers Create Model & Register Unit callbacks and hides on dismiss',
       (tester) async {
         var createModelTapped = false;
         var openInventoryTapped = false;
@@ -220,7 +220,7 @@ void main() {
             .loadInitialContext(preloadedBusinesses: [biz]);
         await tester.pumpAndSettle();
 
-        expect(find.text('0 dari 3 langkah selesai'), findsOneWidget);
+        expect(find.text('0 dari 4 langkah selesai'), findsOneWidget);
 
         await tester.tap(find.byKey(const Key('checklist_step_create_model')));
         expect(createModelTapped, isTrue);

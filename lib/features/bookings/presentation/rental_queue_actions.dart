@@ -330,7 +330,6 @@ class RentalQueueActions {
     ref.invalidate(readyAddonAssetsProvider);
     ref.invalidate(closingSummaryProvider);
     ref.invalidate(cashierShiftSummaryProvider);
-    ref.invalidate(cashierBookingsProvider);
     ref.invalidate(currentShiftProvider);
     ref.invalidate(currentShiftByBranchProvider);
   }
@@ -346,7 +345,6 @@ class RentalQueueActions {
     container.invalidate(readyAddonAssetsProvider);
     container.invalidate(closingSummaryProvider);
     container.invalidate(cashierShiftSummaryProvider);
-    container.invalidate(cashierBookingsProvider);
     container.invalidate(currentShiftProvider);
     container.invalidate(currentShiftByBranchProvider);
   }

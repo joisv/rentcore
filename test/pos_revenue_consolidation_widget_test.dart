@@ -93,52 +93,6 @@ class _MockCashierRepository extends CashierRepository {
   }
 
   @override
-  Future<List<Map<String, dynamic>>> fetchBookingsForCashier({
-    int? branchId,
-    bool allBranches = false,
-    String? search,
-    String? paymentStatus,
-  }) async {
-    return [
-      {
-        'id': 101,
-        'booking_code': 'BK-PST-101',
-        'status': 'rented',
-        'payment_status': 'paid',
-        'total_bill': 450000.0,
-        'subtotal_amount': 450000.0,
-        'discount_amount': 0.0,
-        'duration_hours': 24,
-        'start_at': '2026-10-14 09:00:00',
-        'end_at': '2026-10-15 09:00:00',
-        'customer': {'name': 'Ahmad Fauzi', 'phone': '081234567890'},
-        'affiliate': {'id': 1, 'name': 'RentCore Pusat', 'is_central': true},
-        'creator': {'name': 'Kasir Pusat'},
-        'items': [
-          {
-            'asset': {
-              'asset_code': 'IP15P-01',
-              'serial_number': 'SN-APPLE-001',
-              'imei_1': '351234567890123',
-              'model': {'name': 'iPhone 15 Pro', 'storage_capacity': '256GB', 'color': 'Natural Titanium'},
-            },
-          },
-        ],
-        'payments': [
-          {
-            'receipt_number': 'REC-PST-0001',
-            'amount': 450000.0,
-            'type': 'settlement',
-            'payment_method': {'name': 'Tunai'},
-            'processor': {'name': 'Kasir Pusat'},
-            'transacted_at': '2026-10-14 10:30:00',
-          },
-        ],
-      },
-    ];
-  }
-
-  @override
   Future<Map<String, dynamic>> fetchBookingDetail(
     dynamic bookingId, {
     int? branchId,

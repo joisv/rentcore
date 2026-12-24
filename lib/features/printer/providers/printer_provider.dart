@@ -172,7 +172,9 @@ class PrinterNotifier extends Notifier<PrinterState> {
         state = state.copyWith(hasEverConnectedPrinter: everConnected);
       }
     } catch (e) {
-      debugPrint('[PrinterNotifier] syncHasEverConnectedFlag error: $e');
+      if (kDebugMode) {
+        debugPrint('[PrinterNotifier] syncHasEverConnectedFlag error: $e');
+      }
     }
   }
 
@@ -233,7 +235,9 @@ class PrinterNotifier extends Notifier<PrinterState> {
           final decoded = json.decode(settingsJson) as Map<String, dynamic>;
           settings = ReceiptCustomizationSettings.fromJson(decoded);
         } catch (e) {
-          debugPrint('[PrinterNotifier] Error parsing saved settings: $e');
+          if (kDebugMode) {
+            debugPrint('[PrinterNotifier] Error parsing saved settings: $e');
+          }
         }
       }
       final savedPaperWidth = prefs.getInt(_kPrefPaperWidth);
@@ -257,7 +261,9 @@ class PrinterNotifier extends Notifier<PrinterState> {
           final decoded = json.decode(deviceJson) as Map<String, dynamic>;
           device = ThermalPrinterDevice.fromJson(decoded);
         } catch (e) {
-          debugPrint('[PrinterNotifier] Error parsing saved device: $e');
+          if (kDebugMode) {
+            debugPrint('[PrinterNotifier] Error parsing saved device: $e');
+          }
         }
       }
 
@@ -308,7 +314,9 @@ class PrinterNotifier extends Notifier<PrinterState> {
             : PrinterConnectionStatus.disconnected,
       );
     } catch (e) {
-      debugPrint('[PrinterNotifier] _init error: $e');
+      if (kDebugMode) {
+        debugPrint('[PrinterNotifier] _init error: $e');
+      }
     }
   }
 
@@ -460,7 +468,9 @@ class PrinterNotifier extends Notifier<PrinterState> {
         status: PrinterConnectionStatus.disconnected,
       );
     } catch (e) {
-      debugPrint('[PrinterNotifier] Disconnect error: $e');
+      if (kDebugMode) {
+        debugPrint('[PrinterNotifier] Disconnect error: $e');
+      }
     }
   }
 
@@ -482,7 +492,9 @@ class PrinterNotifier extends Notifier<PrinterState> {
       await prefs.setInt(_kPrefExtraFeedLines, newSettings.extraFeedLines);
       await prefs.setBool(_kPrefUseRasterQr, newSettings.useRasterQr);
     } catch (e) {
-      debugPrint('[PrinterNotifier] Save settings error: $e');
+      if (kDebugMode) {
+        debugPrint('[PrinterNotifier] Save settings error: $e');
+      }
     }
   }
 
@@ -652,7 +664,9 @@ class PrinterNotifier extends Notifier<PrinterState> {
       }
       await prefs.setString(_kPrinterSettingsKey, json.encode(cleaned));
     } catch (e) {
-      debugPrint('[PrinterNotifier] purge legacy branding error: $e');
+      if (kDebugMode) {
+        debugPrint('[PrinterNotifier] purge legacy branding error: $e');
+      }
     }
   }
 }

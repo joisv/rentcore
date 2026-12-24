@@ -17,7 +17,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
 
     // Verify SewaKasir login screen renders by default
-    expect(find.text('SEWAKASIR'), findsOneWidget);
+    expect(find.text('SEWAKASIR'), findsNothing);
     expect(find.byKey(const Key('login_submit_button')), findsOneWidget);
   });
 }

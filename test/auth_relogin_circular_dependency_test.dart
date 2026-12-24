@@ -188,12 +188,18 @@ class _FakeAssetRepository extends AssetRepository {
   Future<List<Map<String, dynamic>>> fetchProducts({
     int? categoryId,
     String? search,
+    int? branchId,
+    bool allBranches = false,
     CancelToken? cancelToken,
   }) async =>
       const [];
 
   @override
-  Future<List<Map<String, dynamic>>> fetchModels({int? categoryId}) async =>
+  Future<List<Map<String, dynamic>>> fetchModels({
+    int? categoryId,
+    int? branchId,
+    bool allBranches = false,
+  }) async =>
       const [];
 }
 
@@ -211,15 +217,6 @@ class _FakeCashierRepository extends CashierRepository {
     String? endDate,
   }) async =>
       const {};
-
-  @override
-  Future<List<Map<String, dynamic>>> fetchBookingsForCashier({
-    int? branchId,
-    bool allBranches = false,
-    String? paymentStatus,
-    String? search,
-  }) async =>
-      const [];
 
   @override
   Future<Map<String, dynamic>> fetchExpenses({

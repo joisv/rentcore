@@ -11,8 +11,12 @@ final dashboardRepositoryProvider = Provider<DashboardRepository>(
 final dashboardKpiProvider = FutureProvider.autoDispose<Map<String, dynamic>>((
   ref,
 ) async {
-  final bizState = ref.watch(businessProvider);
-  if (bizState.activeBusinessId == null || bizState.businesses.isEmpty) {
+  final (activeBusinessId, activeBranchId, isBusinessesEmpty) = ref.watch(
+    businessProvider.select(
+      (s) => (s.activeBusinessId, s.activeBranchId, s.businesses.isEmpty),
+    ),
+  );
+  if (activeBusinessId == null || isBusinessesEmpty) {
     return {
       'is_empty_tenant': true,
       'branch_id': null,
@@ -51,19 +55,23 @@ final dashboardKpiProvider = FutureProvider.autoDispose<Map<String, dynamic>>((
     };
   }
   final repo = ref.watch(dashboardRepositoryProvider);
-  return repo.fetchKpi(branchId: bizState.activeBranchId);
+  return repo.fetchKpi(branchId: activeBranchId);
 });
 
 final dashboardQueueBookingsProvider =
     FutureProvider.autoDispose<List<Map<String, dynamic>>>((ref) async {
-      final bizState = ref.watch(businessProvider);
-      if (bizState.activeBusinessId == null || bizState.businesses.isEmpty) {
+      final (activeBusinessId, activeBranchId, isBusinessesEmpty) = ref.watch(
+        businessProvider.select(
+          (s) => (s.activeBusinessId, s.activeBranchId, s.businesses.isEmpty),
+        ),
+      );
+      if (activeBusinessId == null || isBusinessesEmpty) {
         return [];
       }
       final repo = ref.watch(bookingRepositoryProvider);
       // shortcut: Home queue slices the latest 50 rows on client; switch to a server-filtered queue endpoint once active rentals regularly exceed 50.
       return repo.fetchBookings(
-        branchId: bizState.activeBranchId,
-        allBranches: bizState.isConsolidated,
+        branchId: activeBranchId,
+        allBranches: activeBranchId == null,
       );
     });

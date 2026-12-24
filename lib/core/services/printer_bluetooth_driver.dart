@@ -113,7 +113,9 @@ class PlatformBluetoothDriver implements PrinterBluetoothDriver {
       }
       return await PrintBluetoothThermal.isPermissionBluetoothGranted;
     } catch (e) {
-      debugPrint('[PlatformBluetoothDriver] Permission check error: $e');
+      if (kDebugMode) {
+        debugPrint('[PlatformBluetoothDriver] Permission check error: $e');
+      }
       return false;
     }
   }
@@ -126,7 +128,9 @@ class PlatformBluetoothDriver implements PrinterBluetoothDriver {
       }
       return await PrintBluetoothThermal.bluetoothEnabled;
     } catch (e) {
-      debugPrint('[PlatformBluetoothDriver] Bluetooth check error: $e');
+      if (kDebugMode) {
+        debugPrint('[PlatformBluetoothDriver] Bluetooth check error: $e');
+      }
       return false;
     }
   }
@@ -147,7 +151,9 @@ class PlatformBluetoothDriver implements PrinterBluetoothDriver {
         );
       }).toList();
     } catch (e) {
-      debugPrint('[PlatformBluetoothDriver] Bonded devices error: $e');
+      if (kDebugMode) {
+        debugPrint('[PlatformBluetoothDriver] Bonded devices error: $e');
+      }
       return [];
     }
   }
@@ -163,7 +169,9 @@ class PlatformBluetoothDriver implements PrinterBluetoothDriver {
       final paired = await getBondedDevices();
       return paired;
     } catch (e) {
-      debugPrint('[PlatformBluetoothDriver] Discovery error: $e');
+      if (kDebugMode) {
+        debugPrint('[PlatformBluetoothDriver] Discovery error: $e');
+      }
       return [];
     }
   }
@@ -177,7 +185,9 @@ class PlatformBluetoothDriver implements PrinterBluetoothDriver {
       final bool result = await PrintBluetoothThermal.connect(macPrinterAddress: address);
       return result;
     } catch (e) {
-      debugPrint('[PlatformBluetoothDriver] Connection error: $e');
+      if (kDebugMode) {
+        debugPrint('[PlatformBluetoothDriver] Connection error: $e');
+      }
       return false;
     }
   }
@@ -190,7 +200,9 @@ class PlatformBluetoothDriver implements PrinterBluetoothDriver {
       }
       return await PrintBluetoothThermal.disconnect;
     } catch (e) {
-      debugPrint('[PlatformBluetoothDriver] Disconnection error: $e');
+      if (kDebugMode) {
+        debugPrint('[PlatformBluetoothDriver] Disconnection error: $e');
+      }
       return false;
     }
   }
@@ -209,10 +221,14 @@ class PlatformBluetoothDriver implements PrinterBluetoothDriver {
         return await _fallbackMock.writeBytes(bytes);
       }
       final bool result = await PrintBluetoothThermal.writeBytes(toPluginPayload(bytes));
-      debugPrint('[PlatformBluetoothDriver] writeBytes(${bytes.length} bytes) -> $result');
+      if (kDebugMode) {
+        debugPrint('[PlatformBluetoothDriver] writeBytes(${bytes.length} bytes) -> $result');
+      }
       return result;
     } catch (e) {
-      debugPrint('[PlatformBluetoothDriver] Write error: $e');
+      if (kDebugMode) {
+        debugPrint('[PlatformBluetoothDriver] Write error: $e');
+      }
       return false;
     }
   }
@@ -225,7 +241,9 @@ class PlatformBluetoothDriver implements PrinterBluetoothDriver {
       }
       return await PrintBluetoothThermal.connectionStatus;
     } catch (e) {
-      debugPrint('[PlatformBluetoothDriver] ConnectionStatus error: $e');
+      if (kDebugMode) {
+        debugPrint('[PlatformBluetoothDriver] ConnectionStatus error: $e');
+      }
       return false;
     }
   }

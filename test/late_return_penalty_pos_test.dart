@@ -84,48 +84,6 @@ class _FakeCashierRepository extends CashierRepository {
   }
 
   @override
-  Future<List<Map<String, dynamic>>> fetchBookingsForCashier({
-    int? branchId,
-    bool allBranches = false,
-    String? search,
-    String? paymentStatus,
-  }) async {
-    return [
-      {
-        'id': 2,
-        'booking_code': 'BK-LATE-001',
-        'customer': {'name': 'Siti Rahma', 'phone': '08123456789'},
-        'items': [
-          {
-            'asset': {
-              'asset_code': 'IPD-01',
-              'model': {'name': 'iPad Air M2'},
-            }
-          }
-        ],
-        'duration_hours': 24,
-        'subtotal_amount': 150000.0,
-        'discount_amount': 0.0,
-        'total_bill': 150000.0,
-        'payment_status': 'partial',
-        'return_inspection': {
-          'late_fee': 75000.0,
-          'damage_fee': 0.0,
-          'total_penalty': 75000.0,
-        },
-        'payments': [
-          {
-            'id': 201,
-            'amount': 150000.0,
-            'type': 'rental',
-            'payment_method': {'name': 'Tunai'},
-          }
-        ],
-      }
-    ];
-  }
-
-  @override
   Future<Map<String, dynamic>> fetchBookingDetail(
     dynamic bookingId, {
     int? branchId,

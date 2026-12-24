@@ -10,7 +10,6 @@ import 'package:sewakasir/core/network/api_client.dart';
 import 'package:sewakasir/features/auth/data/auth_repository.dart';
 import 'package:sewakasir/features/auth/presentation/login_screen.dart';
 import 'package:sewakasir/features/auth/providers/auth_provider.dart';
-import 'package:sewakasir/shared/widgets/brand_logo.dart';
 
 class _IdleFakeAuthRepository extends AuthRepository {
   String? lastEmail;
@@ -173,21 +172,11 @@ void main() {
         expect(passwordField.controller?.text, isEmpty);
 
         // Crisp Airy Minimalist branding, form labels, CTAs & onboarding footer exist
-        expect(find.text('SEWAKASIR'), findsOneWidget);
-        expect(find.byType(BrandLogo), findsOneWidget);
-        final logo = tester.widget<Image>(
-          find.descendant(
-            of: find.byType(BrandLogo),
-            matching: find.byType(Image),
-          ),
-        );
-        expect(
-          (logo.image as AssetImage).assetName,
-          'assets/branding/splash_logo.png',
-        );
+        expect(find.text('SEWAKASIR'), findsNothing);
+        expect(find.byKey(const Key('app_brand_logo')), findsNothing);
         expect(
           find.text('Sistem Kasir & Pencatatan Semua Bisnis Sewa'),
-          findsOneWidget,
+          findsNothing,
         );
         expect(find.text('Email'), findsOneWidget);
         expect(find.text('Kata Sandi'), findsOneWidget);

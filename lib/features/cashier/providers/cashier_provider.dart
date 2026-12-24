@@ -14,8 +14,8 @@ final cashierRepositoryProvider = Provider<CashierRepository>(
 class PosFilterBranchIdNotifier extends Notifier<int?> {
   @override
   int? build() {
-    // Automatically reset branch filter whenever active business changes
-    ref.watch(businessProvider.select((s) => s.activeBusinessId));
+    // Reset local POS override whenever the active business or branch changes.
+    ref.watch(businessProvider.select((s) => (s.activeBusinessId, s.activeBranchId)));
     return null;
   }
 
@@ -95,7 +95,8 @@ final posDateRangeProvider =
 /// Never reads `posDateRangeProvider` or `all_branches` so Omset filters cannot leak into drawer reconciliation.
 final cashierShiftSummaryProvider = FutureProvider.autoDispose
     .family<Map<String, dynamic>, int?>((ref, branchId) async {
-      ref.watch(businessProvider.select((s) => s.activeBusinessId));
+      final bizId = ref.watch(businessProvider.select((s) => s.activeBusinessId));
+      if (bizId == null || branchId == null) return const <String, dynamic>{};
       final repo = ref.watch(cashierRepositoryProvider);
       final todayStr = DateTime.now().toIso8601String().substring(0, 10);
       return repo.fetchClosingSummary(
@@ -109,6 +110,7 @@ final cashierShiftSummaryProvider = FutureProvider.autoDispose
 final closingSummaryProvider = FutureProvider.autoDispose<Map<String, dynamic>>(
   (ref) async {
     final bizState = ref.watch(businessProvider);
+    if (bizState.activeBusinessId == null) return const <String, dynamic>{};
     final posBranchFilter = ref.watch(posFilterBranchIdProvider);
     final dateRange = ref.watch(posDateRangeProvider);
     final repo = ref.watch(cashierRepositoryProvider);
@@ -131,8 +133,9 @@ final closingSummaryProvider = FutureProvider.autoDispose<Map<String, dynamic>>(
 
 final paymentMethodsProvider =
     FutureProvider.autoDispose<List<Map<String, dynamic>>>((ref) async {
-      final repo = ref.watch(cashierRepositoryProvider);
       final bizState = ref.watch(businessProvider);
+      if (bizState.activeBusinessId == null) return const <Map<String, dynamic>>[];
+      final repo = ref.watch(cashierRepositoryProvider);
       final posBranchFilter = ref.watch(posFilterBranchIdProvider);
       final branchId = posBranchFilter == -1
           ? null
@@ -152,26 +155,6 @@ final paymentSettingsProvider = FutureProvider.autoDispose
       return repo.fetchPaymentSettings(branchId: branchId);
     });
 
-final cashierBookingsProvider = FutureProvider.autoDispose
-    .family<List<Map<String, dynamic>>, String?>((ref, search) async {
-      final bizState = ref.watch(businessProvider);
-      final posBranchFilter = ref.watch(posFilterBranchIdProvider);
-      final repo = ref.watch(cashierRepositoryProvider);
-
-      final bool isConsolidated =
-          posBranchFilter == -1 ||
-          (posBranchFilter == null && bizState.activeBranchId == null);
-      final int? effectiveBranchId = isConsolidated
-          ? null
-          : (posBranchFilter ?? bizState.activeBranchId);
-
-      return repo.fetchBookingsForCashier(
-        branchId: effectiveBranchId,
-        allBranches: isConsolidated,
-        search: search,
-      );
-    });
-
 final bookingDetailProvider = FutureProvider.autoDispose
     .family<Map<String, dynamic>, dynamic>((ref, bookingId) async {
       final repo = ref.watch(cashierRepositoryProvider);
@@ -189,6 +172,7 @@ final bookingDetailByBranchProvider = FutureProvider.autoDispose
 final cashierExpensesProvider =
     FutureProvider.autoDispose<Map<String, dynamic>>((ref) async {
       final bizState = ref.watch(businessProvider);
+      if (bizState.activeBusinessId == null) return const <String, dynamic>{};
       final posBranchFilter = ref.watch(posFilterBranchIdProvider);
       final dateRange = ref.watch(posDateRangeProvider);
       final repo = ref.watch(cashierRepositoryProvider);
@@ -212,6 +196,7 @@ final currentShiftProvider = FutureProvider.autoDispose<Map<String, dynamic>>((
   ref,
 ) async {
   final bizState = ref.watch(businessProvider);
+  if (bizState.activeBusinessId == null) return const <String, dynamic>{};
   final posBranchFilter = ref.watch(posFilterBranchIdProvider);
   final repo = ref.watch(cashierRepositoryProvider);
 
@@ -219,6 +204,7 @@ final currentShiftProvider = FutureProvider.autoDispose<Map<String, dynamic>>((
     bizState,
     posBranchFilter,
   );
+  if (effectiveBranchId == null) return const <String, dynamic>{};
 
   return repo.fetchCurrentShift(branchId: effectiveBranchId);
 });
@@ -238,6 +224,7 @@ final currentShiftByBranchProvider = FutureProvider.autoDispose.family<Map<Strin
   ref,
   branchId,
 ) async {
+  if (branchId == null) return const <String, dynamic>{};
   final repo = ref.watch(cashierRepositoryProvider);
   return repo.fetchCurrentShift(branchId: branchId);
 });
@@ -297,6 +284,7 @@ final shiftHistoryDateRangeProvider =
 final shiftHistoryProvider =
     FutureProvider.autoDispose<List<Map<String, dynamic>>>((ref) async {
       final bizState = ref.watch(businessProvider);
+      if (bizState.activeBusinessId == null) return const <Map<String, dynamic>>[];
       final posBranchFilter = ref.watch(posFilterBranchIdProvider);
       final dateRange = ref.watch(shiftHistoryDateRangeProvider);
       final repo = ref.watch(cashierRepositoryProvider);

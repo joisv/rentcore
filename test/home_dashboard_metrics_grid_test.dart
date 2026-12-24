@@ -62,6 +62,8 @@ class _FakeAssetRepo extends AssetRepository {
   Future<List<Map<String, dynamic>>> fetchModels({
     int? categoryId,
     String? search,
+    int? branchId,
+    bool allBranches = false,
   }) async => [];
 }
 

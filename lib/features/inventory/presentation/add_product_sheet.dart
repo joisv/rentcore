@@ -809,7 +809,60 @@ class _AddProductSheetState extends ConsumerState<AddProductSheet> {
               ],
             ),
           )
-        else
+        else ...[
+          if (_removeImage &&
+              _existingImageUrl != null &&
+              _existingImageUrl!.trim().isNotEmpty)
+            Container(
+              key: const Key('model_photo_removed_notice'),
+              margin: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFFBEB),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFFFDE68A)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.info_outline_rounded,
+                    size: 16,
+                    color: Color(0xFFD97706),
+                  ),
+                  const SizedBox(width: 8),
+                  const Expanded(
+                    child: Text(
+                      'Foto akan dihapus setelah Anda menekan Simpan.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Color(0xFF92400E),
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    key: const Key('model_photo_undo_remove_button'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: const Color(0xFF2563EB),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    onPressed: () => setState(() => _removeImage = false),
+                    child: const Text(
+                      'Urungkan',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           InkWell(
             key: const Key('model_photo_picker_box'),
             onTap: _showImageSourceSheet,
@@ -847,6 +900,7 @@ class _AddProductSheetState extends ConsumerState<AddProductSheet> {
               ),
             ),
           ),
+        ],
       ],
     );
   }
