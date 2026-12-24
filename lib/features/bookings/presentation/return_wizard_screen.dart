@@ -8,6 +8,7 @@ import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/date_formatter.dart';
 import '../../../core/utils/idempotency_helper.dart';
 import '../../auth/providers/business_provider.dart';
+import '../../cashier/utils/shift_recovery_helper.dart';
 import '../data/booking_repository.dart';
 import '../domain/return_late_fee_calculator.dart';
 import '../providers/booking_provider.dart';
@@ -1080,11 +1081,20 @@ class _ReturnWizardScreenState extends ConsumerState<ReturnWizardScreen> {
     _returnIdempotencyKey ??= IdempotencyHelper.generateUuidV4();
 
     try {
-      final inspection = await ref.read(bookingRepositoryProvider).processReturn(
-        widget.booking['id'],
-        payload,
-        idempotencyKey: _returnIdempotencyKey,
+      final inspection = await runWithShiftRecovery<Map<String, dynamic>>(
+        context: context,
+        ref: ref,
+        container: container,
         branchId: _bookingBranchId,
+        onModalVisibilityChanged: (isModalOpen) {
+          if (mounted) setState(() => _isSubmitting = !isModalOpen);
+        },
+        action: () => container.read(bookingRepositoryProvider).processReturn(
+          widget.booking['id'],
+          payload,
+          idempotencyKey: _returnIdempotencyKey,
+          branchId: _bookingBranchId,
+        ),
       );
       _returnIdempotencyKey = null;
       RentalQueueActions.invalidatePostTransactionProvidersWithContainer(
@@ -1120,6 +1130,8 @@ class _ReturnWizardScreenState extends ConsumerState<ReturnWizardScreen> {
           waiveReason: resolvedReason,
         );
       }
+    } on ShiftRecoveryCancelledException {
+      // User dismissed shift modal; stay on return screen without error.
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

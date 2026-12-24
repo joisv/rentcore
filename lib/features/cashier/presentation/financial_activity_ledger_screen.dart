@@ -10,8 +10,10 @@ import '../../../core/utils/date_formatter.dart';
 import '../../../core/utils/idempotency_helper.dart';
 import '../../../core/widgets/skeleton_loading.dart';
 import '../../../shared/widgets/rentcore_app_bar.dart';
+import '../../auth/providers/business_provider.dart';
 import '../../bookings/presentation/rental_queue_actions.dart';
 import '../providers/cashier_provider.dart';
+import '../utils/shift_recovery_helper.dart';
 import 'pos_transaction_detail_sheet.dart';
 
 class FinancialActivityLedgerScreen extends ConsumerStatefulWidget {
@@ -550,19 +552,28 @@ class _FinancialActivityLedgerScreenState
     final branchId =
         (item['affiliate_id'] as num?)?.toInt() ??
         (item['branch_id'] as num?)?.toInt();
+    final expenseStatus = (item['status'] ?? '').toString().toLowerCase();
+    final isPendingApproval =
+        expenseStatus == 'pending' || expenseStatus == 'pending_approval';
 
     var reasonText = '';
     var pinText = '';
     final messenger = ScaffoldMessenger.of(context);
     final container = ProviderScope.containerOf(context, listen: false);
-    var isSubmitting = false;
+    final role = container.read(businessProvider).currentUserRole;
+    final canApprove =
+        isPendingApproval && (role == 'owner' || role == 'admin');
+    String? submittingAction;
     String? attemptKey;
+    String? approveAttemptKey;
 
     showDialog(
       context: context,
       barrierDismissible: false,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
+        builder: (ctx, setDialogState) {
+          final isSubmitting = submittingAction != null;
+          return AlertDialog(
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
@@ -644,7 +655,90 @@ class _FinancialActivityLedgerScreenState
               onPressed: isSubmitting ? null : () => Navigator.pop(ctx),
               child: const Text('Tutup'),
             ),
+            if (canApprove)
+              ElevatedButton(
+                key: const Key('approve_expense_button'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.accent,
+                  foregroundColor: Colors.white,
+                ),
+                onPressed: isSubmitting
+                    ? null
+                    : () async {
+                        setDialogState(() => submittingAction = 'approve');
+                        approveAttemptKey ??=
+                            IdempotencyHelper.generateUuidV4();
+                        try {
+                          final repo =
+                              container.read(cashierRepositoryProvider);
+                          await runWithShiftRecovery<Map<String, dynamic>>(
+                            context: ctx,
+                            container: container,
+                            branchId: branchId,
+                            onModalVisibilityChanged: (isModalOpen) {
+                              if (ctx.mounted) {
+                                setDialogState(
+                                  () => submittingAction =
+                                      isModalOpen ? null : 'approve',
+                                );
+                              }
+                            },
+                            action: () => repo.approveExpense(
+                              expenseId: expenseId,
+                              branchId: branchId,
+                              idempotencyKey: approveAttemptKey,
+                            ),
+                          );
+                          approveAttemptKey = null;
+
+                          container.invalidate(closingSummaryProvider);
+                          container.invalidate(cashierShiftSummaryProvider);
+                          container.invalidate(cashierExpensesProvider);
+                          container.invalidate(currentShiftProvider);
+                          container.invalidate(currentShiftByBranchProvider);
+                          container.invalidate(shiftHistoryProvider);
+
+                          if (ctx.mounted) Navigator.pop(ctx);
+                          messenger.showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                'Pengeluaran $expNum berhasil disetujui.',
+                              ),
+                              backgroundColor: AppColors.success,
+                            ),
+                          );
+                        } on ShiftRecoveryCancelledException {
+                          if (ctx.mounted) {
+                            setDialogState(() => submittingAction = null);
+                          }
+                        } catch (e) {
+                          if (ctx.mounted) {
+                            setDialogState(() => submittingAction = null);
+                          }
+                          messenger.showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                'Gagal menyetujui pengeluaran: ${ApiClient.extractErrorMessage(e)}',
+                              ),
+                              backgroundColor: AppColors.danger,
+                            ),
+                          );
+                        }
+                      },
+                child: submittingAction == 'approve'
+                    ? const SizedBox(
+                        key: Key('approve_expense_spinner'),
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Text('Setujui'),
+              ),
             ElevatedButton(
+              key: const Key('void_expense_button'),
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.danger,
                 foregroundColor: Colors.white,
@@ -665,7 +759,7 @@ class _FinancialActivityLedgerScreenState
                         );
                         return;
                       }
-                      setDialogState(() => isSubmitting = true);
+                      setDialogState(() => submittingAction = 'void');
                       attemptKey ??= IdempotencyHelper.generateUuidV4();
                       try {
                         final repo = container.read(cashierRepositoryProvider);
@@ -696,7 +790,7 @@ class _FinancialActivityLedgerScreenState
                         );
                       } catch (e) {
                         if (ctx.mounted) {
-                          setDialogState(() => isSubmitting = false);
+                          setDialogState(() => submittingAction = null);
                         }
                         messenger.showSnackBar(
                           SnackBar(
@@ -708,8 +802,9 @@ class _FinancialActivityLedgerScreenState
                         );
                       }
                     },
-              child: isSubmitting
+              child: submittingAction == 'void'
                   ? const SizedBox(
+                      key: Key('void_expense_spinner'),
                       width: 16,
                       height: 16,
                       child: CircularProgressIndicator(
@@ -720,7 +815,8 @@ class _FinancialActivityLedgerScreenState
                   : const Text('Void Pengeluaran'),
             ),
           ],
-        ),
+        );
+        },
       ),
     );
   }
@@ -730,6 +826,8 @@ class _FinancialActivityLedgerScreenState
     final amount = CurrencyFormatter.parse(item['amount']);
     final status = (item['status'] ?? 'completed').toString().toLowerCase();
     final isVoid = status == 'void' || status == 'voided';
+    final isPendingExpense =
+        isExpense && (status == 'pending' || status == 'pending_approval');
     final isRefund =
         !isExpense &&
         (item['type'] == 'refund' || item['direction'] == 'outflow');
@@ -899,9 +997,11 @@ class _FinancialActivityLedgerScreenState
                             decoration: BoxDecoration(
                               color: isVoid
                                   ? AppColors.surfaceMuted
-                                  : (isOutflow
-                                        ? AppColors.dangerLight
-                                        : AppColors.successLight),
+                                  : (isPendingExpense
+                                        ? AppColors.warningLight
+                                        : (isOutflow
+                                              ? AppColors.dangerLight
+                                              : AppColors.successLight)),
                               borderRadius: BorderRadius.circular(
                                 AppRadius.badge,
                               ),
@@ -909,11 +1009,17 @@ class _FinancialActivityLedgerScreenState
                             child: Text(
                               isVoid
                                   ? 'VOID'
-                                  : (isExpense ? 'DISETUJUI' : 'BERHASIL'),
+                                  : (isPendingExpense
+                                        ? 'MENUNGGU'
+                                        : (isExpense
+                                              ? 'DISETUJUI'
+                                              : 'BERHASIL')),
                               style: TextStyle(
                                 fontSize: 9,
                                 fontWeight: FontWeight.w700,
-                                color: color,
+                                color: isPendingExpense
+                                    ? AppColors.warning
+                                    : color,
                                 letterSpacing: 0.2,
                               ),
                             ),

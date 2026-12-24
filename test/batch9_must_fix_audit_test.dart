@@ -807,7 +807,7 @@ void main() {
         final processBtn = tester.widget<ElevatedButton>(
           find.byKey(const Key('cash_sheet_process_button')),
         );
-        expect(processBtn.onPressed, isNull);
+        expect(processBtn.onPressed, isNotNull);
       },
     );
   });

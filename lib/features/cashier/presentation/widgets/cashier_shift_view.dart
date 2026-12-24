@@ -494,10 +494,29 @@ class _CashierShiftViewState extends ConsumerState<CashierShiftView> {
                   final effectiveShift = currentShiftData ?? activeShift;
                   final hasActiveShift = effectiveShift != null &&
                       effectiveShift['status'] == 'open';
+                  final hasShiftPolicyInPayload = shiftPayload != null &&
+                      (shiftPayload.containsKey('shift_enforcement_enabled') ||
+                          (shiftPayload['data'] is Map &&
+                              (shiftPayload['data'] as Map)
+                                  .containsKey('shift_enforcement_enabled')));
+                  final shiftEnforced = hasShiftPolicyInPayload
+                      ? isShiftEnforcementEnabledFromPayload(shiftPayload)
+                      : bizState.shiftEnforcementEnabled;
 
                   final cashExp = CurrencyFormatter.parse(
-                    data['cash_drawer_expenses'],
+                    recon['cash_drawer_expenses'] ?? data['cash_drawer_expenses'],
                   );
+                  final drawerCashInflow = recon['net_cash_revenue'] != null
+                      ? CurrencyFormatter.parse(recon['net_cash_revenue'])
+                      : cashTotal;
+                  final nonShiftNetCash = CurrencyFormatter.parse(
+                    recon['non_shift_net_cash'],
+                  );
+                  final nonShiftCashExpenses = CurrencyFormatter.parse(
+                    recon['non_shift_cash_expenses'],
+                  );
+                  final hasNonShiftBreakdown =
+                      nonShiftNetCash != 0 || nonShiftCashExpenses != 0;
 
                   final openingFloat = CurrencyFormatter.parse(
                     effectiveShift?['opening_cash_float'] ??
@@ -698,9 +717,11 @@ class _CashierShiftViewState extends ConsumerState<CashierShiftView> {
                                   crossAxisAlignment:
                                       CrossAxisAlignment.stretch,
                                   children: [
-                                    const Text(
-                                      'Laci kasir belum memiliki sesi shift aktif. Buka shift kasir untuk memasukkan modal awal kas laci.',
-                                      style: TextStyle(
+                                    Text(
+                                      shiftEnforced
+                                          ? 'Laci kasir belum memiliki sesi shift aktif. Buka shift kasir untuk memasukkan modal awal kas laci.'
+                                          : 'Mode kasir langsung aktif. Anda tetap bisa membuka shift secara opsional untuk mencatat modal awal kas laci.',
+                                      style: const TextStyle(
                                         fontSize: 12.5,
                                         color: Color(0xFF64748B),
                                         height: 1.4,
@@ -709,30 +730,64 @@ class _CashierShiftViewState extends ConsumerState<CashierShiftView> {
                                     const SizedBox(height: 14),
                                     SizedBox(
                                       height: 48,
-                                      child: ElevatedButton(
-                                        style: ElevatedButton.styleFrom(
-                                          backgroundColor: AppColors.accent,
-                                          foregroundColor: Colors.white,
-                                          elevation: 0,
-                                          shape: RoundedRectangleBorder(
-                                            borderRadius:
-                                                BorderRadius.circular(12),
-                                          ),
-                                        ),
-                                        onPressed: () => _openShiftModal(
-                                          context,
-                                          effectiveShift,
-                                          expectedCash,
-                                          effBranch,
-                                        ),
-                                        child: const Text(
-                                          'Buka Shift',
-                                          style: TextStyle(
-                                            fontSize: 14,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                      ),
+                                      child: shiftEnforced
+                                          ? ElevatedButton(
+                                              style: ElevatedButton.styleFrom(
+                                                backgroundColor:
+                                                    AppColors.accent,
+                                                foregroundColor: Colors.white,
+                                                elevation: 0,
+                                                shape: RoundedRectangleBorder(
+                                                  borderRadius:
+                                                      BorderRadius.circular(12),
+                                                ),
+                                              ),
+                                              onPressed: () => _openShiftModal(
+                                                context,
+                                                effectiveShift,
+                                                expectedCash,
+                                                effBranch,
+                                              ),
+                                              child: const Text(
+                                                'Buka Shift',
+                                                style: TextStyle(
+                                                  fontSize: 14,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                              ),
+                                            )
+                                          : OutlinedButton(
+                                              key: const Key(
+                                                'cashier_optional_open_shift_button',
+                                              ),
+                                              style: OutlinedButton.styleFrom(
+                                                backgroundColor:
+                                                    AppColors.canvas,
+                                                foregroundColor:
+                                                    AppColors.inkPrimary,
+                                                side: const BorderSide(
+                                                  color:
+                                                      AppColors.hairlineBorder,
+                                                ),
+                                                shape: RoundedRectangleBorder(
+                                                  borderRadius:
+                                                      BorderRadius.circular(12),
+                                                ),
+                                              ),
+                                              onPressed: () => _openShiftModal(
+                                                context,
+                                                effectiveShift,
+                                                expectedCash,
+                                                effBranch,
+                                              ),
+                                              child: const Text(
+                                                'Buka Shift (Opsional)',
+                                                style: TextStyle(
+                                                  fontSize: 13.5,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                              ),
+                                            ),
                                     ),
                                   ],
                                 ),
@@ -864,7 +919,7 @@ class _CashierShiftViewState extends ConsumerState<CashierShiftView> {
                                 children: [
                                   _buildKeyValueRow(
                                     'Kas Masuk Tunai',
-                                    CurrencyFormatter.format(cashTotal),
+                                    CurrencyFormatter.format(drawerCashInflow),
                                     valueColor: const Color(0xFF059669),
                                     isTabularAmount: true,
                                   ),
@@ -911,6 +966,92 @@ class _CashierShiftViewState extends ConsumerState<CashierShiftView> {
                                         : const Color(0xFF64748B),
                                     isTabularAmount: true,
                                   ),
+                                  if (hasNonShiftBreakdown) ...[
+                                    const Divider(
+                                      height: 1,
+                                      thickness: 1,
+                                      indent: 16,
+                                      endIndent: 16,
+                                      color: Color(0xFFF1F5F9),
+                                    ),
+                                    Padding(
+                                      key: const Key(
+                                        'closing_summary_non_shift_row',
+                                      ),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 16,
+                                        vertical: 10,
+                                      ),
+                                      child: Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.spaceBetween,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                const Text(
+                                                  'Tanpa Shift (Langsung)',
+                                                  style: TextStyle(
+                                                    fontSize: 12,
+                                                    fontWeight: FontWeight.w500,
+                                                    color: AppColors.inkMuted,
+                                                  ),
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                ),
+                                                Padding(
+                                                  padding:
+                                                      const EdgeInsets.only(
+                                                    top: 2,
+                                                  ),
+                                                  child: Text(
+                                                    nonShiftNetCash != 0 &&
+                                                            nonShiftCashExpenses >
+                                                                0
+                                                        ? 'Termasuk dalam total kas di atas • Masuk ${CurrencyFormatter.format(nonShiftNetCash)} • Beban -${CurrencyFormatter.format(nonShiftCashExpenses)}'
+                                                        : 'Termasuk dalam total kas di atas',
+                                                    style: const TextStyle(
+                                                      fontSize: 11,
+                                                      color: AppColors.inkMuted,
+                                                      fontFeatures: [
+                                                        FontFeature
+                                                            .tabularFigures(),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          const SizedBox(width: 10),
+                                          Text(
+                                            (nonShiftNetCash -
+                                                        nonShiftCashExpenses) <
+                                                    0
+                                                ? '-${CurrencyFormatter.format((nonShiftNetCash - nonShiftCashExpenses).abs())}'
+                                                : CurrencyFormatter.format(
+                                                    nonShiftNetCash -
+                                                        nonShiftCashExpenses,
+                                                  ),
+                                            textAlign: TextAlign.right,
+                                            style: const TextStyle(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w600,
+                                              color: AppColors.inkSecondary,
+                                              fontFeatures: [
+                                                FontFeature.tabularFigures(),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
                                   Container(
                                     margin: const EdgeInsets.fromLTRB(
                                       16,
@@ -970,8 +1111,8 @@ class _CashierShiftViewState extends ConsumerState<CashierShiftView> {
                               ),
                       ),
 
-                      // 3. OPEN-SHIFT ONLY ACTIONS (+ Catat Kas Keluar & Tutup Shift / Cetak Struk)
-                      if (hasActiveShift) ...[
+                      // 3. CASH EXPENSE & OPEN-SHIFT ACTIONS
+                      if (hasActiveShift || !shiftEnforced) ...[
                         const SizedBox(height: 16),
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -1003,6 +1144,8 @@ class _CashierShiftViewState extends ConsumerState<CashierShiftView> {
                             ),
                           ),
                         ),
+                      ],
+                      if (hasActiveShift) ...[
                         const SizedBox(height: 10),
                         KeyedSubtree(
                           key: _closeShiftActionSpotlightKey,

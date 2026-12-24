@@ -364,6 +364,7 @@ class AuthRepository {
     String? city,
     String? address,
     String? phone,
+    bool? shiftEnforcementEnabled,
   }) async {
     final payload = <String, dynamic>{
       'name': name,
@@ -372,6 +373,9 @@ class AuthRepository {
     if (city != null && city.isNotEmpty) payload['city'] = city;
     if (address != null && address.isNotEmpty) payload['address'] = address;
     if (phone != null && phone.isNotEmpty) payload['phone'] = phone;
+    if (shiftEnforcementEnabled != null) {
+      payload['shift_enforcement_enabled'] = shiftEnforcementEnabled;
+    }
 
     final response = await _dio.post(
       ApiConstants.businessBranches(businessId),

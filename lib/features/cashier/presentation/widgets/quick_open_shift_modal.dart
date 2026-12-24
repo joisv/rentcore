@@ -6,28 +6,47 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/idempotency_helper.dart';
+import '../../../auth/providers/business_provider.dart';
 import '../../providers/cashier_provider.dart';
 
 /// Clean in-place modal bottom sheet for cashiers to quickly open an active shift
-/// directly from the checkout or payment screen without losing cart / payment context.
+/// directly from any checkout, payment, or cash-drawer action without losing form state.
 class QuickOpenShiftModal extends ConsumerStatefulWidget {
   final int? branchId;
+  final String? branchName;
   final VoidCallback? onShiftOpened;
+  final bool showSuccessSnackBar;
+  final bool invalidateShiftProviders;
 
-  const QuickOpenShiftModal({super.key, this.branchId, this.onShiftOpened});
+  const QuickOpenShiftModal({
+    super.key,
+    this.branchId,
+    this.branchName,
+    this.onShiftOpened,
+    this.showSuccessSnackBar = true,
+    this.invalidateShiftProviders = true,
+  });
 
   /// Helper static method to display this modal bottom sheet cleanly.
   static Future<bool?> show(
     BuildContext context, {
     int? branchId,
+    String? branchName,
     VoidCallback? onShiftOpened,
+    bool showSuccessSnackBar = true,
+    bool invalidateShiftProviders = true,
   }) {
     return showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) =>
-          QuickOpenShiftModal(branchId: branchId, onShiftOpened: onShiftOpened),
+      builder: (_) => QuickOpenShiftModal(
+        branchId: branchId,
+        branchName: branchName,
+        onShiftOpened: onShiftOpened,
+        showSuccessSnackBar: showSuccessSnackBar,
+        invalidateShiftProviders: invalidateShiftProviders,
+      ),
     );
   }
 
@@ -45,7 +64,7 @@ class _QuickOpenShiftModalState extends ConsumerState<QuickOpenShiftModal> {
   String? _errorMessage;
   String? _openShiftIdempotencyKey;
 
-  static const List<double> _quickAmounts = [0, 100000, 250000, 500000];
+  static const List<double> _quickAmounts = [0, 100000, 200000];
 
   @override
   void initState() {
@@ -98,6 +117,7 @@ class _QuickOpenShiftModalState extends ConsumerState<QuickOpenShiftModal> {
   }
 
   Future<void> _submitOpenShift() async {
+    if (_isLoading) return;
     if (!_formKey.currentState!.validate()) return;
 
     setState(() {
@@ -113,7 +133,7 @@ class _QuickOpenShiftModalState extends ConsumerState<QuickOpenShiftModal> {
       await repo.openShift(
         openingCashFloat: rawFloat,
         branchId: widget.branchId,
-        notes: 'Dibuka via Quick-Open dari Layar Pembayaran',
+        notes: 'Dibuka via Quick-Open dari Layar Transaksi',
         idempotencyKey: _openShiftIdempotencyKey ??=
             IdempotencyHelper.generateUuidV4(),
       );
@@ -121,26 +141,30 @@ class _QuickOpenShiftModalState extends ConsumerState<QuickOpenShiftModal> {
 
       if (!mounted) return;
 
-      ref.invalidate(currentShiftProvider);
       ref.invalidate(closingSummaryProvider);
       ref.invalidate(cashierShiftSummaryProvider);
       ref.invalidate(shiftHistoryProvider);
-      if (widget.branchId != null) {
-        ref.invalidate(currentShiftByBranchProvider(widget.branchId));
+      if (widget.invalidateShiftProviders) {
+        ref.invalidate(currentShiftProvider);
+        if (widget.branchId != null) {
+          ref.invalidate(currentShiftByBranchProvider(widget.branchId));
+        }
       }
 
       widget.onShiftOpened?.call();
 
       Navigator.pop(context, true);
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Shift kasir berhasil dibuka! Silakan lanjutkan konfirmasi pembayaran.',
+      if (widget.showSuccessSnackBar) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Shift kasir berhasil dibuka! Silakan lanjutkan transaksi.',
+            ),
+            backgroundColor: AppColors.success,
           ),
-          backgroundColor: AppColors.success,
-        ),
-      );
+        );
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -150,9 +174,24 @@ class _QuickOpenShiftModalState extends ConsumerState<QuickOpenShiftModal> {
     }
   }
 
+  String _resolveBranchName(BusinessState bizState) {
+    final explicit = widget.branchName?.trim() ?? '';
+    if (explicit.isNotEmpty) return explicit;
+    if (widget.branchId != null) {
+      final match = bizState.activeBranches
+          .where((b) => parseEntityIntId(b['id']) == widget.branchId)
+          .firstOrNull;
+      final matchedName = match?['name']?.toString().trim() ?? '';
+      if (matchedName.isNotEmpty) return matchedName;
+    }
+    return bizState.resolvedBranchName;
+  }
+
   @override
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final bizState = ref.watch(businessProvider);
+    final resolvedBranchName = _resolveBranchName(bizState);
 
     return Container(
       decoration: const BoxDecoration(
@@ -189,20 +228,60 @@ class _QuickOpenShiftModalState extends ConsumerState<QuickOpenShiftModal> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const Text(
-                          'Buka Shift Kasir',
+                          'Shift Kasir Belum Dibuka',
                           style: TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w800,
-                            color: Color(0xFF18181B),
+                            color: AppColors.inkPrimary,
                             letterSpacing: -0.3,
                           ),
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'Masukkan uang modal awal di laci kasir sebelum memulai transaksi.',
+                        if (resolvedBranchName.isNotEmpty) ...[
+                          const SizedBox(height: 6),
+                          Container(
+                            key: const Key('quick_open_shift_branch_badge'),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.surface,
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(
+                                color: AppColors.hairlineBorder,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.storefront_outlined,
+                                  size: 13,
+                                  color: AppColors.inkSecondary,
+                                ),
+                                const SizedBox(width: 5),
+                                Flexible(
+                                  child: Text(
+                                    resolvedBranchName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.inkSecondary,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 6),
+                        const Text(
+                          'Masukkan modal kas awal di laci kasir lalu lanjutkan transaksi secara otomatis.',
                           style: TextStyle(
                             fontSize: 12,
-                            color: Colors.grey.shade600,
+                            color: AppColors.inkMuted,
                             height: 1.35,
                           ),
                         ),
@@ -213,12 +292,14 @@ class _QuickOpenShiftModalState extends ConsumerState<QuickOpenShiftModal> {
                     icon: const Icon(
                       Icons.close_rounded,
                       size: 20,
-                      color: Colors.grey,
+                      color: AppColors.inkMuted,
                     ),
                     splashRadius: 18,
                     padding: EdgeInsets.zero,
                     constraints: const BoxConstraints(),
-                    onPressed: () => Navigator.pop(context, false),
+                    onPressed: _isLoading
+                        ? null
+                        : () => Navigator.pop(context, false),
                   ),
                 ],
               ),
@@ -370,19 +451,20 @@ class _QuickOpenShiftModalState extends ConsumerState<QuickOpenShiftModal> {
 
               const SizedBox(height: 24),
 
-              // Primary Action Button: "Buka Shift & Lanjutkan Bayar"
+              // Primary Action Button: "Buka Shift & Lanjut"
               ElevatedButton(
                 key: const Key('quick_open_shift_submit_button'),
                 onPressed: _isLoading ? null : _submitOpenShift,
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF18181B),
+                  backgroundColor: AppColors.accent,
                   foregroundColor: Colors.white,
-                  disabledBackgroundColor: const Color(0xFF18181B)
-                      .withValues(alpha: 0.5),
+                  disabledBackgroundColor: AppColors.accent.withValues(
+                    alpha: 0.5,
+                  ),
                   disabledForegroundColor: Colors.white.withValues(alpha: 0.7),
                   minimumSize: const Size.fromHeight(48),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(12),
                   ),
                   elevation: 0,
                 ),
@@ -396,11 +478,11 @@ class _QuickOpenShiftModalState extends ConsumerState<QuickOpenShiftModal> {
                         ),
                       )
                     : const Text(
-                        'Buka Shift & Lanjutkan Bayar',
+                        'Buka Shift & Lanjut',
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.bold,
-                          letterSpacing: 0.3,
+                          letterSpacing: 0.2,
                         ),
                       ),
               ),

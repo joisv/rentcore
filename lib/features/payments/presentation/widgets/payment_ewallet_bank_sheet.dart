@@ -348,10 +348,7 @@ class PaymentEwalletBankSheet extends ConsumerWidget {
                   // Button: PROSES PEMBAYARAN
                   ElevatedButton(
                     key: const Key('ewallet_sheet_process_button'),
-                    onPressed:
-                        (isProcessing ||
-                            availableOptionIds.isEmpty ||
-                            needsShift)
+                    onPressed: (isProcessing || availableOptionIds.isEmpty)
                         ? null
                         : onProcessPayment,
                     style: ElevatedButton.styleFrom(

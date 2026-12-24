@@ -81,7 +81,7 @@ void main() {
 
   group('PaymentPage In-Place Shift Activation Warning & Quick-Open Modal Tests', () {
     testWidgets(
-      'Displays warning banner on PaymentPage when shift is inactive and disables checkout confirmation',
+      'Displays warning banner on PaymentPage when shift is inactive while keeping checkout button tappable for 1-tap recovery',
       (tester) async {
         final fakeRepo = FakeCashierRepoForShiftTest(hasActiveShift: false);
 
@@ -123,10 +123,10 @@ void main() {
         await tester.tap(detailLink);
         await tester.pumpAndSettle();
 
-        // 3. In detail sheet, warning is displayed and "KONFIRMASI PEMBAYARAN" is disabled
+        // 3. In detail sheet, warning is displayed and "KONFIRMASI PEMBAYARAN" stays tappable for 1-tap shift recovery
         expect(find.text('KONFIRMASI PEMBAYARAN'), findsOneWidget);
         final confirmBtn = tester.widget<ElevatedButton>(find.byKey(const Key('detail_sheet_confirm_button')));
-        expect(confirmBtn.onPressed, isNull);
+        expect(confirmBtn.onPressed, isNotNull);
       },
     );
 
@@ -170,15 +170,13 @@ void main() {
 
         // 3. Verify QuickOpenShiftModal is open
         expect(find.byType(QuickOpenShiftModal), findsOneWidget);
-        expect(find.text('Buka Shift Kasir'), findsOneWidget);
-        expect(
-          find.text('Masukkan uang modal awal di laci kasir sebelum memulai transaksi.'),
-          findsOneWidget,
-        );
+        expect(find.text('Shift Kasir Belum Dibuka'), findsOneWidget);
+        expect(find.text('Cabang Pusat'), findsOneWidget);
         expect(find.text('Modal Kas Awal (Rp)'), findsOneWidget);
+        expect(find.text('Buka Shift & Lanjut'), findsOneWidget);
 
-        // 4. Select preset chip Rp 250.000
-        final presetChip = find.text('Rp 250.000');
+        // 4. Select preset chip Rp 200.000
+        final presetChip = find.text('Rp 200.000');
         expect(presetChip, findsOneWidget);
         await tester.tap(presetChip);
         await tester.pumpAndSettle();
@@ -191,7 +189,7 @@ void main() {
 
         // 6. Verify repository was called
         expect(fakeRepo.openShiftCallCount, 1);
-        expect(fakeRepo.openedFloat, 250000.0);
+        expect(fakeRepo.openedFloat, 200000.0);
         expect(fakeRepo.hasActiveShift, isTrue);
 
         // 7. Verify modal dismissed and warning banner is gone
@@ -213,7 +211,7 @@ void main() {
     );
 
     testWidgets(
-      'Opening Cash payment sheet with inactive shift shows warning, disables process button, and enables reactively upon shift opening',
+      'Opening Cash payment sheet with inactive shift shows warning, keeps process button tappable, and clears warning upon shift opening',
       (tester) async {
         final fakeRepo = FakeCashierRepoForShiftTest(hasActiveShift: false);
 
@@ -247,10 +245,10 @@ void main() {
         await tester.tap(tunaiCard);
         await tester.pumpAndSettle();
 
-        // Verify Cash Sheet is open and button is disabled
+        // Verify Cash Sheet is open and button stays tappable for 1-tap shift recovery
         expect(find.text('PEMBAYARAN TUNAI'), findsOneWidget);
         final processBtn = tester.widget<ElevatedButton>(find.byKey(const Key('cash_sheet_process_button')));
-        expect(processBtn.onPressed, isNull);
+        expect(processBtn.onPressed, isNotNull);
 
         // Tap "+ Buka Shift Sekarang" inside Cash Sheet (target the active bottom sheet one)
         final openShiftBtn = find.byKey(const Key('open_shift_now_button')).last;

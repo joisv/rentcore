@@ -11,6 +11,7 @@ import '../../../core/utils/date_formatter.dart';
 import '../../../core/utils/idempotency_helper.dart';
 import '../../../shared/widgets/thermal_receipt_preview_dialog.dart';
 import '../../auth/providers/business_provider.dart';
+import '../../cashier/utils/shift_recovery_helper.dart';
 import '../../payments/models/payment_context.dart';
 import '../../payments/presentation/payment_page.dart';
 import '../../printer/providers/printer_provider.dart';
@@ -1660,11 +1661,20 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
       final payload = _buildBaseExchangePayload();
       final attemptKey = _resolveExchangeIdempotencyKey(payload);
 
-      final result = await repo.exchangeRentalUnit(
-        bookingId,
-        payload,
-        idempotencyKey: attemptKey,
+      final result = await runWithShiftRecovery<Map<String, dynamic>>(
+        context: context,
+        ref: ref,
+        container: container,
         branchId: _bookingBranchId,
+        onModalVisibilityChanged: (isModalOpen) {
+          if (mounted) setState(() => _isSubmitting = !isModalOpen);
+        },
+        action: () => repo.exchangeRentalUnit(
+          bookingId,
+          payload,
+          idempotencyKey: attemptKey,
+          branchId: _bookingBranchId,
+        ),
       );
       _clearExchangeIdempotencyKey();
       RentalQueueActions.invalidatePostTransactionProvidersWithContainer(
@@ -1677,6 +1687,10 @@ class _ExchangeWizardScreenState extends ConsumerState<ExchangeWizardScreen> {
           _exchangeResult = result;
           _currentStep = 3;
         });
+      }
+    } on ShiftRecoveryCancelledException {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
       }
     } catch (e) {
       if (mounted) {
