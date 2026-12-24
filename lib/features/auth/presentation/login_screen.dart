@@ -12,6 +12,7 @@ import '../../../core/utils/legal_links.dart';
 import '../../../shared/widgets/airy_settings_widgets.dart';
 import '../data/auth_repository.dart';
 import '../providers/auth_provider.dart';
+import 'forgot_password_screen.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -475,86 +476,23 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     );
   }
 
-  void _showForgotPasswordSheet() {
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.white,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) => SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 14, 24, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFCBD5E1),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 18),
-              const Text(
-                'Bantuan Kata Sandi',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
-                  color: Color(0xFF0F172A),
-                  letterSpacing: -0.3,
-                ),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'Untuk staf atau kasir, hubungi Owner atau Manager toko agar kata sandi akun Anda diperbarui melalui menu Tim & Staf. Untuk pemilik usaha, Anda juga dapat masuk langsung menggunakan akun Google.',
-                style: TextStyle(
-                  fontSize: 13.5,
-                  height: 1.5,
-                  color: Color(0xFF64748B),
-                ),
-              ),
-              const SizedBox(height: 20),
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF0F172A),
-                  foregroundColor: Colors.white,
-                  elevation: 0,
-                  minimumSize: const Size(double.infinity, 48),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                onPressed: () {
-                  Navigator.pop(ctx);
-                  _handleGoogleSignIn();
-                },
-                child: const Text(
-                  'Masuk dengan Google',
-                  style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600),
-                ),
-              ),
-              const SizedBox(height: 8),
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text(
-                  'Kembali',
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w600,
-                    color: Color(0xFF64748B),
-                  ),
-                ),
-              ),
-            ],
-          ),
+  Future<void> _openForgotPassword() async {
+    final result = await Navigator.of(context).push<ForgotPasswordResult>(
+      MaterialPageRoute(
+        builder: (_) => ForgotPasswordScreen(
+          initialEmail: _emailController.text.trim(),
         ),
+      ),
+    );
+    if (!mounted || result == null) return;
+    setState(() {
+      _emailController.text = result.email;
+      _passwordController.clear();
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(result.message),
+        backgroundColor: AppColors.success,
       ),
     );
   }
@@ -877,22 +815,23 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         const SizedBox(height: 10),
                         Align(
                           alignment: Alignment.centerRight,
-                          child: InkWell(
+                          child: TextButton(
                             key: const Key('login_forgot_password_button'),
-                            borderRadius: BorderRadius.circular(6),
-                            onTap: _showForgotPasswordSheet,
-                            child: const Padding(
-                              padding: EdgeInsets.symmetric(
+                            style: TextButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
                                 horizontal: 4,
                                 vertical: 4,
                               ),
-                              child: Text(
-                                'Lupa Kata Sandi?',
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: Color(0xFF475569),
-                                ),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            onPressed: _openForgotPassword,
+                            child: const Text(
+                              'Lupa sandi?',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.accent,
                               ),
                             ),
                           ),

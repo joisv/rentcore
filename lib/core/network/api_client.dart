@@ -542,6 +542,10 @@ class ApiClient {
       'access denied',
       'access denied.',
       'this action is unauthorized.',
+      'too many attempts',
+      'too many attempts.',
+      'too many requests',
+      'too many requests.',
     };
     if (rawMessage.isNotEmpty && !genericEnglishMessages.contains(normalized)) {
       return rawMessage;

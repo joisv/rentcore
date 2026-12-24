@@ -206,14 +206,15 @@ void main() {
         await tester.tap(find.text('Nanti Saja'));
         await tester.pumpAndSettle();
 
-        // Tapping Lupa Kata Sandi opens help sheet cleanly
+        // Tapping Lupa sandi? navigates to ForgotPasswordScreen cleanly
         await tester.ensureVisible(
           find.byKey(const Key('login_forgot_password_button')),
         );
         await tester.tap(find.byKey(const Key('login_forgot_password_button')));
         await tester.pumpAndSettle();
-        expect(find.text('Bantuan Kata Sandi'), findsOneWidget);
-        await tester.tap(find.text('Kembali'));
+        expect(find.text('Lupa Sandi'), findsOneWidget);
+        expect(find.byKey(const Key('forgot_email_field')), findsOneWidget);
+        await tester.pageBack();
         await tester.pumpAndSettle();
 
         FlutterError.onError = prevOnError;

@@ -77,6 +77,64 @@ class AuthRepository {
     return data;
   }
 
+  Future<String> requestPasswordResetOtp(String email) async {
+    final response = await _dio.post(
+      ApiConstants.forgotPassword,
+      data: {'email': email.trim()},
+    );
+    final body = response.data;
+    if (body is Map && body['message'] != null) {
+      final msg = body['message'].toString().trim();
+      if (msg.isNotEmpty) return msg;
+    }
+    return 'Jika email terdaftar di SewaKasir, kami telah mengirimkan kode verifikasi ke inbox Anda.';
+  }
+
+  Future<String> verifyPasswordResetOtp(String email, String otp) async {
+    final response = await _dio.post(
+      ApiConstants.verifyResetOtp,
+      data: {
+        'email': email.trim(),
+        'otp': otp.trim(),
+      },
+    );
+    final body = response.data;
+    if (body is Map) {
+      final nested = body['data'];
+      final token = body['reset_token'] ??
+          (nested is Map ? nested['reset_token'] : null);
+      if (token != null && token.toString().isNotEmpty) {
+        return token.toString();
+      }
+    }
+    throw const ApiException(
+      message: 'Token reset tidak valid. Silakan coba lagi.',
+    );
+  }
+
+  Future<String> resetPassword({
+    required String email,
+    required String resetToken,
+    required String password,
+    required String passwordConfirmation,
+  }) async {
+    final response = await _dio.post(
+      ApiConstants.resetPassword,
+      data: {
+        'email': email.trim(),
+        'reset_token': resetToken,
+        'password': password,
+        'password_confirmation': passwordConfirmation,
+      },
+    );
+    final body = response.data;
+    if (body is Map && body['message'] != null) {
+      final msg = body['message'].toString().trim();
+      if (msg.isNotEmpty) return msg;
+    }
+    return 'Kata sandi berhasil diperbarui. Silakan masuk dengan sandi baru.';
+  }
+
   Future<void> _persistAuthSession(Map<String, dynamic> data) async {
     final token = data['token'];
     final user = data['user'];
