@@ -205,7 +205,7 @@ void main() {
     );
 
     testWidgets(
-      'PaymentPage disables PROSES PEMBAYARAN when shift_enforcement_enabled is true and shift is null',
+      'PaymentPage shows shift warning banner while keeping PROSES PEMBAYARAN tappable for 1-tap recovery when shift_enforcement_enabled is true and shift is null',
       (tester) async {
         tester.view.physicalSize = const Size(430, 932);
         tester.view.devicePixelRatio = 1.0;
@@ -256,7 +256,7 @@ void main() {
         final processBtn = tester.widget<ElevatedButton>(
           find.byKey(const Key('cash_sheet_process_button')),
         );
-        expect(processBtn.onPressed, isNull);
+        expect(processBtn.onPressed, isNotNull);
       },
     );
   });

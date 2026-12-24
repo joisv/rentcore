@@ -3,6 +3,7 @@ import '../../../core/network/api_client.dart';
 import '../../auth/data/auth_repository.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../auth/providers/business_provider.dart';
+import '../../cashier/providers/cashier_provider.dart';
 
 class OrganizationState {
   final bool isLoading;
@@ -140,6 +141,7 @@ class OrganizationNotifier extends Notifier<OrganizationState> {
     String? city,
     String? address,
     String? phone,
+    bool? shiftEnforcementEnabled,
   }) async {
     final bizId = businessId ?? state.businessId;
     if (bizId == null) return false;
@@ -153,16 +155,34 @@ class OrganizationNotifier extends Notifier<OrganizationState> {
         city: city,
         address: address,
         phone: phone,
+        shiftEnforcementEnabled: shiftEnforcementEnabled,
       );
 
       List<dynamic> branches = state.branches;
+      var fetchedBranches = false;
       try {
         branches = await _repository.fetchBranches(bizId);
+        fetchedBranches = true;
       } catch (_) {}
       if (!ref.mounted) return true;
       state = state.copyWith(isSubmitting: false, branches: branches);
 
-      ref.read(businessProvider.notifier).refreshSilently();
+      final activeCount = fetchedBranches
+          ? branches.where((b) => b is Map && b['is_active'] != false).length
+          : ref.read(businessProvider).activeBranchCount + 1;
+      await ref.read(businessProvider.notifier).updateActiveBusinessProfile(
+        bizId,
+        {
+          'active_branch_count': activeCount,
+          'shift_enforcement_enabled': ?shiftEnforcementEnabled,
+        },
+      );
+      if (!ref.mounted) return true;
+      if (shiftEnforcementEnabled != null) {
+        ref.invalidate(currentShiftProvider);
+        ref.invalidate(currentShiftByBranchProvider);
+      }
+      await ref.read(businessProvider.notifier).refreshSilently();
       return true;
     } catch (e) {
       if (!ref.mounted) return false;

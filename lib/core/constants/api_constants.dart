@@ -131,6 +131,7 @@ class ApiConstants {
   static String cashierReceipt(dynamic id) =>
       '/cashier/transactions/$id/receipt';
   static const String cashierExpenses = '/cashier/expenses';
+  static String approveExpense(dynamic id) => '/cashier/expenses/$id/approve';
   static String voidExpense(dynamic id) => '/cashier/expenses/$id/void';
   static const String currentShift = '/cashier/shift/current';
   static const String openShift = '/cashier/shift/open';

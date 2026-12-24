@@ -237,7 +237,7 @@ class PaymentQrisSheet extends ConsumerWidget {
               // Button: PROSES PEMBAYARAN
               ElevatedButton(
                 key: const Key('qris_sheet_process_button'),
-                onPressed: isProcessing || needsShift ? null : onProcessPayment,
+                onPressed: isProcessing ? null : onProcessPayment,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF18181B),
                   foregroundColor: Colors.white,

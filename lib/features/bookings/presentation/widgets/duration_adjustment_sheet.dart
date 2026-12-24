@@ -6,6 +6,7 @@ import '../../../../core/network/api_client.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/date_formatter.dart';
 import '../../../../core/utils/idempotency_helper.dart';
+import '../../../cashier/utils/shift_recovery_helper.dart';
 import '../../../payments/models/payment_context.dart';
 import '../../../payments/presentation/payment_page.dart';
 import '../../../vouchers/providers/voucher_provider.dart';
@@ -1520,20 +1521,29 @@ class _DurationAdjustmentSheetBodyState
     );
     setState(() => _isSubmitting = true);
     try {
-      await ref
-          .read(bookingRepositoryProvider)
-          .adjustDuration(
-            bookingId: _bookingId,
-            bookingItemId: activeTarget.itemId,
-            direction: 'increase',
-            hoursDelta: summary.totalDeltaHours,
-            additionalFee: 0.0,
-            extensionSubtotal: summary.extensionSubtotal,
-            voucherCode: _appliedVoucherCode,
-            voucherId: _appliedVoucherId,
-            idempotencyKey: attemptKey,
-            branchId: _branchId,
-          );
+      await runWithShiftRecovery<Map<String, dynamic>>(
+        context: context,
+        ref: ref,
+        container: container,
+        branchId: _branchId,
+        onModalVisibilityChanged: (isModalOpen) {
+          if (mounted) setState(() => _isSubmitting = !isModalOpen);
+        },
+        action: () => container
+            .read(bookingRepositoryProvider)
+            .adjustDuration(
+              bookingId: _bookingId,
+              bookingItemId: activeTarget.itemId,
+              direction: 'increase',
+              hoursDelta: summary.totalDeltaHours,
+              additionalFee: 0.0,
+              extensionSubtotal: summary.extensionSubtotal,
+              voucherCode: _appliedVoucherCode,
+              voucherId: _appliedVoucherId,
+              idempotencyKey: attemptKey,
+              branchId: _branchId,
+            ),
+      );
       _clearSubmitIdempotencyKey();
       if (mounted) Navigator.pop(context);
       RentalQueueActions.invalidatePostTransactionProvidersWithContainer(
@@ -1544,6 +1554,8 @@ class _DurationAdjustmentSheetBodyState
         'Perpanjangan sewa ${summary.totalDeltaHours} jam berhasil dikonfirmasi (Gratis Voucher)!',
         backgroundColor: AppColors.success,
       );
+    } on ShiftRecoveryCancelledException {
+      if (mounted) setState(() => _isSubmitting = false);
     } catch (e) {
       if (mounted) setState(() => _isSubmitting = false);
       _showParentSnackBar(
@@ -1705,20 +1717,29 @@ class _DurationAdjustmentSheetBodyState
     );
     setState(() => _isSubmitting = true);
     try {
-      await ref
-          .read(bookingRepositoryProvider)
-          .adjustDuration(
-            bookingId: _bookingId,
-            bookingItemId: activeTarget.itemId,
-            direction: 'increase',
-            hoursDelta: summary.totalDeltaHours,
-            additionalFee: summary.netExtensionAmount,
-            extensionSubtotal: summary.extensionSubtotal,
-            voucherCode: summary.hasAppliedVoucher ? _appliedVoucherCode : null,
-            voucherId: summary.hasAppliedVoucher ? _appliedVoucherId : null,
-            idempotencyKey: attemptKey,
-            branchId: _branchId,
-          );
+      await runWithShiftRecovery<Map<String, dynamic>>(
+        context: context,
+        ref: ref,
+        container: container,
+        branchId: _branchId,
+        onModalVisibilityChanged: (isModalOpen) {
+          if (mounted) setState(() => _isSubmitting = !isModalOpen);
+        },
+        action: () => container
+            .read(bookingRepositoryProvider)
+            .adjustDuration(
+              bookingId: _bookingId,
+              bookingItemId: activeTarget.itemId,
+              direction: 'increase',
+              hoursDelta: summary.totalDeltaHours,
+              additionalFee: summary.netExtensionAmount,
+              extensionSubtotal: summary.extensionSubtotal,
+              voucherCode: summary.hasAppliedVoucher ? _appliedVoucherCode : null,
+              voucherId: summary.hasAppliedVoucher ? _appliedVoucherId : null,
+              idempotencyKey: attemptKey,
+              branchId: _branchId,
+            ),
+      );
       _clearSubmitIdempotencyKey();
       if (mounted) Navigator.pop(context);
       RentalQueueActions.invalidatePostTransactionProvidersWithContainer(
@@ -1728,6 +1749,8 @@ class _DurationAdjustmentSheetBodyState
       _showParentSnackBar(
         'Sewa diperpanjang ${summary.totalDeltaHours} jam (tagihan dicatat).',
       );
+    } on ShiftRecoveryCancelledException {
+      if (mounted) setState(() => _isSubmitting = false);
     } catch (e) {
       if (mounted) setState(() => _isSubmitting = false);
       _showParentSnackBar(
@@ -1755,19 +1778,28 @@ class _DurationAdjustmentSheetBodyState
     );
     setState(() => _isSubmitting = true);
     try {
-      await ref
-          .read(bookingRepositoryProvider)
-          .adjustDuration(
-            bookingId: _bookingId,
-            bookingItemId: activeTarget.itemId,
-            direction: 'decrease',
-            hoursDelta: summary.totalDeltaHours,
-            additionalFee: summary.fee,
-            managerPin: trimmedPin,
-            reason: trimmedReason,
-            idempotencyKey: attemptKey,
-            branchId: _branchId,
-          );
+      await runWithShiftRecovery<Map<String, dynamic>>(
+        context: context,
+        ref: ref,
+        container: container,
+        branchId: _branchId,
+        onModalVisibilityChanged: (isModalOpen) {
+          if (mounted) setState(() => _isSubmitting = !isModalOpen);
+        },
+        action: () => container
+            .read(bookingRepositoryProvider)
+            .adjustDuration(
+              bookingId: _bookingId,
+              bookingItemId: activeTarget.itemId,
+              direction: 'decrease',
+              hoursDelta: summary.totalDeltaHours,
+              additionalFee: summary.fee,
+              managerPin: trimmedPin,
+              reason: trimmedReason,
+              idempotencyKey: attemptKey,
+              branchId: _branchId,
+            ),
+      );
       _clearSubmitIdempotencyKey();
       if (mounted) Navigator.pop(context);
       RentalQueueActions.invalidatePostTransactionProvidersWithContainer(
@@ -1781,6 +1813,8 @@ class _DurationAdjustmentSheetBodyState
         'Durasi sewa berhasil dikurangi ${summary.totalDeltaHours} jam.$refundText',
         backgroundColor: AppColors.success,
       );
+    } on ShiftRecoveryCancelledException {
+      if (mounted) setState(() => _isSubmitting = false);
     } catch (e) {
       if (mounted) setState(() => _isSubmitting = false);
       _showParentSnackBar(

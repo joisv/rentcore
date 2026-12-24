@@ -14,6 +14,7 @@ import '../../../shared/widgets/rentcore_app_bar.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../auth/providers/business_provider.dart';
 import '../../cashier/providers/cashier_provider.dart';
+import '../../cashier/utils/shift_recovery_helper.dart';
 import '../../customers/data/customer_repository.dart';
 import '../../inventory/providers/asset_provider.dart';
 import '../../payments/models/payment_context.dart';
@@ -1962,10 +1963,20 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
     try {
       final payload = _buildBookingPayload();
       payload['paid_amount'] = 0;
+      final activeBranchId = _parseId(payload['branch_id']);
 
-      final created = await ref.read(bookingRepositoryProvider).createRental(
-        payload,
-        idempotencyKey: _scheduledSubmitIdempotencyKey,
+      final created = await runWithShiftRecovery<Map<String, dynamic>>(
+        context: context,
+        ref: ref,
+        container: container,
+        branchId: activeBranchId,
+        onModalVisibilityChanged: (isModalOpen) {
+          if (mounted) setState(() => _isSubmittingScheduled = !isModalOpen);
+        },
+        action: () => container.read(bookingRepositoryProvider).createRental(
+          payload,
+          idempotencyKey: _scheduledSubmitIdempotencyKey,
+        ),
       );
       _scheduledSubmitIdempotencyKey = null;
       final createdId = _parseId(
@@ -1990,6 +2001,9 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
       container
           .read(firstBookingMenuGuideProvider.notifier)
           .trigger(bookingId: createdId);
+    } on ShiftRecoveryCancelledException {
+      if (!mounted) return;
+      setState(() => _isSubmittingScheduled = false);
     } catch (e) {
       if (!mounted) return;
       setState(() => _isSubmittingScheduled = false);
@@ -2054,13 +2068,23 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
           container,
           activeBranchId,
         );
+        if (!mounted) return;
         if (defaultMethodId != null) {
           payload['payment_method_id'] = defaultMethodId;
         }
         final attemptKey = _resolveBookingPaymentKey(payload, totalPayable);
-        final created = await container.read(bookingRepositoryProvider).createRental(
-          payload,
-          idempotencyKey: attemptKey,
+        final created = await runWithShiftRecovery<Map<String, dynamic>>(
+          context: context,
+          ref: ref,
+          container: container,
+          branchId: activeBranchId,
+          onModalVisibilityChanged: (isModalOpen) {
+            if (mounted) setState(() => _isNavigatingToPayment = !isModalOpen);
+          },
+          action: () => container.read(bookingRepositoryProvider).createRental(
+            payload,
+            idempotencyKey: attemptKey,
+          ),
         );
         _bookingPaymentIdempotencyKey = null;
         _bookingPaymentSignature = null;
@@ -2084,6 +2108,8 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
         container
             .read(firstBookingMenuGuideProvider.notifier)
             .trigger(bookingId: createdId);
+      } on ShiftRecoveryCancelledException {
+        // User closed the shift modal; stay on checkout summary without error.
       } catch (e) {
         if (!mounted) return;
         messenger.showSnackBar(

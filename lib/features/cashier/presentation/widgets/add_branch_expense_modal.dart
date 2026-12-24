@@ -9,6 +9,7 @@ import '../../../../core/utils/idempotency_helper.dart';
 import '../../../../shared/widgets/branch_target_dropdown.dart';
 import '../../../auth/providers/business_provider.dart';
 import '../../providers/cashier_provider.dart';
+import '../../utils/shift_recovery_helper.dart';
 
 class AddBranchExpenseModal extends ConsumerStatefulWidget {
   final int? branchId;
@@ -122,17 +123,25 @@ class _AddBranchExpenseModalState extends ConsumerState<AddBranchExpenseModal> {
 
     try {
       final repo = ref.read(cashierRepositoryProvider);
-      await repo.createExpense(
-        title: _titleController.text.trim(),
-        amount: _currentAmount,
-        category: _selectedCategory,
-        paymentSource: _selectedPaymentSource,
+      await runWithShiftRecovery<Map<String, dynamic>>(
+        context: context,
+        ref: ref,
         branchId: effectiveBranch,
-        notes: _notesController.text.trim().isEmpty
-            ? null
-            : _notesController.text.trim(),
-        managerPin: _requiresManagerPin ? _pinController.text.trim() : null,
-        idempotencyKey: _expenseIdempotencyKey,
+        onModalVisibilityChanged: (isModalOpen) {
+          if (mounted) setState(() => _isLoading = !isModalOpen);
+        },
+        action: () => repo.createExpense(
+          title: _titleController.text.trim(),
+          amount: _currentAmount,
+          category: _selectedCategory,
+          paymentSource: _selectedPaymentSource,
+          branchId: effectiveBranch,
+          notes: _notesController.text.trim().isEmpty
+              ? null
+              : _notesController.text.trim(),
+          managerPin: _requiresManagerPin ? _pinController.text.trim() : null,
+          idempotencyKey: _expenseIdempotencyKey,
+        ),
       );
       _expenseIdempotencyKey = null;
 
@@ -156,6 +165,9 @@ class _AddBranchExpenseModalState extends ConsumerState<AddBranchExpenseModal> {
           backgroundColor: AppColors.success,
         ),
       );
+    } on ShiftRecoveryCancelledException {
+      if (!mounted) return;
+      setState(() => _isLoading = false);
     } catch (e) {
       if (!mounted) return;
       setState(() {

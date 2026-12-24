@@ -17,6 +17,7 @@ import '../../auth/providers/auth_provider.dart';
 import '../../auth/providers/business_provider.dart';
 import '../../cashier/presentation/pos_transaction_detail_sheet.dart';
 import '../../cashier/providers/cashier_provider.dart';
+import '../../cashier/utils/shift_recovery_helper.dart';
 import '../../home/providers/dashboard_provider.dart';
 import '../../inventory/providers/asset_provider.dart';
 import '../../payments/models/payment_context.dart';
@@ -1441,22 +1442,36 @@ class RentalQueueActions {
                                     final repo = container.read(
                                       bookingRepositoryProvider,
                                     );
-                                    if (dpDisposition == 'refunded') {
-                                      await repo.markNoShowWithDisposition(
-                                        bookingId,
-                                        reason: reason,
-                                        dpDisposition: dpDisposition,
-                                        idempotencyKey: attemptKey,
-                                        branchId: branchId,
-                                      );
-                                    } else {
-                                      await repo.markNoShow(
-                                        bookingId,
-                                        reason: reason,
-                                        idempotencyKey: attemptKey,
-                                        branchId: branchId,
-                                      );
-                                    }
+                                    await runWithShiftRecovery<void>(
+                                      context: dCtx,
+                                      container: container,
+                                      branchId: branchId,
+                                      onModalVisibilityChanged: (isModalOpen) {
+                                        if (dCtx.mounted) {
+                                          setDialogState(
+                                            () => isSubmitting = !isModalOpen,
+                                          );
+                                        }
+                                      },
+                                      action: () async {
+                                        if (dpDisposition == 'refunded') {
+                                          await repo.markNoShowWithDisposition(
+                                            bookingId,
+                                            reason: reason,
+                                            dpDisposition: dpDisposition,
+                                            idempotencyKey: attemptKey,
+                                            branchId: branchId,
+                                          );
+                                        } else {
+                                          await repo.markNoShow(
+                                            bookingId,
+                                            reason: reason,
+                                            idempotencyKey: attemptKey,
+                                            branchId: branchId,
+                                          );
+                                        }
+                                      },
+                                    );
                                     attemptKey = null;
                                     if (dCtx.mounted) Navigator.pop(dCtx);
                                     invalidatePostTransactionProvidersWithContainer(
@@ -1476,6 +1491,12 @@ class RentalQueueActions {
                                         ),
                                       ),
                                     );
+                                  } on ShiftRecoveryCancelledException {
+                                    if (dCtx.mounted) {
+                                      setDialogState(
+                                        () => isSubmitting = false,
+                                      );
+                                    }
                                   } catch (e) {
                                     if (dCtx.mounted) {
                                       setDialogState(
@@ -1667,17 +1688,25 @@ class _CancelBookingDialogState extends State<_CancelBookingDialog> {
     });
     _attemptKey ??= IdempotencyHelper.generateUuidV4();
     try {
-      await widget.container
-          .read(bookingRepositoryProvider)
-          .cancelBooking(
-            widget.bookingId,
-            reason: _reasonController.text.trim(),
-            refundAmount: refundAmount,
-            refundMethod: refundAmount != null ? 'cash' : null,
-            managerPin: managerPin,
-            idempotencyKey: _attemptKey,
-            branchId: widget.branchId,
-          );
+      await runWithShiftRecovery<Map<String, dynamic>>(
+        context: context,
+        container: widget.container,
+        branchId: widget.branchId,
+        onModalVisibilityChanged: (isModalOpen) {
+          if (mounted) setState(() => _isSubmitting = !isModalOpen);
+        },
+        action: () => widget.container
+            .read(bookingRepositoryProvider)
+            .cancelBooking(
+              widget.bookingId,
+              reason: _reasonController.text.trim(),
+              refundAmount: refundAmount,
+              refundMethod: refundAmount != null ? 'cash' : null,
+              managerPin: managerPin,
+              idempotencyKey: _attemptKey,
+              branchId: widget.branchId,
+            ),
+      );
       _attemptKey = null;
       if (mounted) Navigator.pop(context);
       RentalQueueActions.invalidatePostTransactionProvidersWithContainer(
@@ -1702,6 +1731,10 @@ class _CancelBookingDialogState extends State<_CancelBookingDialog> {
           backgroundColor: AppColors.obsidian,
         ),
       );
+    } on ShiftRecoveryCancelledException {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
     } catch (e) {
       if (mounted) {
         setState(() => _isSubmitting = false);

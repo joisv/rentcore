@@ -13,6 +13,7 @@ import '../../auth/providers/auth_provider.dart';
 import '../../auth/providers/business_provider.dart';
 import '../../cashier/presentation/widgets/quick_open_shift_modal.dart';
 import '../../cashier/providers/cashier_provider.dart';
+import '../../cashier/utils/shift_recovery_helper.dart';
 import '../../printer/providers/printer_provider.dart';
 import '../data/payment_repository.dart';
 import '../models/payment_context.dart';
@@ -97,13 +98,23 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
   }
 
   bool _requiresOpenShift(Map<String, dynamic>? data) {
-    return isShiftEnforcementEnabledFromPayload(data) && !_checkShiftActive(data);
+    final bizState = ref.read(businessProvider);
+    final hasPayloadFlag = data != null &&
+        (data.containsKey('shift_enforcement_enabled') ||
+            (data['data'] is Map &&
+                (data['data'] as Map)
+                    .containsKey('shift_enforcement_enabled')));
+    final enforced = hasPayloadFlag
+        ? isShiftEnforcementEnabledFromPayload(data)
+        : bizState.shiftEnforcementEnabled;
+    return enforced && !_checkShiftActive(data);
   }
 
   void _showQuickOpenShiftModal(BuildContext context, int? branchId) {
     QuickOpenShiftModal.show(
       context,
       branchId: branchId,
+      branchName: widget.paymentContext.branchName,
       onShiftOpened: () {
         ref.invalidate(currentShiftProvider);
         if (branchId != null) {
@@ -1113,16 +1124,30 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
       }
       final trimmedExternalRef = _externalRefController.text.trim();
       final repo = ref.read(paymentRepositoryProvider);
-      final result = await repo.executePayment(
-        context: widget.paymentContext,
-        paymentMethodId: resolvedMethodId,
-        paymentMethodCode: _selectedMethodCode,
-        paymentMethodName: _selectedMethodName,
-        amountToPay: amountDue,
-        cashReceived: cashReceived,
-        notes: _notesController.text.trim().isNotEmpty ? _notesController.text.trim() : null,
-        idempotencyKey: _attemptIdempotencyKey,
-        externalReference: !isCash && trimmedExternalRef.isNotEmpty ? trimmedExternalRef : null,
+      final result = await runWithShiftRecovery<PaymentResult>(
+        context: context,
+        ref: ref,
+        branchId: effectiveBranchId,
+        branchName: widget.paymentContext.branchName,
+        onModalVisibilityChanged: (isModalOpen) {
+          if (mounted) setState(() => _isProcessing = !isModalOpen);
+        },
+        action: () => repo.executePayment(
+          context: widget.paymentContext,
+          paymentMethodId: resolvedMethodId,
+          paymentMethodCode: _selectedMethodCode,
+          paymentMethodName: _selectedMethodName,
+          amountToPay: amountDue,
+          cashReceived: cashReceived,
+          notes: _notesController.text.trim().isNotEmpty
+              ? _notesController.text.trim()
+              : null,
+          idempotencyKey: _attemptIdempotencyKey,
+          externalReference:
+              !isCash && trimmedExternalRef.isNotEmpty
+                  ? trimmedExternalRef
+                  : null,
+        ),
       );
 
       widget.onPaymentSuccess?.call();
@@ -1138,22 +1163,15 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
         _isProcessing = false;
         _completedResult = result;
       });
+    } on ShiftRecoveryCancelledException {
+      if (!mounted) return;
+      setState(() => _isProcessing = false);
     } catch (e) {
       if (!mounted) return;
       setState(() => _isProcessing = false);
       final readableError = ApiClient.extractErrorMessage(e);
       final errorCode = ApiClient.extractErrorCode(e);
       final errorStr = readableError.toLowerCase();
-      if (errorCode == 'SHIFT_NOT_ACTIVE' ||
-          errorStr.contains('shift kasir belum dibuka') ||
-          errorStr.contains('shift belum dibuka') ||
-          errorStr.contains('cash_shift') ||
-          errorStr.contains('shift_not_active')) {
-        final bizState = ref.read(businessProvider);
-        final effectiveBranchId = widget.paymentContext.branchId ?? bizState.activeBranchId;
-        _showQuickOpenShiftModal(context, effectiveBranchId);
-        return;
-      }
       if (e is DioException && e.response?.statusCode == 422) {
         final (dialogIcon, dialogTitle) = _resolve422DialogHeader(
           errorCode: errorCode,

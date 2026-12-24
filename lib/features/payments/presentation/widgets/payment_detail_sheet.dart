@@ -419,7 +419,7 @@ class PaymentDetailSheet extends ConsumerWidget {
               // Button: KONFIRMASI PEMBAYARAN
               ElevatedButton(
                 key: const Key('detail_sheet_confirm_button'),
-                onPressed: needsShift ? null : onConfirmPayment,
+                onPressed: onConfirmPayment,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF18181B),
                   foregroundColor: Colors.white,

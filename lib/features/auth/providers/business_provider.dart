@@ -96,6 +96,24 @@ class BusinessState {
         .toList();
   }
 
+  /// Whether opening a cashier shift is enforced before cash/payment mutations.
+  bool get shiftEnforcementEnabled {
+    final raw = currentBusiness?['shift_enforcement_enabled'];
+    if (raw is bool) return raw;
+    if (raw is num) return raw != 0;
+    if (raw is String) return raw.toLowerCase() != 'false' && raw != '0';
+    return true;
+  }
+
+  /// Business-wide active non-trashed branch count (even for single-branch staff).
+  int get activeBranchCount {
+    final raw = currentBusiness?['active_branch_count'];
+    if (raw is num) return raw.toInt();
+    final parsed = int.tryParse(raw?.toString() ?? '');
+    if (parsed != null) return parsed;
+    return activeBranches.length;
+  }
+
   String get currentUserRole {
     final raw = currentBusiness?['role'] ??
         (currentBusiness?['membership'] is Map

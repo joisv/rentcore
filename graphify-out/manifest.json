@@ -54,9 +54,9 @@
     "semantic_hash": "0c3e86af131f6a9e547c80b5ed058914"
   },
   "lib/core/constants/api_constants.dart": {
-    "mtime": 1798103079.7712824,
-    "seen": 1798103251.0368204,
-    "ast_hash": "505aa1013135283855f965a13258db61",
+    "mtime": 1798119657.5593727,
+    "seen": 1798120062.8324113,
+    "ast_hash": "8c8635bf852b58a62447fbbbafe1f2e4",
     "semantic_hash": ""
   },
   "lib/core/constants/app_colors.dart": {
@@ -132,9 +132,9 @@
     "semantic_hash": ""
   },
   "lib/features/auth/data/auth_repository.dart": {
-    "mtime": 1798103080.0353308,
-    "seen": 1798103251.036917,
-    "ast_hash": "ed1ed6eafdeea3e86953a6f09fdfba48",
+    "mtime": 1798119623.217912,
+    "seen": 1798120062.8324544,
+    "ast_hash": "5915e04bcfb3277a48a0e75797fd5744",
     "semantic_hash": ""
   },
   "lib/features/auth/presentation/login_screen.dart": {
@@ -150,9 +150,9 @@
     "semantic_hash": ""
   },
   "lib/features/auth/providers/business_provider.dart": {
-    "mtime": 1796294782.3162642,
-    "seen": 1796295167.408089,
-    "ast_hash": "8ce60fcfcc4c020422aeb15bf2bbbb49",
+    "mtime": 1798119623.0951562,
+    "seen": 1798120062.8324628,
+    "ast_hash": "bdb376b754df7937c296cdab3428b2fb",
     "semantic_hash": ""
   },
   "lib/features/bookings/data/booking_repository.dart": {
@@ -168,15 +168,15 @@
     "semantic_hash": ""
   },
   "lib/features/bookings/presentation/direct_rental_screen.dart": {
-    "mtime": 1797168804.6901672,
-    "seen": 1797168904.2670364,
-    "ast_hash": "07cc8336aabd068d91a22822ebdcfb66",
+    "mtime": 1798120427.6290886,
+    "seen": 1798120672.3285089,
+    "ast_hash": "fe9b41bbc5f6dead0466da71055d75d3",
     "semantic_hash": ""
   },
   "lib/features/bookings/presentation/return_wizard_screen.dart": {
-    "mtime": 1797310724.8939285,
-    "seen": 1797310852.1052377,
-    "ast_hash": "378cb3a7c35bf1a27d535d33347ec678",
+    "mtime": 1798120427.7546268,
+    "seen": 1798120672.3285148,
+    "ast_hash": "78e622e8dafe01204e3987c21b932812",
     "semantic_hash": ""
   },
   "lib/features/bookings/providers/booking_provider.dart": {
@@ -186,9 +186,9 @@
     "semantic_hash": ""
   },
   "lib/features/cashier/data/cashier_repository.dart": {
-    "mtime": 1797304918.7803853,
-    "seen": 1797305505.2695684,
-    "ast_hash": "804aa0f6894f17e5db4998fa7ce1866e",
+    "mtime": 1798119657.6832285,
+    "seen": 1798120062.8324924,
+    "ast_hash": "ff25b71d65b619b60bb3df2cbb6f75bb",
     "semantic_hash": ""
   },
   "lib/features/cashier/presentation/cashier_screen.dart": {
@@ -270,9 +270,9 @@
     "semantic_hash": ""
   },
   "lib/features/organization/providers/organization_provider.dart": {
-    "mtime": 1797144019.1073427,
-    "seen": 1797144278.4343886,
-    "ast_hash": "b07e4c37752101aa05f82fe25c5abd2b",
+    "mtime": 1798120651.079215,
+    "seen": 1798120672.3286145,
+    "ast_hash": "eb9c5cbe25961d873f187f9c5eb77cf9",
     "semantic_hash": ""
   },
   "lib/features/payments/data/payment_repository.dart": {
@@ -288,9 +288,9 @@
     "semantic_hash": ""
   },
   "lib/features/payments/presentation/payment_page.dart": {
-    "mtime": 1797310751.2123258,
-    "seen": 1797310852.1054547,
-    "ast_hash": "09523dc70fe0a6745ea5e46f0f38a99b",
+    "mtime": 1798119888.16544,
+    "seen": 1798120062.8325756,
+    "ast_hash": "646abc4a8849a58bd884e1b9d783eab4",
     "semantic_hash": ""
   },
   "lib/features/printer/presentation/printer_settings_screen.dart": {
@@ -906,15 +906,15 @@
     "semantic_hash": ""
   },
   "lib/features/cashier/presentation/widgets/add_branch_expense_modal.dart": {
-    "mtime": 1796643452.7463815,
-    "seen": 1796644332.496796,
-    "ast_hash": "96749c5c672ef37fd511903bd4713764",
+    "mtime": 1798120428.1455405,
+    "seen": 1798120672.328542,
+    "ast_hash": "e728ef519462e55ea73cee4b89b0ea80",
     "semantic_hash": ""
   },
   "lib/features/cashier/presentation/financial_activity_ledger_screen.dart": {
-    "mtime": 1797143641.11108,
-    "seen": 1797144278.4343064,
-    "ast_hash": "87f73c19fc3858211a159becdd753746",
+    "mtime": 1798120405.307841,
+    "seen": 1798120672.3285365,
+    "ast_hash": "cb56a2dc917fdee06459438734633ba3",
     "semantic_hash": ""
   },
   "lib/features/cashier/presentation/widgets/cash_drawer_shift_modal.dart": {
@@ -972,9 +972,9 @@
     "semantic_hash": ""
   },
   "lib/features/bookings/presentation/exchange_wizard_screen.dart": {
-    "mtime": 1797143783.0906267,
-    "seen": 1797144278.4342797,
-    "ast_hash": "df456f14f34cdd0de11f4782b8caac8e",
+    "mtime": 1798120427.8814833,
+    "seen": 1798120672.3285124,
+    "ast_hash": "8554e28070383aae5fcf6c7257a7369c",
     "semantic_hash": ""
   },
   "test/rental_unit_exchange_test.dart": {
@@ -1170,9 +1170,9 @@
     "semantic_hash": ""
   },
   "lib/features/organization/presentation/shift_schedule_screen.dart": {
-    "mtime": 1796643653.2901716,
-    "seen": 1796644332.4968538,
-    "ast_hash": "041d6b6f67b6b68c1fb08bc8826e219e",
+    "mtime": 1798119623.6018727,
+    "seen": 1798120062.832562,
+    "ast_hash": "67d423a87524071fcdae08dd4dfdb0b0",
     "semantic_hash": ""
   },
   "test/device_protection_quarantine_return_test.dart": {
@@ -1422,15 +1422,15 @@
     "semantic_hash": ""
   },
   "lib/features/cashier/presentation/widgets/quick_open_shift_modal.dart": {
-    "mtime": 1796651525.042197,
-    "seen": 1796652002.390515,
-    "ast_hash": "f4c9e03e1069afb770e561c13ebf4bed",
+    "mtime": 1798120404.8003035,
+    "seen": 1798120672.3285496,
+    "ast_hash": "c3109bca8b5ea7c670a23d416a790cba",
     "semantic_hash": ""
   },
   "test/payment_page_shift_activation_test.dart": {
-    "mtime": 1796120945.9467926,
-    "seen": 1796122116.87056,
-    "ast_hash": "eb7aaabbd266b7237a44f5f568d30b9c",
+    "mtime": 1798119794.61062,
+    "seen": 1798120062.8327594,
+    "ast_hash": "d2833a4ccbca1360fc1e65f7b31d9796",
     "semantic_hash": ""
   },
   "test/payment_success_and_model_created_polish_test.dart": {
@@ -1506,9 +1506,9 @@
     "semantic_hash": ""
   },
   "lib/features/bookings/presentation/rental_queue_actions.dart": {
-    "mtime": 1797304938.0976748,
-    "seen": 1797305505.269548,
-    "ast_hash": "8689de38ea51acb1f15358871de5c6f5",
+    "mtime": 1798120428.015916,
+    "seen": 1798120672.3285139,
+    "ast_hash": "58a48f9831b9e2e8673880b786bd8329",
     "semantic_hash": ""
   },
   "lib/features/cashier/presentation/financial_hub_screen.dart": {
@@ -1674,9 +1674,9 @@
     "semantic_hash": ""
   },
   "test/wave2_reconciliation_and_shift_enforcement_test.dart": {
-    "mtime": 1795596043.2648165,
-    "seen": 1795596077.832005,
-    "ast_hash": "1e82e5b89e14d47270776ea418d6bbb4",
+    "mtime": 1798119794.7368877,
+    "seen": 1798120062.8328269,
+    "ast_hash": "24be431b2bd6b2d2919a9a5b0591f5c5",
     "semantic_hash": ""
   },
   "test/wave3_printer_qris_and_payment_input_test.dart": {
@@ -2016,9 +2016,9 @@
     "semantic_hash": ""
   },
   "lib/features/bookings/presentation/widgets/duration_adjustment_sheet.dart": {
-    "mtime": 1797143742.4677029,
-    "seen": 1797144278.4342942,
-    "ast_hash": "4af87a9a42fa3219b9202b77308a3ab5",
+    "mtime": 1798120427.4930093,
+    "seen": 1798120672.3285255,
+    "ast_hash": "b3aeab5ccab96500794f06400c46e95d",
     "semantic_hash": ""
   },
   "lib/features/inventory/presentation/widgets/add_asset_sheet.dart": {
@@ -2100,9 +2100,9 @@
     "semantic_hash": ""
   },
   "lib/features/organization/presentation/widgets/organization_branches_section.dart": {
-    "mtime": 1796133332.9437406,
-    "seen": 1796133412.5385692,
-    "ast_hash": "94c2bc8eec108c05c1bb27fe71b0d84e",
+    "mtime": 1798119887.916942,
+    "seen": 1798120062.8325658,
+    "ast_hash": "7f9f262080e181a9605cc80cf32b9290",
     "semantic_hash": ""
   },
   "lib/features/organization/presentation/widgets/organization_members_section.dart": {
@@ -2130,9 +2130,9 @@
     "semantic_hash": ""
   },
   "test/batch9_must_fix_audit_test.dart": {
-    "mtime": 1796643834.3192508,
-    "seen": 1796644332.496939,
-    "ast_hash": "6056d185534de8511a6ad7fb56009b4e",
+    "mtime": 1798119794.8661551,
+    "seen": 1798120062.8326504,
+    "ast_hash": "d71d26c1f1180058017c7ae0c6e3e7c8",
     "semantic_hash": ""
   },
   "test/batch10_hardening_test.dart": {
@@ -2160,27 +2160,27 @@
     "semantic_hash": ""
   },
   "lib/features/payments/presentation/widgets/payment_cash_sheet.dart": {
-    "mtime": 1796642243.3380556,
-    "seen": 1796643114.7570841,
-    "ast_hash": "a986c2eb772b27a54f1c923d2d5bbf6f",
+    "mtime": 1798119698.8052886,
+    "seen": 1798120062.8325768,
+    "ast_hash": "5b22ca1ff1d7db75a40c37e9229e6a3e",
     "semantic_hash": ""
   },
   "lib/features/payments/presentation/widgets/payment_detail_sheet.dart": {
-    "mtime": 1796184886.192644,
-    "seen": 1796185574.8811412,
-    "ast_hash": "543414815c7a73c91329d7e1e0a3de12",
+    "mtime": 1798119698.9441924,
+    "seen": 1798120062.8325777,
+    "ast_hash": "a461ad78abbd9044e0fa6b4be6621676",
     "semantic_hash": ""
   },
   "lib/features/payments/presentation/widgets/payment_ewallet_bank_sheet.dart": {
-    "mtime": 1796185427.1431139,
-    "seen": 1796185574.8811424,
-    "ast_hash": "58be6a9f81b0a348c51fad55e0218843",
+    "mtime": 1798119699.0720258,
+    "seen": 1798120062.8325791,
+    "ast_hash": "7b8eda5a3b917b4e7a0f1ee36703caaa",
     "semantic_hash": ""
   },
   "lib/features/payments/presentation/widgets/payment_qris_sheet.dart": {
-    "mtime": 1796184781.6267664,
-    "seen": 1796185574.8811436,
-    "ast_hash": "5aaf578eeb47895ec7b24a04ecbefc38",
+    "mtime": 1798119699.1983352,
+    "seen": 1798120062.83258,
+    "ast_hash": "e2287ffc984f329f54f622034a3abd7a",
     "semantic_hash": ""
   },
   "lib/features/payments/presentation/widgets/payment_success_view.dart": {
@@ -2226,9 +2226,9 @@
     "semantic_hash": ""
   },
   "lib/features/cashier/presentation/widgets/cashier_shift_view.dart": {
-    "mtime": 1797143641.1275446,
-    "seen": 1797144278.4343143,
-    "ast_hash": "48ab444d3368a53d0a0168498e207a5f",
+    "mtime": 1798120405.0522735,
+    "seen": 1798120672.3285446,
+    "ast_hash": "a4a62b142519b54063cdec8816599ad5",
     "semantic_hash": ""
   },
   "lib/features/cashier/presentation/widgets/pos_detail_payment_history_section.dart": {
@@ -2568,15 +2568,27 @@
     "semantic_hash": ""
   },
   "lib/features/auth/presentation/forgot_password_screen.dart": {
-    "mtime": 1798103080.1773791,
-    "seen": 1798103251.0369203,
-    "ast_hash": "a8fe9967b697fd871c65c7a2c123f2c3",
+    "mtime": 1798119502.4684741,
+    "seen": 1798120062.8324559,
+    "ast_hash": "9e9d7ed0849b3c1b404a485b04d0b96f",
     "semantic_hash": ""
   },
   "test/forgot_password_otp_test.dart": {
-    "mtime": 1798103114.171839,
-    "seen": 1798103251.037462,
-    "ast_hash": "a85cb76dcdc51f44a6316ed9cb76b4e7",
+    "mtime": 1798119502.4690197,
+    "seen": 1798120062.8326974,
+    "ast_hash": "b3bc6595ea276fdb0a862b5e8de73b4f",
+    "semantic_hash": ""
+  },
+  "lib/features/cashier/utils/shift_recovery_helper.dart": {
+    "mtime": 1798120476.6413176,
+    "seen": 1798120672.3285563,
+    "ast_hash": "ab0e35dfe18f82edfd343dca1d3b21d9",
+    "semantic_hash": ""
+  },
+  "test/optional_shift_and_recovery_test.dart": {
+    "mtime": 1798120452.3722992,
+    "seen": 1798120672.3287947,
+    "ast_hash": "faee646a19ac8a400dd56a661a6ff2b9",
     "semantic_hash": ""
   }
 }

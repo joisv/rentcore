@@ -316,7 +316,7 @@ class PaymentCashSheet extends ConsumerWidget {
                   // Button: PROSES PEMBAYARAN
                   ElevatedButton(
                     key: const Key('cash_sheet_process_button'),
-                    onPressed: isProcessing || cashShortage > 0 || needsShift
+                    onPressed: isProcessing || cashShortage > 0
                         ? null
                         : onProcessPayment,
                     style: ElevatedButton.styleFrom(

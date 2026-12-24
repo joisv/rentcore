@@ -254,6 +254,27 @@ class CashierRepository {
     return {};
   }
 
+  Future<Map<String, dynamic>> approveExpense({
+    required int expenseId,
+    int? branchId,
+    String? idempotencyKey,
+  }) async {
+    final effectiveKey = _resolveIdempotencyKey(idempotencyKey);
+    final headers = <String, dynamic>{'X-Idempotency-Key': effectiveKey};
+    if (branchId != null) headers['X-Branch-Id'] = branchId.toString();
+
+    final response = await _dio.post(
+      ApiConstants.approveExpense(expenseId),
+      data: {'idempotency_key': effectiveKey},
+      options: Options(headers: headers),
+    );
+    final data = response.data['data'];
+    if (data is Map) {
+      return Map<String, dynamic>.from(data);
+    }
+    return {};
+  }
+
   Future<Map<String, dynamic>> voidExpense({
     required int expenseId,
     required String reason,

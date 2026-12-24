@@ -333,8 +333,25 @@ class _AddBranchBottomSheetState extends ConsumerState<AddBranchBottomSheet> {
   final _addressController = TextEditingController();
   final _phoneController = TextEditingController();
   String? _errorMessage;
+  bool _enableShiftEnforcement = true;
 
   bool get _isEditing => widget.branchToEdit != null;
+
+  bool _shouldShowShiftPolicyToggle(
+    BusinessState bizState,
+    OrganizationState orgState,
+  ) {
+    if (_isEditing) return false;
+    if (!bizState.isCurrentUserOwner) return false;
+    if (bizState.shiftEnforcementEnabled) return false;
+    final orgActiveCount = orgState.branches
+        .where((b) => b is Map && b['is_active'] != false)
+        .length;
+    final currentCount = orgActiveCount > bizState.activeBranchCount
+        ? orgActiveCount
+        : bizState.activeBranchCount;
+    return currentCount + 1 >= 2;
+  }
 
   @override
   void initState() {
@@ -383,6 +400,10 @@ class _AddBranchBottomSheetState extends ConsumerState<AddBranchBottomSheet> {
         phone: phone.isNotEmpty ? phone : null,
       );
     } else {
+      final showShiftToggle = _shouldShowShiftPolicyToggle(
+        ref.read(businessProvider),
+        ref.read(organizationProvider),
+      );
       success = await notifier.createBranch(
         businessId: widget.businessId,
         name: name,
@@ -390,6 +411,9 @@ class _AddBranchBottomSheetState extends ConsumerState<AddBranchBottomSheet> {
         city: city.isNotEmpty ? city : null,
         address: address.isNotEmpty ? address : null,
         phone: phone.isNotEmpty ? phone : null,
+        shiftEnforcementEnabled: showShiftToggle
+            ? _enableShiftEnforcement
+            : null,
       );
     }
 
@@ -419,7 +443,10 @@ class _AddBranchBottomSheetState extends ConsumerState<AddBranchBottomSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final isSubmitting = ref.watch(organizationProvider).isSubmitting;
+    final orgState = ref.watch(organizationProvider);
+    final bizState = ref.watch(businessProvider);
+    final isSubmitting = orgState.isSubmitting;
+    final showShiftToggle = _shouldShowShiftPolicyToggle(bizState, orgState);
 
     return Container(
       decoration: const BoxDecoration(
@@ -537,6 +564,52 @@ class _AddBranchBottomSheetState extends ConsumerState<AddBranchBottomSheet> {
                   hintText: 'Contoh: 081234567890',
                 ),
               ),
+              if (showShiftToggle) ...[
+                const SizedBox(height: 16),
+                Material(
+                  key: const Key('add_branch_shift_enforcement_card'),
+                  color: AppColors.canvas,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: const BorderSide(color: AppColors.hairlineBorder),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: CheckboxListTile(
+                    key: const Key('add_branch_shift_enforcement_toggle'),
+                    value: _enableShiftEnforcement,
+                    activeColor: AppColors.accent,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    title: const Text(
+                      'Aktifkan Wajib Buka Shift untuk kontrol kas antar cabang',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.inkPrimary,
+                      ),
+                    ),
+                    subtitle: const Padding(
+                      padding: EdgeInsets.only(top: 3),
+                      child: Text(
+                        'Kasir tetap bisa buka shift 1-ketuk dari layar transaksi.',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: AppColors.inkMuted,
+                          height: 1.35,
+                        ),
+                      ),
+                    ),
+                    onChanged: isSubmitting
+                        ? null
+                        : (val) => setState(
+                            () => _enableShiftEnforcement = val ?? true,
+                          ),
+                  ),
+                ),
+              ],
               const SizedBox(height: 22),
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
