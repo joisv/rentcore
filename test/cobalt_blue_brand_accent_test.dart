@@ -350,7 +350,7 @@ void main() {
       expect(invSecondary.style?.backgroundColor?.resolve({}), const Color(0xFFFFFFFF));
       expect(invSecondary.style?.side?.resolve({})?.color, const Color(0xFFE2E8F0));
 
-      // 2. BulkInventoryImportScreen: Impor Sekarang #2563EB, Proses Daftar stays #F8FAFC, Isi Contoh link #2563EB
+      // 2. BulkInventoryImportScreen: Impor Sekarang #0F172A, Proses Daftar #FFFFFF, Isi Contoh link #1D4ED8
       await tester.pumpWidget(
         ProviderScope(
           key: const ValueKey('accent_scope_bulk_import'),
@@ -370,15 +370,15 @@ void main() {
       final importBtn = tester.widget<ElevatedButton>(
         find.byKey(const Key('bulk_import_submit_button')),
       );
-      expect(importBtn.style?.backgroundColor?.resolve({}), const Color(0xFF2563EB));
+      expect(importBtn.style?.backgroundColor?.resolve({}), const Color(0xFF0F172A));
 
       final processBtn = tester.widget<OutlinedButton>(
         find.byKey(const Key('bulk_import_process_text_button')),
       );
-      expect(processBtn.style?.backgroundColor?.resolve({}), const Color(0xFFF8FAFC));
+      expect(processBtn.style?.backgroundColor?.resolve({}), const Color(0xFFFFFFFF));
 
       final isiContohText = tester.widget<Text>(find.text('Isi Contoh'));
-      expect(isiContohText.style?.color, const Color(0xFF2563EB));
+      expect(isiContohText.style?.color, const Color(0xFF1D4ED8));
 
       // 3. ExchangeWizardScreen: primary Lanjut button is #2563EB
       await tester.pumpWidget(

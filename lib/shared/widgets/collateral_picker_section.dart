@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/constants/app_colors.dart';
 import '../../core/utils/collateral_helper.dart';
 import 'airy_settings_widgets.dart';
 
@@ -246,20 +247,20 @@ class CollateralPickerSection extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
-          color: isSelected ? AirySettingsColors.obsidian : Colors.white,
+          color: isSelected ? AppColors.accentSoft : AppColors.canvas,
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
             color: isSelected
-                ? AirySettingsColors.obsidian
-                : AirySettingsColors.border,
+                ? AppColors.accentBorder
+                : AppColors.hairlineBorder,
           ),
         ),
         child: Text(
           label,
           style: TextStyle(
             fontSize: 12.5,
-            fontWeight: FontWeight.w600,
-            color: isSelected ? Colors.white : AirySettingsColors.inkMuted,
+            fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+            color: isSelected ? AppColors.accent : AppColors.inkSecondary,
           ),
         ),
       ),

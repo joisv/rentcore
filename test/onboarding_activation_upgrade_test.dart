@@ -35,8 +35,12 @@ class _PresetAuthRepo extends AuthRepository {
   Future<Map<String, dynamic>> createBusiness({
     required String name,
     required String city,
+    String? slug,
     String? address,
     String? phone,
+    String? whatsappNumber,
+    bool? isCatalogEnabled,
+    String? catalogBio,
     String? nichePreset,
     List<String>? businessCategories,
     String? branchStructure,
@@ -147,33 +151,40 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Step 1: Store Name
-        await tester.enterText(find.byType(TextField).first, 'Console Hub ID');
-        await tester.pumpAndSettle();
-        await tester.tap(find.widgetWithText(ElevatedButton, 'Lanjut'));
-        await tester.pumpAndSettle();
-
-        // Step 2: Primary branch name & city pre-filled/editable
-        final branchField = tester.widget<TextField>(
-          find.byKey(const Key('wizard_branch_name_input')),
+        // Step 1: Store Name, WhatsApp & City
+        await tester.enterText(
+          find.byKey(const Key('wizard_business_name_input')),
+          'Console Hub ID',
         );
-        expect(branchField.controller?.text, 'Console Hub ID Pusat');
-        await tester.enterText(find.byKey(const Key('wizard_city_input')), 'Surabaya');
-        await tester.tap(find.widgetWithText(ElevatedButton, 'Lanjut'));
+        await tester.enterText(
+          find.byKey(const Key('wizard_whatsapp_input')),
+          '081234567890',
+        );
+        await tester.enterText(
+          find.byKey(const Key('wizard_city_input')),
+          'Surabaya',
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('wizard_next_button')));
         await tester.pumpAndSettle();
 
-        // Step 3: Select Elektronik & Konsol preset
-        await tester.tap(find.byKey(const Key('wizard_preset_electronics_console')));
+        // Step 2: Select Konsol Game preset (maps to canonical electronics_console)
+        await tester.tap(find.byKey(const Key('wizard_preset_console')));
         await tester.pumpAndSettle();
-        expect(find.text('Smartphone & Tablet'), findsOneWidget);
-        expect(find.text('Konsol Game'), findsOneWidget);
+        expect(
+          find.text('Cabang utama "Console Hub ID Pusat" (WA & Kota terpasang)'),
+          findsOneWidget,
+        );
 
-        await tester.tap(find.widgetWithText(ElevatedButton, 'Selesai & Buka Dashboard'));
+        await tester.tap(find.byKey(const Key('wizard_finish_button')));
         await tester.pumpAndSettle();
 
         expect(fakeRepo.capturedPayload?['name'], 'Console Hub ID');
         expect(fakeRepo.capturedPayload?['city'], 'Surabaya');
-        expect(fakeRepo.capturedPayload?['initial_branch_name'], 'Console Hub ID Pusat');
+        expect(
+          fakeRepo.capturedPayload?['initial_branch_name'],
+          'Console Hub ID Pusat',
+        );
         expect(fakeRepo.capturedPayload?['niche_preset'], 'electronics_console');
       },
     );

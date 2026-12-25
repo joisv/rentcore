@@ -284,14 +284,29 @@ void main() {
         await tester.tap(find.byKey(const Key('forgot_send_otp_button')));
         await tester.pumpAndSettle();
 
-        // Step 2: Spam reminder, OTP field config, and active 60s countdown
+        // Step 2: Neutral conditional copy (no account enumeration), typo & Google hints, OTP config, 60s countdown
+        expect(
+          find.textContaining('Kami telah mengirimkan kode verifikasi'),
+          findsNothing,
+        );
+        expect(
+          find.textContaining('terdaftar dengan kata sandi'),
+          findsOneWidget,
+        );
         expect(find.textContaining('Spam'), findsOneWidget);
+        expect(find.textContaining('salah ketik'), findsOneWidget);
+        expect(find.textContaining('Masuk dengan Google'), findsOneWidget);
+        expect(find.byKey(const Key('forgot_edit_email_button')), findsOneWidget);
         final otpField = tester.widget<TextField>(
           find.byKey(const Key('forgot_otp_field')),
         );
         expect(otpField.maxLength, 6);
         expect(otpField.autofillHints, contains(AutofillHints.oneTimeCode));
-        expect(find.text('Kirim Ulang Kode (60d)'), findsOneWidget);
+        expect(find.text('01:00'), findsOneWidget);
+        expect(
+          find.text('Belum menerima kode? Kirim ulang (60d)'),
+          findsOneWidget,
+        );
 
         await tester.enterText(
           find.byKey(const Key('forgot_otp_field')),
@@ -390,22 +405,34 @@ void main() {
         // Countdown starts at 60s and button is disabled
         final resendFinder = find.byKey(const Key('forgot_resend_otp_button'));
         expect(tester.widget<TextButton>(resendFinder).onPressed, isNull);
-        expect(find.text('Kirim Ulang Kode (60d)'), findsOneWidget);
+        expect(
+          find.text('Belum menerima kode? Kirim ulang (60d)'),
+          findsOneWidget,
+        );
 
         // Advance 30s -> still disabled at 30d
         await tester.pump(const Duration(seconds: 30));
-        expect(find.text('Kirim Ulang Kode (30d)'), findsOneWidget);
+        expect(
+          find.text('Belum menerima kode? Kirim ulang (30d)'),
+          findsOneWidget,
+        );
         expect(tester.widget<TextButton>(resendFinder).onPressed, isNull);
 
         // Advance remaining 30s -> enabled and resends
         await tester.pump(const Duration(seconds: 30));
-        expect(find.text('Kirim Ulang Kode'), findsOneWidget);
+        expect(
+          find.text('Belum menerima kode? Kirim ulang'),
+          findsOneWidget,
+        );
         expect(tester.widget<TextButton>(resendFinder).onPressed, isNotNull);
 
         await tester.tap(resendFinder);
         await tester.pumpAndSettle();
         expect(fakeRepo.requestCalls, 2);
-        expect(find.text('Kirim Ulang Kode (60d)'), findsOneWidget);
+        expect(
+          find.text('Belum menerima kode? Kirim ulang (60d)'),
+          findsOneWidget,
+        );
 
         // Edit email returns to Step 1
         await tester.tap(find.byKey(const Key('forgot_edit_email_button')));
@@ -466,6 +493,9 @@ void main() {
           find.byKey(const Key('forgot_otp_field')),
           '000000',
         );
+        await tester.ensureVisible(
+          find.byKey(const Key('forgot_verify_otp_button')),
+        );
         await tester.tap(find.byKey(const Key('forgot_verify_otp_button')));
         await tester.pumpAndSettle();
         expect(find.text('Kode verifikasi tidak valid.'), findsOneWidget);
@@ -474,6 +504,9 @@ void main() {
         await tester.enterText(
           find.byKey(const Key('forgot_otp_field')),
           '123456',
+        );
+        await tester.ensureVisible(
+          find.byKey(const Key('forgot_verify_otp_button')),
         );
         await tester.tap(find.byKey(const Key('forgot_verify_otp_button')));
         await tester.pumpAndSettle();
@@ -486,6 +519,9 @@ void main() {
         await tester.enterText(
           find.byKey(const Key('forgot_confirm_password_field')),
           'short',
+        );
+        await tester.ensureVisible(
+          find.byKey(const Key('forgot_save_password_button')),
         );
         await tester.tap(find.byKey(const Key('forgot_save_password_button')));
         await tester.pumpAndSettle();
@@ -501,10 +537,158 @@ void main() {
           find.byKey(const Key('forgot_confirm_password_field')),
           'Different123',
         );
+        await tester.ensureVisible(
+          find.byKey(const Key('forgot_save_password_button')),
+        );
         await tester.tap(find.byKey(const Key('forgot_save_password_button')));
         await tester.pumpAndSettle();
         expect(find.text('Konfirmasi kata sandi tidak cocok.'), findsOneWidget);
         expect(fakeRepo.resetCalls, 0);
+      },
+    );
+
+    testWidgets(
+      'backing out of Step 3 clears consumed OTP and forces fresh verification before Step 3',
+      (tester) async {
+        var verifyCount = 0;
+        final fakeRepo = _FakeForgotAuthRepository()
+          ..onVerifyOtp = (email, otp) async {
+            verifyCount++;
+            return 'reset_token_$verifyCount';
+          };
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [authRepositoryProvider.overrideWithValue(fakeRepo)],
+            child: const MaterialApp(
+              home: ForgotPasswordScreen(initialEmail: 'owner@sewakasir.id'),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Step 1 -> Step 2 -> Step 3
+        await tester.tap(find.byKey(const Key('forgot_send_otp_button')));
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.byKey(const Key('forgot_otp_field')),
+          '654321',
+        );
+        await tester.ensureVisible(
+          find.byKey(const Key('forgot_verify_otp_button')),
+        );
+        await tester.tap(find.byKey(const Key('forgot_verify_otp_button')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('forgot_new_password_field')), findsOneWidget);
+        expect(fakeRepo.verifyCalls, 1);
+
+        // Press Back from Step 3 -> Step 2: consumed OTP must be cleared
+        await tester.tap(find.byKey(const Key('forgot_back_button')));
+        await tester.pumpAndSettle();
+
+        final otpField = tester.widget<TextField>(
+          find.byKey(const Key('forgot_otp_field')),
+        );
+        expect(otpField.controller?.text, isEmpty);
+
+        // Attempting to verify without entering a fresh OTP is rejected locally (no API call)
+        await tester.ensureVisible(
+          find.byKey(const Key('forgot_verify_otp_button')),
+        );
+        await tester.tap(find.byKey(const Key('forgot_verify_otp_button')));
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Kode verifikasi harus berupa 6 digit angka.'),
+          findsOneWidget,
+        );
+        expect(fakeRepo.verifyCalls, 1);
+
+        // Re-verifying with a new OTP obtains a fresh reset token for Step 3
+        await tester.enterText(
+          find.byKey(const Key('forgot_otp_field')),
+          '999888',
+        );
+        await tester.ensureVisible(
+          find.byKey(const Key('forgot_verify_otp_button')),
+        );
+        await tester.tap(find.byKey(const Key('forgot_verify_otp_button')));
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.byKey(const Key('forgot_new_password_field')),
+          'FreshPassword123',
+        );
+        await tester.enterText(
+          find.byKey(const Key('forgot_confirm_password_field')),
+          'FreshPassword123',
+        );
+        await tester.ensureVisible(
+          find.byKey(const Key('forgot_save_password_button')),
+        );
+        await tester.tap(find.byKey(const Key('forgot_save_password_button')));
+        await tester.pumpAndSettle();
+
+        expect(fakeRepo.verifyCalls, 2);
+        expect(fakeRepo.lastResetPayload?['reset_token'], 'reset_token_2');
+      },
+    );
+
+    testWidgets(
+      'renders all 3 steps without overflow on 360x800, 390x844, and 768x1024',
+      (tester) async {
+        const viewports = [Size(360, 800), Size(390, 844), Size(768, 1024)];
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        for (final size in viewports) {
+          tester.view.physicalSize = size;
+          tester.view.devicePixelRatio = 1.0;
+
+          final errors = <FlutterErrorDetails>[];
+          final prevOnError = FlutterError.onError;
+          FlutterError.onError = (details) => errors.add(details);
+
+          try {
+            final fakeRepo = _FakeForgotAuthRepository();
+            await tester.pumpWidget(
+              ProviderScope(
+                key: ValueKey(size),
+                overrides: [authRepositoryProvider.overrideWithValue(fakeRepo)],
+                child: const MaterialApp(
+                  home: ForgotPasswordScreen(initialEmail: 'owner@sewakasir.id'),
+                ),
+              ),
+            );
+            await tester.pumpAndSettle();
+
+            // Step 1 -> Step 2 -> Step 3
+            await tester.ensureVisible(
+              find.byKey(const Key('forgot_send_otp_button')),
+            );
+            await tester.tap(find.byKey(const Key('forgot_send_otp_button')));
+            await tester.pumpAndSettle();
+            await tester.enterText(
+              find.byKey(const Key('forgot_otp_field')),
+              '123456',
+            );
+            await tester.ensureVisible(
+              find.byKey(const Key('forgot_verify_otp_button')),
+            );
+            await tester.tap(find.byKey(const Key('forgot_verify_otp_button')));
+            await tester.pumpAndSettle();
+            expect(
+              find.byKey(const Key('forgot_new_password_field')),
+              findsOneWidget,
+            );
+          } finally {
+            FlutterError.onError = prevOnError;
+          }
+
+          final overflows = errors
+              .where((e) => e.toString().contains('overflowed'))
+              .toList();
+          expect(overflows, isEmpty, reason: 'Overflow on viewport $size');
+        }
       },
     );
   });

@@ -6,6 +6,7 @@ import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/date_formatter.dart';
 import '../../../core/widgets/skeleton_loading.dart';
 import '../../../shared/widgets/dock_aware_scaffold.dart';
+import '../../../shared/widgets/responsive_layout.dart';
 import '../../auth/providers/business_provider.dart';
 import '../providers/cashier_provider.dart';
 import 'widgets/report_shared_widgets.dart';
@@ -100,17 +101,23 @@ class _RevenueReportViewState extends ConsumerState<RevenueReportView> {
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: EdgeInsets.fromLTRB(
-            0,
+            context.isTablet ? 12 : 0,
             12,
-            0,
-            widget.embedded ? kDockHeight + 24 : 80,
+            context.isTablet ? 12 : 0,
+            widget.embedded
+                ? (ResponsiveNavigationScope.hasBottomDockOf(context)
+                    ? kDockHeight + 24
+                    : 28)
+                : 80,
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // 1. TOP HORIZONTAL DATE FILTER STRIP
-              _buildTopFilterBar(dateState),
-              const SizedBox(height: 14),
+          child: ResponsiveContentBox(
+            maxWidth: 1120,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // 1. TOP HORIZONTAL DATE FILTER STRIP
+                _buildTopFilterBar(dateState),
+                const SizedBox(height: 14),
 
               // 2. MAIN REVENUE CONTENT
               closingAsync.when(
@@ -173,7 +180,8 @@ class _RevenueReportViewState extends ConsumerState<RevenueReportView> {
                   );
                 },
               ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -323,40 +331,62 @@ class _RevenueReportViewState extends ConsumerState<RevenueReportView> {
     final nonCashTotal = calculateNonCashBreakdownTotal(breakdown);
     final bool hasMultipleBranches = branches.length > 1;
 
+    final hasRecentTx = data['recent_transactions'] is List &&
+        (data['recent_transactions'] as List).isNotEmpty;
+
+    final leftWidgets = <Widget>[
+      // 1. HERO DAILY REVENUE CARD (#0F172A)
+      _buildHeroRevenueCard(
+        totalRev: totalRev,
+        totalTx: totalTx,
+        cashTotal: cashTotal,
+        nonCashTotal: nonCashTotal,
+        formattedDate: formattedDate,
+        isConsolidated: isConsolidated,
+        isBlindClose: isBlindClose,
+      ),
+
+      // 2. SUMBER PENDAPATAN (Hairline card with neutral icons)
+      if (data['breakdown_by_type'] is Map)
+        _buildIncomeTypeBreakdown(data['breakdown_by_type'] as Map),
+
+      // 3. KONTRIBUSI OMSET PER CABANG (Only when multi-branch & consolidated)
+      if (hasMultipleBranches &&
+          isConsolidated &&
+          data['breakdown_by_branch'] is List &&
+          (data['breakdown_by_branch'] as List).isNotEmpty)
+        _buildBranchContributionBreakdown(data['breakdown_by_branch'] as List),
+
+      // 4. RINCIAN METODE PEMBAYARAN (Exclusive to Omset)
+      ReportPaymentMethodList(
+        breakdown: breakdown,
+        isBlindClose: isBlindClose,
+      ),
+    ];
+
+    if (context.isWide && hasRecentTx) {
+      return ResponsiveSplitView(
+        breakpoint: AppBreakpoints.wide,
+        leftFlex: 100,
+        rightFlex: 115,
+        gap: 8,
+        left: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: leftWidgets,
+        ),
+        right: ReportRecentTransactionsList(
+          transactions: data['recent_transactions'] as List,
+          isConsolidated: isConsolidated,
+        ),
+      );
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // 1. HERO DAILY REVENUE CARD (#0F172A)
-        _buildHeroRevenueCard(
-          totalRev: totalRev,
-          totalTx: totalTx,
-          cashTotal: cashTotal,
-          nonCashTotal: nonCashTotal,
-          formattedDate: formattedDate,
-          isConsolidated: isConsolidated,
-          isBlindClose: isBlindClose,
-        ),
-
-        // 2. SUMBER PENDAPATAN (Hairline card with neutral icons)
-        if (data['breakdown_by_type'] is Map)
-          _buildIncomeTypeBreakdown(data['breakdown_by_type'] as Map),
-
-        // 3. KONTRIBUSI OMSET PER CABANG (Only when multi-branch & consolidated)
-        if (hasMultipleBranches &&
-            isConsolidated &&
-            data['breakdown_by_branch'] is List &&
-            (data['breakdown_by_branch'] as List).isNotEmpty)
-          _buildBranchContributionBreakdown(data['breakdown_by_branch'] as List),
-
-        // 4. RINCIAN METODE PEMBAYARAN (Exclusive to Omset)
-        ReportPaymentMethodList(
-          breakdown: breakdown,
-          isBlindClose: isBlindClose,
-        ),
-
+        ...leftWidgets,
         // 5. TRANSAKSI TERBARU (Exclusive to Omset)
-        if (data['recent_transactions'] is List &&
-            (data['recent_transactions'] as List).isNotEmpty)
+        if (hasRecentTx)
           ReportRecentTransactionsList(
             transactions: data['recent_transactions'] as List,
             isConsolidated: isConsolidated,

@@ -8,6 +8,7 @@ import '../../../core/services/qris_service.dart';
 import '../../../core/services/thermal_printer_service.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/idempotency_helper.dart';
+import '../../../shared/widgets/responsive_layout.dart';
 import '../../../shared/widgets/thermal_receipt_preview_dialog.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../auth/providers/business_provider.dart';
@@ -393,11 +394,12 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
                       const SizedBox(height: 6),
                       Text(
                         'Rp${CurrencyFormatter.formatNumber(amountDue)}',
-                        style: const TextStyle(
-                          fontSize: 40,
+                        style: TextStyle(
+                          fontSize: context.isTablet ? 44 : 40,
                           fontWeight: FontWeight.w800,
-                          color: Color(0xFF111111),
-                          letterSpacing: -0.5,
+                          color: const Color(0xFF111111),
+                          letterSpacing: context.isTablet ? -0.8 : -0.5,
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
                       if (ctx.transactionType == PaymentTransactionType.exchange) ...[
@@ -458,16 +460,23 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
 
               // Bottom Action Buttons: Dynamically filtered based on toggles
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _buildShiftWarningSlot(
-                      context,
-                      effectiveBranchId,
-                      currentShiftAsync,
-                    ),
+                padding: EdgeInsets.fromLTRB(
+                  context.isTablet ? 32 : 20,
+                  0,
+                  context.isTablet ? 32 : 20,
+                  context.isTablet ? 32 : 28,
+                ),
+                child: ResponsiveContentBox(
+                  maxWidth: 420,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _buildShiftWarningSlot(
+                        context,
+                        effectiveBranchId,
+                        currentShiftAsync,
+                      ),
                     Builder(
                       builder: (context) {
                         final hasAnyActiveMethod = isCashEnabled ||
@@ -486,9 +495,11 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
                               children: [
                                 Icon(Icons.info_outline_rounded, color: Color(0xFFDC2626), size: 18),
                                 SizedBox(width: 8),
-                                Text(
-                                  'Tidak ada metode pembayaran aktif.',
-                                  style: TextStyle(color: Color(0xFFDC2626), fontWeight: FontWeight.bold, fontSize: 13),
+                                Flexible(
+                                  child: Text(
+                                    'Tidak ada metode pembayaran aktif.',
+                                    style: TextStyle(color: Color(0xFFDC2626), fontWeight: FontWeight.bold, fontSize: 13),
+                                  ),
                                 ),
                               ],
                             ),
@@ -611,6 +622,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
                     ),
                   ],
                 ),
+              ),
               ),
             ],
           ),

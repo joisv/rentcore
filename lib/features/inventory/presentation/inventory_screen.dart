@@ -9,6 +9,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/debounced_search_controller.dart';
 import '../../../core/widgets/skeleton_loading.dart';
 import '../../../core/widgets/spotlight_tour_overlay.dart';
+import '../../../shared/widgets/responsive_layout.dart';
 import '../../auth/providers/business_provider.dart';
 import '../../bookings/presentation/rental_queue_actions.dart';
 import '../../cashier/presentation/widgets/report_shared_widgets.dart';
@@ -898,23 +899,29 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
 
     return Column(
       children: [
-        KeyedSubtree(
-          key: _populatedModelConceptSpotlightKey,
-          child: InventorySearchAndFilterBar(
-            searchController: _searchController,
-            hasActiveFilter: statusFilter != null || categoryFilter != null,
-            onSearchChanged: _onSearchChanged,
-            onClearSearch: _clearSearch,
-            onOpenFilterModal: () => _openFilterModal(context),
+        ResponsiveContentBox(
+          maxWidth: 1120,
+          child: KeyedSubtree(
+            key: _populatedModelConceptSpotlightKey,
+            child: InventorySearchAndFilterBar(
+              searchController: _searchController,
+              hasActiveFilter: statusFilter != null || categoryFilter != null,
+              onSearchChanged: _onSearchChanged,
+              onClearSearch: _clearSearch,
+              onOpenFilterModal: () => _openFilterModal(context),
+            ),
           ),
         ),
         if (categories.isNotEmpty)
-          InventoryCategoryQuickFilterStrip(
-            categories: categories,
-            activeCategoryId: categoryFilter,
-            onSelectCategory: (catId) => ref
-                .read(selectedAssetCategoryFilterProvider.notifier)
-                .setFilter(catId),
+          ResponsiveContentBox(
+            maxWidth: 1120,
+            child: InventoryCategoryQuickFilterStrip(
+              categories: categories,
+              activeCategoryId: categoryFilter,
+              onSelectCategory: (catId) => ref
+                  .read(selectedAssetCategoryFilterProvider.notifier)
+                  .setFilter(catId),
+            ),
           ),
         Expanded(
           child: _buildGroupsContent(
@@ -1203,13 +1210,34 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
         separateZeroUnitCatalog && branchStockGroups.isEmpty;
     final bool showCatalogSection = zeroUnitCatalogGroups.isNotEmpty;
 
+    final isWide = context.isWide;
+    final isTablet = context.isTablet;
+    final hasDock = ResponsiveNavigationScope.hasBottomDockOf(context);
     final items = <Widget>[
       if (showEmptyBranchCard) _buildEmptyBranchCard(context, bizState),
-      for (final group in branchStockGroups) buildModelCard(group),
+      if (isWide)
+        ResponsiveWrapGrid(
+          columns: 2,
+          spacing: 14,
+          runSpacing: 0,
+          children: [for (final group in branchStockGroups) buildModelCard(group)],
+        )
+      else
+        for (final group in branchStockGroups) buildModelCard(group),
       if (showCatalogSection)
         _buildZeroUnitCatalogHeader(zeroUnitCatalogGroups.length),
       if (showCatalogSection && _isZeroUnitCatalogExpanded)
-        for (final group in zeroUnitCatalogGroups) buildModelCard(group),
+        if (isWide)
+          ResponsiveWrapGrid(
+            columns: 2,
+            spacing: 14,
+            runSpacing: 0,
+            children: [
+              for (final group in zeroUnitCatalogGroups) buildModelCard(group),
+            ],
+          )
+        else
+          for (final group in zeroUnitCatalogGroups) buildModelCard(group),
       if (_isLoadingMoreAssets)
         const Center(
           child: Padding(
@@ -1228,9 +1256,17 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
       child: ListView.builder(
         controller: _scrollController,
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 96),
+        padding: EdgeInsets.fromLTRB(
+          isTablet ? 28 : 20,
+          4,
+          isTablet ? 28 : 20,
+          hasDock ? 96 : 28,
+        ),
         itemCount: items.length,
-        itemBuilder: (context, index) => items[index],
+        itemBuilder: (context, index) => ResponsiveContentBox(
+          maxWidth: 1120,
+          child: items[index],
+        ),
       ),
     );
   }

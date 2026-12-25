@@ -10,6 +10,7 @@ import '../../../core/widgets/skeleton_loading.dart';
 import '../../../core/widgets/spotlight_guide_overlay.dart';
 import '../../../core/widgets/spotlight_tour_overlay.dart';
 import '../../../shared/widgets/business_selector_sheet.dart';
+import '../../../shared/widgets/responsive_layout.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../auth/providers/business_provider.dart';
 import '../../bookings/providers/booking_provider.dart';
@@ -418,13 +419,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                 onRefresh: _handleRefresh,
                 child: SingleChildScrollView(
                   physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.only(
-                    left: 16,
-                    right: 16,
-                    top: 12,
+                  padding: EdgeInsets.only(
+                    left: context.isTablet ? 24 : 16,
+                    right: context.isTablet ? 24 : 16,
+                    top: context.isTablet ? 16 : 12,
                     bottom: 24,
                   ),
-                  child: Column(
+                  child: ResponsiveContentBox(
+                    maxWidth: 1024,
+                    child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       if (businessState.isConsolidated) ...[
@@ -496,6 +499,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
               ),
             ),
           ),
+        ),
         ],
       ),
     );

@@ -167,7 +167,7 @@ void main() {
 
       // Verify ReturnWizardScreen is rendered with penalty section
       expect(find.textContaining('Penyelesaian Denda'), findsOneWidget);
-      expect(find.text('Bayar Sekarang'), findsOneWidget);
+      expect(find.text('Bayar Denda Sekarang'), findsOneWidget);
 
       // Verify and toggle iCloud FRP switch (mandatory guard for iPhone)
       final frpSwitch = find.byType(SwitchListTile);
@@ -282,10 +282,10 @@ void main() {
       await tester.tap(frpSwitch);
       await tester.pumpAndSettle();
 
-      // Select "Bayar Nanti (Catat ke Tagihan)"
-      final bayarNantiChip = find.text('Bayar Nanti (Catat ke Tagihan)');
-      await tester.ensureVisible(bayarNantiChip);
-      await tester.tap(bayarNantiChip);
+      // Toggle off "Bayar Denda Sekarang" switch to defer penalty to cashier
+      final payNowSwitch = find.byKey(const Key('pay_penalty_now_switch'));
+      await tester.ensureVisible(payNowSwitch);
+      await tester.tap(payNowSwitch);
       await tester.pumpAndSettle();
 
       // Tap submit return

@@ -79,6 +79,7 @@ void main() {
         categories: ['vehicle'],
       );
       await prefs.setString('wizard_draft_name', 'Legacy Store');
+      await prefs.setBool(AuthRepository.introOnboardingSeenKey, true);
       await prefs.setString('rentcore_printer_settings_v1', '{"paperWidth":"mm58"}');
       await prefs.setString('api_base_url', 'http://127.0.0.1:8000/api/v1');
 
@@ -90,7 +91,8 @@ void main() {
       expect(prefs.getInt('user_user_101_onboarding_wizard_step'), isNull);
       expect(prefs.getString('wizard_draft_name'), isNull);
 
-      // Hardware and network configurations must be preserved
+      // Device intro flag, hardware, and network configurations must be preserved
+      expect(prefs.getBool(AuthRepository.introOnboardingSeenKey), isTrue);
       expect(prefs.getString('rentcore_printer_settings_v1'), '{"paperWidth":"mm58"}');
       expect(prefs.getString('api_base_url'), 'http://127.0.0.1:8000/api/v1');
     });
@@ -117,7 +119,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // User A enters store name and saves draft
-      final nameField = find.byType(TextField);
+      final nameField = find.byKey(const Key('wizard_business_name_input'));
       await tester.enterText(nameField, 'User A Gadget Hub');
       await tester.pumpAndSettle();
 
@@ -142,14 +144,23 @@ void main() {
       await tester.pumpAndSettle();
 
       // Verify User B's screen has a completely blank input and disabled submit button
-      final userBNameField = tester.widget<TextField>(find.byType(TextField));
+      final userBNameField = tester.widget<TextField>(
+        find.byKey(const Key('wizard_business_name_input')),
+      );
       expect(userBNameField.controller?.text, '');
 
-      final lanjutBtn = find.widgetWithText(ElevatedButton, 'Lanjut');
+      final lanjutBtn = find.byKey(const Key('wizard_next_button'));
       expect(tester.widget<ElevatedButton>(lanjutBtn).onPressed, isNull);
 
-      // User B enters their own store name
-      await tester.enterText(find.byType(TextField), 'User B Studio');
+      // User B enters their own store name & WhatsApp
+      await tester.enterText(
+        find.byKey(const Key('wizard_business_name_input')),
+        'User B Studio',
+      );
+      await tester.enterText(
+        find.byKey(const Key('wizard_whatsapp_input')),
+        '081234567890',
+      );
       await tester.pumpAndSettle();
 
       expect(tester.widget<ElevatedButton>(lanjutBtn).onPressed, isNotNull);
@@ -178,7 +189,10 @@ void main() {
       await tester.pumpAndSettle();
 
       // User A types in controller
-      await tester.enterText(find.byType(TextField), 'Temporary Unsaved Store');
+      await tester.enterText(
+        find.byKey(const Key('wizard_business_name_input')),
+        'Temporary Unsaved Store',
+      );
       await tester.pumpAndSettle();
       expect(find.text('Temporary Unsaved Store'), findsOneWidget);
 
@@ -191,7 +205,9 @@ void main() {
 
       // Input controller must be wiped clean immediately
       expect(find.text('Temporary Unsaved Store'), findsNothing);
-      final textWidget = tester.widget<TextField>(find.byType(TextField));
+      final textWidget = tester.widget<TextField>(
+        find.byKey(const Key('wizard_business_name_input')),
+      );
       expect(textWidget.controller?.text, '');
     });
   });

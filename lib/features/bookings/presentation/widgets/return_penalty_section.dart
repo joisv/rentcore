@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../../core/constants/app_colors.dart';
 import '../../../../core/utils/currency_formatter.dart';
-import '../../../../core/utils/date_formatter.dart';
+import '../../../../shared/widgets/airy_settings_widgets.dart';
 
 class ReturnPenaltySection extends StatelessWidget {
   final DateTime? endAt;
@@ -108,60 +109,6 @@ class ReturnPenaltySection extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text(
-                          'Jadwal Kembali',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: Color(0xFF64748B),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Flexible(
-                          child: Text(
-                            endAt != null
-                                ? DateFormatter.formatFull(endAt!)
-                                : '-',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: Color(0xFF0F172A),
-                              fontFeatures: [FontFeature.tabularFigures()],
-                            ),
-                            textAlign: TextAlign.end,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 5),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text(
-                          'Waktu Aktual',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: Color(0xFF64748B),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Flexible(
-                          child: Text(
-                            DateFormatter.formatFull(now),
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: Color(0xFF0F172A),
-                              fontFeatures: [FontFeature.tabularFigures()],
-                            ),
-                            textAlign: TextAlign.end,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 5),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
@@ -379,176 +326,204 @@ class ReturnPenaltySection extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 14),
               if (canWaiveLateFee) ...[
                 InkWell(
                   key: const Key('waiver_toggle'),
                   onTap: onToggleWaiver,
-                  borderRadius: BorderRadius.circular(8),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: Row(
-                      children: [
-                        Icon(
-                          enableWaiver
-                              ? Icons.check_box_rounded
-                              : Icons.check_box_outline_blank_rounded,
-                          size: 20,
-                          color: enableWaiver
-                              ? const Color(0xFF0F172A)
-                              : const Color(0xFF64748B),
-                        ),
-                        const SizedBox(width: 8),
-                        const Expanded(
-                          child: Text(
-                            'Sesuaikan / Bebaskan Denda',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: Color(0xFF0F172A),
+                  borderRadius: BorderRadius.circular(10),
+                  child: Row(
+                    children: [
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Keringanan / Pembebasan Denda',
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.inkPrimary,
+                              ),
                             ),
-                          ),
+                            SizedBox(height: 2),
+                            Text(
+                              'Berikan potongan atau pembebasan denda dengan alasan.',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: AppColors.inkMuted,
+                              ),
+                            ),
+                          ],
                         ),
-                      ],
-                    ),
+                      ),
+                      const SizedBox(width: 12),
+                      airySwitch(
+                        value: enableWaiver,
+                        onChanged: (_) => onToggleWaiver(),
+                      ),
+                    ],
                   ),
                 ),
                 if (enableWaiver) ...[
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          key: const Key('waiver_amount_input'),
-                          controller: waiverAmountController,
-                          keyboardType: TextInputType.number,
-                          inputFormatters: [
-                            FilteringTextInputFormatter.digitsOnly,
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AppColors.hairlineBorder),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                key: const Key('waiver_amount_input'),
+                                controller: waiverAmountController,
+                                keyboardType: TextInputType.number,
+                                inputFormatters: [
+                                  FilteringTextInputFormatter.digitsOnly,
+                                ],
+                                onChanged: (_) => onWaiverChanged(),
+                                style: const TextStyle(
+                                  fontSize: 13.5,
+                                  color: AppColors.inkPrimary,
+                                ),
+                                decoration: InputDecoration(
+                                  labelText: 'Nominal Keringanan',
+                                  prefixText: 'Rp ',
+                                  isDense: true,
+                                  filled: true,
+                                  fillColor: AppColors.canvas,
+                                  enabledBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                    borderSide: const BorderSide(
+                                      color: AppColors.hairlineBorder,
+                                    ),
+                                  ),
+                                  focusedBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                    borderSide: const BorderSide(
+                                      color: AppColors.inkPrimary,
+                                      width: 1.5,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            ActionChip(
+                              key: const Key('waiver_full_chip'),
+                              backgroundColor: AppColors.canvas,
+                              side: const BorderSide(
+                                color: AppColors.hairlineBorder,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              label: const Text(
+                                'Bebaskan 100%',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.inkPrimary,
+                                ),
+                              ),
+                              onPressed: onFullWaive,
+                            ),
                           ],
+                        ),
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            for (final preset in const [
+                              (
+                                key: 'waiver_reason_chip_macet',
+                                label: 'Macet / Hujan',
+                              ),
+                              (
+                                key: 'waiver_reason_chip_unit',
+                                label: 'Kendala Unit',
+                              ),
+                              (
+                                key: 'waiver_reason_chip_toko',
+                                label: 'Kebijakan Toko',
+                              ),
+                            ])
+                              ChoiceChip(
+                                key: Key(preset.key),
+                                label: Text(
+                                  preset.label,
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                    color:
+                                        waiverReasonController.text.trim() ==
+                                            preset.label
+                                        ? Colors.white
+                                        : AppColors.inkPrimary,
+                                  ),
+                                ),
+                                selected:
+                                    waiverReasonController.text.trim() ==
+                                    preset.label,
+                                selectedColor: AppColors.inkPrimary,
+                                backgroundColor: AppColors.canvas,
+                                showCheckmark: false,
+                                side: BorderSide(
+                                  color:
+                                      waiverReasonController.text.trim() ==
+                                          preset.label
+                                      ? AppColors.inkPrimary
+                                      : AppColors.hairlineBorder,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                onSelected: (_) =>
+                                    onSelectWaiverPreset(preset.label),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
+                          key: const Key('waiver_reason_input'),
+                          controller: waiverReasonController,
+                          maxLines: 2,
                           onChanged: (_) => onWaiverChanged(),
                           style: const TextStyle(
-                            fontSize: 14,
-                            color: Color(0xFF0F172A),
+                            fontSize: 13.5,
+                            color: AppColors.inkPrimary,
                           ),
                           decoration: InputDecoration(
-                            labelText: 'Nominal Keringanan',
-                            prefixText: 'Rp ',
+                            labelText:
+                                'Alasan Keringanan / Pembebasan (Wajib) *',
+                            hintText:
+                                'Pilih alasan cepat di atas atau tulis catatan khusus',
                             isDense: true,
                             filled: true,
-                            fillColor: const Color(0xFFF8FAFC),
+                            fillColor: AppColors.canvas,
                             enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
+                              borderRadius: BorderRadius.circular(10),
                               borderSide: const BorderSide(
-                                color: Color(0xFFE2E8F0),
+                                color: AppColors.hairlineBorder,
                               ),
                             ),
                             focusedBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
+                              borderRadius: BorderRadius.circular(10),
                               borderSide: const BorderSide(
-                                color: Color(0xFF0F172A),
+                                color: AppColors.inkPrimary,
                                 width: 1.5,
                               ),
                             ),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      ActionChip(
-                        key: const Key('waiver_full_chip'),
-                        backgroundColor: const Color(0xFFF8FAFC),
-                        side: const BorderSide(color: Color(0xFFE2E8F0)),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        label: const Text(
-                          'Bebaskan 100%',
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFF0F172A),
-                          ),
-                        ),
-                        onPressed: onFullWaive,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      for (final preset in const [
-                        (
-                          key: 'waiver_reason_chip_macet',
-                          label: 'Macet / Hujan',
-                        ),
-                        (key: 'waiver_reason_chip_unit', label: 'Kendala Unit'),
-                        (
-                          key: 'waiver_reason_chip_toko',
-                          label: 'Kebijakan Toko',
-                        ),
-                      ])
-                        ChoiceChip(
-                          key: Key(preset.key),
-                          label: Text(
-                            preset.label,
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w600,
-                              color: waiverReasonController.text.trim() ==
-                                      preset.label
-                                  ? Colors.white
-                                  : const Color(0xFF0F172A),
-                            ),
-                          ),
-                          selected:
-                              waiverReasonController.text.trim() == preset.label,
-                          selectedColor: const Color(0xFF0F172A),
-                          backgroundColor: const Color(0xFFF8FAFC),
-                          showCheckmark: false,
-                          side: BorderSide(
-                            color: waiverReasonController.text.trim() ==
-                                    preset.label
-                                ? const Color(0xFF0F172A)
-                                : const Color(0xFFE2E8F0),
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          onSelected: (_) => onSelectWaiverPreset(preset.label),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    key: const Key('waiver_reason_input'),
-                    controller: waiverReasonController,
-                    maxLines: 2,
-                    onChanged: (_) => onWaiverChanged(),
-                    style: const TextStyle(
-                      fontSize: 14,
-                      color: Color(0xFF0F172A),
-                    ),
-                    decoration: InputDecoration(
-                      labelText: 'Alasan Keringanan / Pembebasan (Wajib) *',
-                      hintText:
-                          'Pilih alasan cepat di atas atau tulis catatan khusus',
-                      isDense: true,
-                      filled: true,
-                      fillColor: const Color(0xFFF8FAFC),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: const BorderSide(
-                          color: Color(0xFFE2E8F0),
-                        ),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: const BorderSide(
-                          color: Color(0xFF0F172A),
-                          width: 1.5,
-                        ),
-                      ),
+                      ],
                     ),
                   ),
                 ],
@@ -560,10 +535,10 @@ class ReturnPenaltySection extends StatelessWidget {
                     vertical: 10,
                   ),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF8FAFC),
+                    color: AppColors.surface,
                     borderRadius: BorderRadius.circular(10),
                     border: Border.all(
-                      color: const Color(0xFFE2E8F0),
+                      color: AppColors.hairlineBorder,
                       width: 1,
                     ),
                   ),
@@ -572,7 +547,7 @@ class ReturnPenaltySection extends StatelessWidget {
                       Icon(
                         Icons.lock_outline_rounded,
                         size: 16,
-                        color: Color(0xFF64748B),
+                        color: AppColors.inkMuted,
                       ),
                       SizedBox(width: 8),
                       Expanded(
@@ -580,7 +555,7 @@ class ReturnPenaltySection extends StatelessWidget {
                           'Penyesuaian atau pembebasan denda hanya diizinkan untuk Owner.',
                           style: TextStyle(
                             fontSize: 12,
-                            color: Color(0xFF64748B),
+                            color: AppColors.inkMuted,
                             height: 1.35,
                           ),
                         ),
@@ -590,100 +565,43 @@ class ReturnPenaltySection extends StatelessWidget {
                 ),
               ],
               if (penaltyAmount > 0) ...[
-                const SizedBox(height: 12),
+                const SizedBox(height: 14),
                 InkWell(
-                  onTap: () => onPayPenaltyNowChanged(true),
-                  borderRadius: BorderRadius.circular(12),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 12,
-                    ),
-                    decoration: BoxDecoration(
-                      color: payPenaltyNow
-                          ? const Color(0xFF0F172A)
-                          : const Color(0xFFF8FAFC),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: payPenaltyNow
-                            ? const Color(0xFF0F172A)
-                            : const Color(0xFFE2E8F0),
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          payPenaltyNow
-                              ? Icons.radio_button_checked
-                              : Icons.radio_button_unchecked,
-                          color: payPenaltyNow
-                              ? Colors.white
-                              : const Color(0xFF64748B),
-                          size: 18,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            'Bayar Sekarang',
-                            style: TextStyle(
-                              color: payPenaltyNow
-                                  ? Colors.white
-                                  : const Color(0xFF0F172A),
-                              fontWeight: FontWeight.w600,
-                              fontSize: 13.5,
+                  key: const Key('pay_penalty_now_toggle'),
+                  onTap: () => onPayPenaltyNowChanged(!payPenaltyNow),
+                  borderRadius: BorderRadius.circular(10),
+                  child: Row(
+                    children: [
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Bayar Denda Sekarang',
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.inkPrimary,
+                              ),
                             ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                InkWell(
-                  onTap: () => onPayPenaltyNowChanged(false),
-                  borderRadius: BorderRadius.circular(12),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 12,
-                    ),
-                    decoration: BoxDecoration(
-                      color: !payPenaltyNow
-                          ? const Color(0xFF0F172A)
-                          : const Color(0xFFF8FAFC),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: !payPenaltyNow
-                            ? const Color(0xFF0F172A)
-                            : const Color(0xFFE2E8F0),
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          !payPenaltyNow
-                              ? Icons.radio_button_checked
-                              : Icons.radio_button_unchecked,
-                          color: !payPenaltyNow
-                              ? Colors.white
-                              : const Color(0xFF64748B),
-                          size: 18,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            'Bayar Nanti (Catat ke Tagihan)',
-                            style: TextStyle(
-                              color: !payPenaltyNow
-                                  ? Colors.white
-                                  : const Color(0xFF0F172A),
-                              fontWeight: FontWeight.w600,
-                              fontSize: 13.5,
+                            SizedBox(height: 2),
+                            Text(
+                              'Catat pelunasan denda saat pengembalian unit.',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: AppColors.inkMuted,
+                              ),
                             ),
-                          ),
+                          ],
                         ),
-                      ],
-                    ),
+                      ),
+                      const SizedBox(width: 12),
+                      airySwitch(
+                        key: const Key('pay_penalty_now_switch'),
+                        value: payPenaltyNow,
+                        onChanged: onPayPenaltyNowChanged,
+                      ),
+                    ],
                   ),
                 ),
               ],

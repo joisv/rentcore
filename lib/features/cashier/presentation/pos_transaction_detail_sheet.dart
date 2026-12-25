@@ -8,6 +8,7 @@ import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/date_formatter.dart';
 import '../../../core/utils/string_formatter.dart';
 import '../../../core/widgets/skeleton_loading.dart';
+import '../../../shared/widgets/responsive_layout.dart';
 import '../../auth/providers/business_provider.dart';
 import '../../bookings/domain/return_late_fee_calculator.dart';
 import '../../bookings/presentation/exchange_history_sheet.dart';
@@ -54,6 +55,7 @@ class PosTransactionDetailSheet extends ConsumerWidget {
       ),
       constraints: BoxConstraints(
         maxHeight: MediaQuery.of(context).size.height * 0.9,
+        maxWidth: context.isTablet ? 1024 : double.infinity,
       ),
       child: Column(
         children: [
@@ -354,175 +356,169 @@ class PosTransactionDetailSheet extends ConsumerWidget {
             ? 'Terlambat Ambil (+${latePickupMinutes}m)'
             : 'Terlambat Ambil');
 
-    return Column(
-      children: [
-        Expanded(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (isLoadingDeep) ...[
-                  const LinearProgressIndicator(minHeight: 2),
-                  const SizedBox(height: 12),
-                ],
+    final headerSummaryWidgets = <Widget>[
+      if (isLoadingDeep) ...[
+        const LinearProgressIndicator(minHeight: 2),
+        const SizedBox(height: 12),
+      ],
 
-                // 1. Open Transaction Code, Status Pills & Clean Branch Metadata
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Flexible(
-                      child: Text(
-                        bookingCode,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 17,
-                          fontFamily: 'monospace',
-                          fontFeatures: [FontFeature.tabularFigures()],
-                          color: Color(0xFF0F172A),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    IconButton(
-                      icon: const Icon(
-                        Icons.copy_rounded,
-                        size: 16,
-                        color: Color(0xFF64748B),
-                      ),
-                      tooltip: 'Salin Kode Booking',
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(),
-                      onPressed: () {
-                        Clipboard.setData(ClipboardData(text: bookingCode));
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Kode booking disalin ke clipboard'),
-                          ),
-                        );
-                      },
-                    ),
-                  ],
+      // 1. Open Transaction Code, Status Pills & Clean Branch Metadata
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Flexible(
+            child: Text(
+              bookingCode,
+              style: const TextStyle(
+                fontWeight: FontWeight.w700,
+                fontSize: 17,
+                fontFamily: 'monospace',
+                fontFeatures: [FontFeature.tabularFigures()],
+                color: Color(0xFF0F172A),
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+          IconButton(
+            icon: const Icon(
+              Icons.copy_rounded,
+              size: 16,
+              color: Color(0xFF64748B),
+            ),
+            tooltip: 'Salin Kode Booking',
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(),
+            onPressed: () {
+              Clipboard.setData(ClipboardData(text: bookingCode));
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Kode booking disalin ke clipboard'),
                 ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    buildPosStatusChip(paymentStatus, status),
-                    if (isOverduePickup ||
-                        status == 'no_show' ||
-                        status == 'expired')
-                      Container(
-                        key: const Key('detail_late_pickup_badge'),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: (status == 'no_show' ||
-                                  status == 'expired' ||
-                                  latePickupMinutes >= 60)
-                              ? const Color(0xFFFEF2F2)
-                              : const Color(0xFFFFFBEB),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.schedule_outlined,
-                              size: 13,
-                              color: (status == 'no_show' ||
-                                      status == 'expired' ||
-                                      latePickupMinutes >= 60)
-                                  ? const Color(0xFFDC2626)
-                                  : const Color(0xFFB45309),
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              status == 'no_show'
-                                  ? 'NO-SHOW'
-                                  : (status == 'expired'
-                                      ? 'KEDALUWARSA'
-                                      : latePickupLabel),
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w600,
-                                color: (status == 'no_show' ||
-                                        status == 'expired' ||
-                                        latePickupMinutes >= 60)
-                                    ? const Color(0xFFDC2626)
-                                    : const Color(0xFFB45309),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.storefront_outlined,
-                      size: 15,
-                      color: Color(0xFF64748B),
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        branchMetaLabel,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w500,
-                          fontSize: 13,
-                          color: Color(0xFF64748B),
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
-                ),
-
-                const Divider(
-                  height: 28,
-                  thickness: 1,
-                  color: Color(0xFFF1F5F9),
-                ),
-
-                // 2. Customer & Staff Info (Clean borderless key-value rows)
-                const Text(
-                  'PIHAK TERKAIT',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.5,
-                    color: Color(0xFF94A3B8),
+              );
+            },
+          ),
+        ],
+      ),
+      const SizedBox(height: 8),
+      Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          buildPosStatusChip(paymentStatus, status),
+          if (isOverduePickup || status == 'no_show' || status == 'expired')
+            Container(
+              key: const Key('detail_late_pickup_badge'),
+              padding: const EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: 4,
+              ),
+              decoration: BoxDecoration(
+                color: (status == 'no_show' ||
+                        status == 'expired' ||
+                        latePickupMinutes >= 60)
+                    ? const Color(0xFFFEF2F2)
+                    : const Color(0xFFFFFBEB),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.schedule_outlined,
+                    size: 13,
+                    color: (status == 'no_show' ||
+                            status == 'expired' ||
+                            latePickupMinutes >= 60)
+                        ? const Color(0xFFDC2626)
+                        : const Color(0xFFB45309),
                   ),
-                ),
-                const SizedBox(height: 10),
-                buildPosDetailKvRow(
-                  'Pelanggan',
-                  customer['name']?.toString() ?? 'Pelanggan Walk-In',
-                ),
-                if (customer['phone'] != null) ...[
-                  const SizedBox(height: 6),
-                  buildPosDetailKvRow('Telepon', customer['phone'].toString()),
-                ],
-                if (ref.watch(businessProvider).isCollateralEnabled ||
-                    hasCollateralRecord(b)) ...[
-                  const SizedBox(height: 6),
-                  buildPosDetailKvRow(
-                    'Jaminan',
-                    formatCollateralSummary(b),
+                  const SizedBox(width: 4),
+                  Text(
+                    status == 'no_show'
+                        ? 'NO-SHOW'
+                        : (status == 'expired'
+                            ? 'KEDALUWARSA'
+                            : latePickupLabel),
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: (status == 'no_show' ||
+                              status == 'expired' ||
+                              latePickupMinutes >= 60)
+                          ? const Color(0xFFDC2626)
+                          : const Color(0xFFB45309),
+                    ),
                   ),
                 ],
-                const SizedBox(height: 6),
-                Text(
-                  'Petugas/Kasir: ${creator['name'] ?? 'Kasir'}',
-                  style: const TextStyle(
-                    fontSize: 13.5,
+              ),
+            ),
+        ],
+      ),
+      const SizedBox(height: 8),
+      Row(
+        children: [
+          const Icon(
+            Icons.storefront_outlined,
+            size: 15,
+            color: Color(0xFF64748B),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              branchMetaLabel,
+              style: const TextStyle(
+                fontWeight: FontWeight.w500,
+                fontSize: 13,
+                color: Color(0xFF64748B),
+              ),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
+      const Divider(
+        height: 28,
+        thickness: 1,
+        color: Color(0xFFF1F5F9),
+      ),
+    ];
+
+    final isWide = context.isWide;
+
+    final leftDetailChildren = <Widget>[
+      // 2. Customer & Staff Info (Clean borderless key-value rows)
+      const Text(
+        'PIHAK TERKAIT',
+        style: TextStyle(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.5,
+          color: Color(0xFF94A3B8),
+        ),
+      ),
+      const SizedBox(height: 10),
+      buildPosDetailKvRow(
+        'Pelanggan',
+        customer['name']?.toString() ?? 'Pelanggan Walk-In',
+      ),
+      if (customer['phone'] != null) ...[
+        const SizedBox(height: 6),
+        buildPosDetailKvRow('Telepon', customer['phone'].toString()),
+      ],
+      if (ref.watch(businessProvider).isCollateralEnabled ||
+          hasCollateralRecord(b)) ...[
+        const SizedBox(height: 6),
+        buildPosDetailKvRow(
+          'Jaminan',
+          formatCollateralSummary(b),
+        ),
+      ],
+      const SizedBox(height: 6),
+      Text(
+        'Petugas/Kasir: ${creator['name'] ?? 'Kasir'}',
+        style: const TextStyle(
+          fontSize: 13.5,
                     color: Color(0xFF64748B),
                   ),
                 ),
@@ -1050,132 +1046,170 @@ class PosTransactionDetailSheet extends ConsumerWidget {
                   ),
                 ],
 
-                const Divider(
-                  height: 28,
-                  thickness: 1,
-                  color: Color(0xFFF1F5F9),
-                ),
+    ];
 
-                // 5. Financial Audit Breakdown
-                const Text(
-                  'RINCIAN TAGIHAN & PEMBAYARAN',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.5,
-                    color: Color(0xFF94A3B8),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                buildPosPriceRow('Harga Sewa Pokok', subtotal),
-                if (discount > 0) ...[
-                  const SizedBox(height: 6),
-                  buildPosPriceRow(
-                    'Diskon / Voucher',
-                    -discount,
-                    isDiscount: true,
-                  ),
-                ],
-                if (extensions.isNotEmpty) ...[
-                  ...extensions.map((ext) {
-                    final addHours = ext['additional_hours'] ?? 0;
-                    final addFee = CurrencyFormatter.parse(
-                      ext['additional_fee'],
-                    );
-                    return Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: buildPosPriceRow(
-                        'Perpanjangan ($addHours Jam)',
-                        addFee,
+    final rightDetailChildren = <Widget>[
+      // 5. Financial Audit Breakdown
+      const Text(
+        'RINCIAN TAGIHAN & PEMBAYARAN',
+        style: TextStyle(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.5,
+          color: Color(0xFF94A3B8),
+        ),
+      ),
+      const SizedBox(height: 10),
+      buildPosPriceRow('Harga Sewa Pokok', subtotal),
+      if (discount > 0) ...[
+        const SizedBox(height: 6),
+        buildPosPriceRow(
+          'Diskon / Voucher',
+          -discount,
+          isDiscount: true,
+        ),
+      ],
+      if (extensions.isNotEmpty) ...[
+        ...extensions.map((ext) {
+          final addHours = ext['additional_hours'] ?? 0;
+          final addFee = CurrencyFormatter.parse(
+            ext['additional_fee'],
+          );
+          return Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: buildPosPriceRow(
+              'Perpanjangan ($addHours Jam)',
+              addFee,
+            ),
+          );
+        }),
+      ],
+      if (exchanges.isNotEmpty) ...[
+        ...exchanges.map((exc) {
+          final oldAsset =
+              (exc['old_asset'] as Map? ?? exc['oldAsset'] as Map? ?? {})
+                  .cast<String, dynamic>();
+          final newAsset =
+              (exc['new_asset'] as Map? ?? exc['newAsset'] as Map? ?? {})
+                  .cast<String, dynamic>();
+          final oldModel = (oldAsset['model'] as Map?)?['name'] ?? 'Unit Lama';
+          final newModel = (newAsset['model'] as Map?)?['name'] ?? 'Unit Baru';
+          final diff = CurrencyFormatter.parse(
+            exc['price_differential'],
+          );
+          final waived = exc['fee_waived'] == true;
+          return Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: buildPosPriceRow(
+              waived
+                  ? 'Tukar: $oldModel ➔ $newModel (Waived)'
+                  : 'Tukar: $oldModel ➔ $newModel',
+              waived ? 0.0 : diff,
+            ),
+          );
+        }),
+      ],
+      if (returnInspection.isNotEmpty) ...[
+        if (CurrencyFormatter.parse(returnInspection['late_fee']) > 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: buildPosPriceRow(
+              'Denda Keterlambatan',
+              CurrencyFormatter.parse(returnInspection['late_fee']),
+            ),
+          ),
+        if (CurrencyFormatter.parse(returnInspection['damage_fee']) > 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: buildPosPriceRow(
+              'Biaya Kerusakan/Denda',
+              CurrencyFormatter.parse(returnInspection['damage_fee']),
+            ),
+          ),
+      ],
+      const Divider(height: 20, color: Color(0xFFF1F5F9)),
+      buildPosPriceRow(
+        'TOTAL TAGIHAN',
+        totalBill + totalPenaltyDue,
+        isBold: true,
+        fontSize: 14.5,
+      ),
+      const SizedBox(height: 6),
+      buildPosPriceRow(
+        'Total Terbayar',
+        totalPaid + penaltyPaid,
+        color: const Color(0xFF047857),
+      ),
+      const SizedBox(height: 6),
+      buildPosPriceRow(
+        'Sisa Tagihan',
+        remainingDue,
+        isBold: true,
+        color: remainingDue > 0
+            ? const Color(0xFFDC2626)
+            : const Color(0xFF047857),
+        fontSize: 14.5,
+      ),
+
+      // 6. Payment Transaction History Logs
+      PosDetailPaymentHistorySection(
+        payments: payments,
+        booking: b,
+        onVoidPressed: (p, bookingId, branchId) => _showVoidDialog(
+          context,
+          p,
+          bookingId,
+          branchId: branchId,
+        ),
+      ),
+    ];
+
+    return Column(
+      children: [
+        Expanded(
+          child: SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(
+              isWide ? 24 : 20,
+              16,
+              isWide ? 24 : 20,
+              20,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ...headerSummaryWidgets,
+                if (isWide)
+                  ResponsiveSplitView(
+                    breakpoint: AppBreakpoints.wide,
+                    leftFlex: 115,
+                    rightFlex: 85,
+                    gap: 20,
+                    left: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: leftDetailChildren,
+                    ),
+                    right: Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
                       ),
-                    );
-                  }),
-                ],
-                if (exchanges.isNotEmpty) ...[
-                  ...exchanges.map((exc) {
-                    final oldAsset =
-                        (exc['old_asset'] as Map? ??
-                                exc['oldAsset'] as Map? ??
-                                {})
-                            .cast<String, dynamic>();
-                    final newAsset =
-                        (exc['new_asset'] as Map? ??
-                                exc['newAsset'] as Map? ??
-                                {})
-                            .cast<String, dynamic>();
-                    final oldModel =
-                        (oldAsset['model'] as Map?)?['name'] ?? 'Unit Lama';
-                    final newModel =
-                        (newAsset['model'] as Map?)?['name'] ?? 'Unit Baru';
-                    final diff = CurrencyFormatter.parse(
-                      exc['price_differential'],
-                    );
-                    final waived = exc['fee_waived'] == true;
-                    return Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: buildPosPriceRow(
-                        waived
-                            ? 'Tukar: $oldModel ➔ $newModel (Waived)'
-                            : 'Tukar: $oldModel ➔ $newModel',
-                        waived ? 0.0 : diff,
-                      ),
-                    );
-                  }),
-                ],
-                if (returnInspection.isNotEmpty) ...[
-                  if (CurrencyFormatter.parse(returnInspection['late_fee']) > 0)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: buildPosPriceRow(
-                        'Denda Keterlambatan',
-                        CurrencyFormatter.parse(returnInspection['late_fee']),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: rightDetailChildren,
                       ),
                     ),
-                  if (CurrencyFormatter.parse(returnInspection['damage_fee']) >
-                      0)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: buildPosPriceRow(
-                        'Biaya Kerusakan/Denda',
-                        CurrencyFormatter.parse(returnInspection['damage_fee']),
-                      ),
-                    ),
-                ],
-                const Divider(height: 20, color: Color(0xFFF1F5F9)),
-                buildPosPriceRow(
-                  'TOTAL TAGIHAN',
-                  totalBill + totalPenaltyDue,
-                  isBold: true,
-                  fontSize: 14.5,
-                ),
-                const SizedBox(height: 6),
-                buildPosPriceRow(
-                  'Total Terbayar',
-                  totalPaid + penaltyPaid,
-                  color: const Color(0xFF047857),
-                ),
-                const SizedBox(height: 6),
-                buildPosPriceRow(
-                  'Sisa Tagihan',
-                  remainingDue,
-                  isBold: true,
-                  color: remainingDue > 0
-                      ? const Color(0xFFDC2626)
-                      : const Color(0xFF047857),
-                  fontSize: 14.5,
-                ),
-
-                // 6. Payment Transaction History Logs
-                PosDetailPaymentHistorySection(
-                  payments: payments,
-                  booking: b,
-                  onVoidPressed: (p, bookingId, branchId) => _showVoidDialog(
-                    context,
-                    p,
-                    bookingId,
-                    branchId: branchId,
+                  )
+                else ...[
+                  ...leftDetailChildren,
+                  const Divider(
+                    height: 28,
+                    thickness: 1,
+                    color: Color(0xFFF1F5F9),
                   ),
-                ),
+                  ...rightDetailChildren,
+                ],
               ],
             ),
           ),

@@ -25,8 +25,12 @@ class _FakePolishAuthRepository extends AuthRepository {
   Future<Map<String, dynamic>> createBusiness({
     required String name,
     required String city,
+    String? slug,
     String? address,
     String? phone,
+    String? whatsappNumber,
+    bool? isCatalogEnabled,
+    String? catalogBio,
     String? nichePreset,
     List<String>? businessCategories,
     String? branchStructure,
@@ -64,7 +68,7 @@ void main() {
 
   group('Business Setup Wizard Polish Verification', () {
     testWidgets(
-      'Step 1: Input decoration has contentPadding (16, 14), placeholder is shortened, and Lanjut transitions enabled',
+      'Step 1: renders store name, WhatsApp, optional city, live slug preview, and enables Lanjut when valid',
       (tester) async {
         final fakeRepo = _FakePolishAuthRepository();
 
@@ -80,33 +84,31 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Check TextField decoration
-        final textFieldFinder = find.byType(TextField);
-        expect(textFieldFinder, findsOneWidget);
-        final textField = tester.widget<TextField>(textFieldFinder);
-
-        expect(
-          textField.decoration?.contentPadding,
-          const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        final nameFieldFinder = find.byKey(
+          const Key('wizard_business_name_input'),
         );
+        final waFieldFinder = find.byKey(const Key('wizard_whatsapp_input'));
+        expect(nameFieldFinder, findsOneWidget);
+        expect(waFieldFinder, findsOneWidget);
+
+        final textField = tester.widget<TextField>(nameFieldFinder);
         expect(
           textField.decoration?.hintText,
           'Contoh: Lensa Nusantara Jember',
         );
 
-        // Disabled initially
-        final lanjutBtn = find.widgetWithText(ElevatedButton, 'Lanjut');
+        final lanjutBtn = find.byKey(const Key('wizard_next_button'));
         expect(tester.widget<ElevatedButton>(lanjutBtn).onPressed, isNull);
 
-        // Type 3 chars -> enabled
-        await tester.enterText(textFieldFinder, 'Sky');
+        await tester.enterText(nameFieldFinder, 'Sky');
+        await tester.enterText(waFieldFinder, '08123456789');
         await tester.pumpAndSettle();
         expect(tester.widget<ElevatedButton>(lanjutBtn).onPressed, isNotNull);
       },
     );
 
     testWidgets(
-      'Step 3: 2-column Grid with unified pills, subtle subtitle without legalistic card/circle icon, Lewati in AppBar, and full-width Selesai & Buka Dashboard button',
+      'Step 2: single-column niche list with auto-setup summary, Lewati header action, and Kembali + Selesai dock',
       (tester) async {
         final fakeRepo = _FakePolishAuthRepository();
 
@@ -122,43 +124,32 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Step 1 -> Step 2
-        await tester.enterText(find.byType(TextField), 'Rental Pro');
+        await tester.enterText(
+          find.byKey(const Key('wizard_business_name_input')),
+          'Rental Pro',
+        );
+        await tester.enterText(
+          find.byKey(const Key('wizard_whatsapp_input')),
+          '081234567890',
+        );
         await tester.pumpAndSettle();
-        await tester.tap(find.widgetWithText(ElevatedButton, 'Lanjut'));
+        await tester.tap(find.byKey(const Key('wizard_next_button')));
         await tester.pumpAndSettle();
 
-        // Step 2 -> Step 3
-        await tester.tap(find.widgetWithText(ElevatedButton, 'Lanjut'));
-        await tester.pumpAndSettle();
-
-        // 1. Check subtle subtitle beneath heading
-        expect(find.text('Pilih Bidang Usaha Rental'), findsOneWidget);
         expect(
-          find.textContaining('Kategori awal akan disesuaikan otomatis'),
+          find.text('Jenis bisnis rental apa yang Anda jalankan?'),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('wizard_skip_button')), findsOneWidget);
+        expect(find.byKey(const Key('wizard_back_button')), findsOneWidget);
+        expect(
+          find.text('Otomatis disiapkan saat klik Selesai'),
           findsOneWidget,
         );
 
-        // 2. Verify heavy legalistic "Aturan Personalisasi" card and shield/circle icon are absent
-        expect(find.textContaining('Aturan Personalisasi:'), findsNothing);
-        expect(find.byIcon(Icons.shield_outlined), findsNothing);
-
-        // 3. Verify balanced 2-column Grid
-        final gridFinder = find.byType(GridView);
-        expect(gridFinder, findsOneWidget);
-        final grid = tester.widget<GridView>(gridFinder);
-        final delegate = grid.gridDelegate as SliverGridDelegateWithFixedCrossAxisCount;
-        expect(delegate.crossAxisCount, 2);
-
-        // 4. Verify "Lewati" is in the AppBar (actions)
-        final lewatiFinder = find.text('Lewati');
-        expect(lewatiFinder, findsOneWidget);
-
-        // 5. Verify bottom primary button is full-width "Selesai & Buka Dashboard"
-        final selesaiBtnFinder = find.widgetWithText(ElevatedButton, 'Selesai & Buka Dashboard');
+        final selesaiBtnFinder = find.byKey(const Key('wizard_finish_button'));
         expect(selesaiBtnFinder, findsOneWidget);
 
-        // Tap submit
         await tester.tap(selesaiBtnFinder);
         await tester.pumpAndSettle();
 

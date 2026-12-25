@@ -104,7 +104,8 @@ void main() {
     final scaffold = tester.widget<Scaffold>(find.byType(Scaffold).first);
     expect(scaffold.backgroundColor, Colors.white);
     expect(find.text('Pengembalian • RC-IPH-001'), findsOneWidget);
-    expect(find.text('Jaminan: KTP • Brankas A, Slot 05'), findsOneWidget);
+    expect(find.text('RINGKASAN SEWA'), findsOneWidget);
+    expect(find.text('KTP • Brankas A, Slot 05'), findsOneWidget);
     expect(find.byIcon(Icons.person_outline_rounded), findsNothing);
     expect(find.text('Wajib'), findsOneWidget);
 
@@ -135,11 +136,11 @@ void main() {
     expect(find.text('Catatan Staf (Opsional)'), findsOneWidget);
     expect(find.byIcon(Icons.notes_rounded), findsNothing);
 
-    // 7. Penalty payment card without receipt icon and with restructured stacked options
+    // 7. Penalty payment section with Bayar Denda Sekarang switch
     expect(find.text('Penyelesaian Denda'), findsOneWidget);
     expect(find.byIcon(Icons.receipt_long_rounded), findsNothing);
-    expect(find.text('Bayar Sekarang'), findsOneWidget);
-    expect(find.text('Bayar Nanti (Catat ke Tagihan)'), findsOneWidget);
+    expect(find.text('Bayar Denda Sekarang'), findsOneWidget);
+    expect(find.byKey(const Key('pay_penalty_now_switch')), findsOneWidget);
 
     // 8. Submit button label and subtitle reminder
     expect(find.text('Selesaikan Pengembalian'), findsOneWidget);
@@ -152,9 +153,9 @@ void main() {
     expect(find.text('Terverifikasi'), findsOneWidget);
     expect(find.text('Wajib'), findsNothing);
 
-    final payLaterFinder = find.text('Bayar Nanti (Catat ke Tagihan)');
-    await tester.ensureVisible(payLaterFinder);
-    await tester.tap(payLaterFinder);
+    final payNowSwitch = find.byKey(const Key('pay_penalty_now_switch'));
+    await tester.ensureVisible(payNowSwitch);
+    await tester.tap(payNowSwitch);
     await tester.pumpAndSettle();
 
     final submitBtn = find.text('Selesaikan Pengembalian');

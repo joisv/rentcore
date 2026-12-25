@@ -768,7 +768,7 @@ Ready Stok Hari Ini!
         );
         expect(
           find.text(
-            'Format: Nama Produk - Tarif (atau 6j: 100rb, 12j: 175rb, 24j: 250rb) - Jumlah/Kode Unit',
+            'Format: Nama Produk - Tarif (6j / 12j / 24j) - Jumlah/Kode Unit',
           ),
           findsOneWidget,
         );

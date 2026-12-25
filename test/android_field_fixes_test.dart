@@ -416,6 +416,9 @@ void main() {
     });
 
     testWidgets('AuthRoutingGate animates from 0% to 100% before transitioning when loading completes', (tester) async {
+      SharedPreferences.setMockInitialValues({
+        AuthRepository.introOnboardingSeenKey: true,
+      });
       final sessionCompleter = Completer<Map<String, dynamic>?>();
       final delayedRepo = _DelayedCheckSessionAuthRepo(sessionCompleter.future);
 

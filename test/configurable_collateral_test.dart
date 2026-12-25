@@ -845,7 +845,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Jaminan: Deposit Tunai • Rp 200.000'), findsOneWidget);
+      expect(find.text('Deposit Tunai • Rp 200.000'), findsOneWidget);
       expect(
         find.text('Kembalikan deposit: Deposit Tunai • Rp 200.000'),
         findsOneWidget,

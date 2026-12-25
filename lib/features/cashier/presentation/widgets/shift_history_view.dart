@@ -7,6 +7,7 @@ import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/date_formatter.dart';
 import '../../../../core/widgets/skeleton_loading.dart';
 import '../../../../shared/widgets/dock_aware_scaffold.dart';
+import '../../../../shared/widgets/responsive_layout.dart';
 import '../../../auth/providers/business_provider.dart';
 import '../../providers/cashier_provider.dart';
 import 'report_shared_widgets.dart';
@@ -124,16 +125,22 @@ class _ShiftHistoryViewState extends ConsumerState<ShiftHistoryView> {
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: EdgeInsets.fromLTRB(
-            0,
+            context.isTablet ? 12 : 0,
             12,
-            0,
-            widget.embedded ? kDockHeight + 24 : 100,
+            context.isTablet ? 12 : 0,
+            widget.embedded
+                ? (ResponsiveNavigationScope.hasBottomDockOf(context)
+                    ? kDockHeight + 24
+                    : 28)
+                : 100,
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _buildShiftHistoryDateFilterChips(),
-              const SizedBox(height: 14),
+          child: ResponsiveContentBox(
+            maxWidth: 1120,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _buildShiftHistoryDateFilterChips(),
+                const SizedBox(height: 14),
               shiftHistoryAsync.when(
                 loading: () => const Padding(
                   padding: EdgeInsets.symmetric(horizontal: 16),
@@ -217,15 +224,17 @@ class _ShiftHistoryViewState extends ConsumerState<ShiftHistoryView> {
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      ListView.separated(
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
+                      Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 16),
-                        itemCount: allShifts.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 12),
-                        itemBuilder: (context, index) {
-                          return _buildShiftHistoryCard(allShifts[index]);
-                        },
+                        child: ResponsiveWrapGrid(
+                          columns: context.isWide ? 2 : 1,
+                          spacing: 12,
+                          runSpacing: 12,
+                          children: [
+                            for (final shift in allShifts)
+                              _buildShiftHistoryCard(shift),
+                          ],
+                        ),
                       ),
                       if (showLoadMore)
                         Padding(
@@ -265,7 +274,8 @@ class _ShiftHistoryViewState extends ConsumerState<ShiftHistoryView> {
                   );
                 },
               ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

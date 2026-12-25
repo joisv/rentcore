@@ -116,3 +116,41 @@ final onboardingProvider =
 
 /// Alias for storeChecklistProvider
 final storeChecklistProvider = onboardingProvider;
+
+class IntroOnboardingState {
+  final bool isLoading;
+  final bool hasSeen;
+
+  const IntroOnboardingState({
+    this.isLoading = true,
+    this.hasSeen = false,
+  });
+}
+
+class IntroOnboardingNotifier extends Notifier<IntroOnboardingState> {
+  @override
+  IntroOnboardingState build() {
+    Future.microtask(_load);
+    return const IntroOnboardingState();
+  }
+
+  Future<void> _load() async {
+    final seen =
+        await ref.read(authRepositoryProvider).hasSeenIntroOnboarding();
+    if (!ref.mounted) return;
+    // Do not overwrite an in-flight markSeen() with a stale read.
+    if (state.hasSeen) return;
+    state = IntroOnboardingState(isLoading: false, hasSeen: seen);
+  }
+
+  Future<void> markSeen() async {
+    await ref.read(authRepositoryProvider).markIntroOnboardingSeen();
+    if (!ref.mounted) return;
+    state = const IntroOnboardingState(isLoading: false, hasSeen: true);
+  }
+}
+
+final introOnboardingProvider =
+    NotifierProvider<IntroOnboardingNotifier, IntroOnboardingState>(
+  IntroOnboardingNotifier.new,
+);

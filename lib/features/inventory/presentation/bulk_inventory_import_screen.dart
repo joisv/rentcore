@@ -17,6 +17,7 @@ import '../../../core/utils/idempotency_helper.dart';
 import '../../../core/utils/inventory_file_parser.dart';
 import '../../../core/utils/inventory_text_parser.dart';
 import '../../../shared/widgets/branch_target_dropdown.dart';
+import '../../../shared/widgets/responsive_layout.dart';
 import '../../auth/providers/business_provider.dart';
 import '../../home/providers/dashboard_provider.dart';
 import '../data/asset_repository.dart';
@@ -736,11 +737,11 @@ class _BulkInventoryImportScreenState
 
   Widget _buildSegmentedTabSwitcher() {
     return Container(
-      padding: const EdgeInsets.all(4),
+      padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE2E8F0), width: 1),
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(11),
+        border: Border.all(color: AppColors.hairlineBorder, width: 1),
       ),
       child: Row(
         children: [
@@ -753,7 +754,7 @@ class _BulkInventoryImportScreenState
               onTap: () => setState(() => _activeTabIndex = 0),
             ),
           ),
-          const SizedBox(width: 4),
+          const SizedBox(width: 3),
           Expanded(
             child: _buildSegmentPill(
               key: const Key('bulk_import_tab_file'),
@@ -780,15 +781,15 @@ class _BulkInventoryImportScreenState
       child: InkWell(
         key: key,
         onTap: onTap,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(8),
         child: Container(
-          height: 38,
-          padding: const EdgeInsets.symmetric(horizontal: 10),
+          height: 36,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
           decoration: BoxDecoration(
-            color: selected ? Colors.white : Colors.transparent,
-            borderRadius: BorderRadius.circular(10),
+            color: selected ? AppColors.canvas : Colors.transparent,
+            borderRadius: BorderRadius.circular(8),
             border: selected
-                ? Border.all(color: const Color(0xFFE2E8F0), width: 1)
+                ? Border.all(color: AppColors.hairlineBorder, width: 1)
                 : null,
           ),
           child: Row(
@@ -796,10 +797,8 @@ class _BulkInventoryImportScreenState
             children: [
               Icon(
                 icon,
-                size: 16,
-                color: selected
-                    ? const Color(0xFF0F172A)
-                    : const Color(0xFF64748B),
+                size: 15,
+                color: selected ? AppColors.inkPrimary : AppColors.inkMuted,
               ),
               const SizedBox(width: 6),
               Flexible(
@@ -808,11 +807,9 @@ class _BulkInventoryImportScreenState
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 13,
+                    fontSize: 12.5,
                     fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                    color: selected
-                        ? const Color(0xFF0F172A)
-                        : const Color(0xFF64748B),
+                    color: selected ? AppColors.inkPrimary : AppColors.inkMuted,
                   ),
                 ),
               ),
@@ -931,118 +928,77 @@ class _BulkInventoryImportScreenState
       children: [
         if (_showClipboardBanner && _detectedClipboardText != null)
           _buildClipboardAutoDetectBanner(),
-        Container(
-          key: const Key('bulk_import_format_guide_strip'),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          decoration: BoxDecoration(
-            color: const Color(0xFFF8FAFC),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: const Color(0xFFE2E8F0), width: 1),
-          ),
-          child: Row(
-            children: [
-              const Icon(
-                Icons.info_outline,
-                size: 16,
-                color: Color(0xFF64748B),
-              ),
-              const SizedBox(width: 8),
-              const Expanded(
-                child: Text(
-                  'Format: Nama Produk - Tarif (atau 6j: 100rb, 12j: 175rb, 24j: 250rb) - Jumlah/Kode Unit',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                    color: Color(0xFF475569),
-                  ),
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  key: const Key('bulk_import_fill_sample_button'),
-                  onTap: _fillSampleWhatsAppText,
-                  borderRadius: BorderRadius.circular(8),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.accentSoft,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: AppColors.accentBorder,
-                        width: 1,
-                      ),
-                    ),
-                    child: const Text(
-                      'Isi Contoh',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.accent,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
         Row(
           children: [
             const Expanded(
               child: Text(
-                'Daftar Unit / Price List dari WhatsApp',
+                'Daftar Unit / Price List',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
-                  color: Color(0xFF0F172A),
+                  color: AppColors.inkPrimary,
                 ),
               ),
             ),
             const SizedBox(width: 8),
-            SizedBox(
-              height: 30,
-              child: OutlinedButton.icon(
-                key: const Key('bulk_import_paste_clipboard_button'),
-                style: OutlinedButton.styleFrom(
-                  backgroundColor: Colors.white,
-                  foregroundColor: const Color(0xFF0F172A),
-                  side: const BorderSide(color: Color(0xFFE2E8F0), width: 1),
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  visualDensity: VisualDensity.compact,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
+            InkWell(
+              key: const Key('bulk_import_fill_sample_button'),
+              onTap: _fillSampleWhatsAppText,
+              borderRadius: BorderRadius.circular(7),
+              child: const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                child: Text(
+                  'Isi Contoh',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.accentPressed,
                   ),
                 ),
-                onPressed: _pasteFromClipboard,
-                icon: const Icon(Icons.content_paste_rounded, size: 13),
-                label: const Text(
-                  'Tempel dari Clipboard',
-                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
+              ),
+            ),
+            const SizedBox(width: 4),
+            InkWell(
+              key: const Key('bulk_import_paste_clipboard_button'),
+              onTap: _pasteFromClipboard,
+              borderRadius: BorderRadius.circular(7),
+              child: const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.content_paste_rounded,
+                      size: 13,
+                      color: AppColors.inkSecondary,
+                    ),
+                    SizedBox(width: 4),
+                    Text(
+                      'Tempel',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.inkSecondary,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
           ],
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 10),
         TextField(
           key: const Key('bulk_import_wa_text_field'),
           controller: _waTextController,
-          minLines: 3,
+          minLines: 4,
           maxLines: 6,
           style: const TextStyle(
-            fontSize: 13.5,
-            color: Color(0xFF0F172A),
-            height: 1.45,
+            fontSize: 13,
+            color: AppColors.inkPrimary,
+            height: 1.5,
           ),
           decoration: InputDecoration(
             hintMaxLines: 3,
@@ -1053,21 +1009,30 @@ class _BulkInventoryImportScreenState
             hintStyle: const TextStyle(
               fontSize: 13,
               color: Color(0xFF94A3B8),
-              height: 1.45,
+              height: 1.5,
             ),
             filled: true,
-            fillColor: const Color(0xFFFFFFFF),
-            contentPadding: const EdgeInsets.all(14),
+            fillColor: AppColors.surface,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 12,
+            ),
             border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: Color(0xFFCBD5E1), width: 1),
+              borderRadius: BorderRadius.circular(10),
+              borderSide: const BorderSide(
+                color: AppColors.hairlineBorder,
+                width: 1,
+              ),
             ),
             enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: Color(0xFFCBD5E1), width: 1),
+              borderRadius: BorderRadius.circular(10),
+              borderSide: const BorderSide(
+                color: AppColors.hairlineBorder,
+                width: 1,
+              ),
             ),
             focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(10),
               borderSide: const BorderSide(
                 color: AppColors.accent,
                 width: 1.5,
@@ -1076,26 +1041,36 @@ class _BulkInventoryImportScreenState
           ),
         ),
         const SizedBox(height: 10),
+        const Text(
+          'Format: Nama Produk - Tarif (6j / 12j / 24j) - Jumlah/Kode Unit',
+          key: Key('bulk_import_format_guide_strip'),
+          style: TextStyle(
+            fontSize: 11.5,
+            color: AppColors.inkMuted,
+            height: 1.4,
+          ),
+        ),
+        const SizedBox(height: 10),
         SizedBox(
-          height: 44,
+          height: 42,
           child: OutlinedButton(
             key: const Key('bulk_import_process_text_button'),
             style: OutlinedButton.styleFrom(
-              backgroundColor: const Color(0xFFF8FAFC),
-              foregroundColor: const Color(0xFF0F172A),
+              backgroundColor: AppColors.canvas,
+              foregroundColor: AppColors.inkPrimary,
               elevation: 0,
-              side: const BorderSide(color: Color(0xFFE2E8F0), width: 1),
+              side: const BorderSide(color: AppColors.hairlineBorder, width: 1),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(10),
               ),
             ),
             onPressed: _processWhatsAppText,
             child: const Text(
               'Proses Daftar',
               style: TextStyle(
-                fontSize: 14,
+                fontSize: 13.5,
                 fontWeight: FontWeight.w600,
-                color: Color(0xFF0F172A),
+                color: AppColors.inkPrimary,
               ),
             ),
           ),
@@ -1147,14 +1122,14 @@ class _BulkInventoryImportScreenState
                         color: Color(0xFF0F172A),
                       ),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 10),
                     Text(
                       _selectedFileName ?? 'Pilih File Excel (.xlsx) atau CSV (.csv)',
                       textAlign: TextAlign.center,
                       style: const TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
-                        color: Color(0xFF0F172A),
+                        color: AppColors.inkPrimary,
                       ),
                     ),
                     const SizedBox(height: 4),
@@ -1162,9 +1137,9 @@ class _BulkInventoryImportScreenState
                       'Ketuk untuk memilih file spreadsheet inventaris Anda (maks. 200 unit per impor).',
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        fontSize: 12.5,
-                        color: Color(0xFF64748B),
-                        height: 1.4,
+                        fontSize: 12,
+                        color: AppColors.inkMuted,
+                        height: 1.45,
                       ),
                     ),
                   ],
@@ -1217,9 +1192,10 @@ class _BulkInventoryImportScreenState
         Text(
           '$modelCount Model • $unitCount Unit',
           style: const TextStyle(
-            fontSize: 12.5,
+            fontSize: 12,
             fontWeight: FontWeight.w600,
-            color: Color(0xFF64748B),
+            color: AppColors.inkMuted,
+            fontFeatures: [FontFeature.tabularFigures()],
           ),
         ),
       ],
@@ -1249,43 +1225,110 @@ class _BulkInventoryImportScreenState
     final branches = bizState.activeBranches;
     final needsBranchPicker = bizState.isConsolidated && branches.isNotEmpty;
 
+    Widget buildSourceInputColumn() {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (needsBranchPicker) ...[
+            BranchTargetDropdown(
+              dropdownKey: const Key('bulk_import_branch_dropdown'),
+              label: 'Cabang Tujuan Impor *',
+              hintText: 'Pilih Cabang Tujuan Impor...',
+              branches: branches,
+              selectedBranchId: _selectedBranchId,
+              errorText: _branchValidationError,
+              onChanged: (val) => setState(() {
+                _selectedBranchId = val;
+                _branchValidationError = null;
+              }),
+            ),
+            const SizedBox(height: 14),
+          ],
+          _buildSegmentedTabSwitcher(),
+          const SizedBox(height: 16),
+          if (_activeTabIndex == 0)
+            _buildWhatsAppPasteSection()
+          else
+            _buildSpreadsheetFileSection(),
+        ],
+      );
+    }
+
+    if (context.isImportWide) {
+      return SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(32, 24, 32, 32),
+        child: ResponsiveContentBox(
+          maxWidth: 1180,
+          child: ResponsiveSplitView(
+            breakpoint: AppBreakpoints.importWide,
+            leftFlex: 90,
+            rightFlex: 115,
+            gap: 24,
+            left: Container(
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                color: AppColors.canvas,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: AppColors.hairlineBorder),
+              ),
+              child: buildSourceInputColumn(),
+            ),
+            right: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _buildPreviewSectionHeader(modelCount, unitCount),
+                const SizedBox(height: 12),
+                if (!hasPreview)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 32,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: AppColors.hairlineBorder),
+                    ),
+                    child: const Text(
+                      'Pratinjau model & unit yang diproses akan muncul di sini.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: AppColors.inkMuted,
+                      ),
+                    ),
+                  )
+                else
+                  for (var gIndex = 0; gIndex < orderedGroupKeys.length; gIndex++)
+                    _buildGroupPreviewCard(
+                      gIndex: gIndex,
+                      groupKey: orderedGroupKeys[gIndex],
+                      groupEntries: rowsByGroup[orderedGroupKeys[gIndex]]!,
+                    ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
     return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+      padding: EdgeInsets.fromLTRB(
+        context.isTablet ? 28 : 20,
+        16,
+        context.isTablet ? 28 : 20,
+        32,
+      ),
       itemCount: itemCount,
       itemBuilder: (context, index) {
         if (index == 0) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (needsBranchPicker) ...[
-                BranchTargetDropdown(
-                  dropdownKey: const Key('bulk_import_branch_dropdown'),
-                  label: 'Cabang Tujuan Impor *',
-                  hintText: 'Pilih Cabang Tujuan Impor...',
-                  branches: branches,
-                  selectedBranchId: _selectedBranchId,
-                  errorText: _branchValidationError,
-                  onChanged: (val) => setState(() {
-                    _selectedBranchId = val;
-                    _branchValidationError = null;
-                  }),
-                ),
-                const SizedBox(height: 14),
-              ],
-              _buildSegmentedTabSwitcher(),
-              const SizedBox(height: 16),
-              if (_activeTabIndex == 0)
-                _buildWhatsAppPasteSection()
-              else
-                _buildSpreadsheetFileSection(),
-            ],
-          );
+          return buildSourceInputColumn();
         }
         if (index == 1) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const SizedBox(height: 24),
+              const SizedBox(height: 22),
               _buildPreviewSectionHeader(modelCount, unitCount),
               const SizedBox(height: 12),
             ],
@@ -1319,14 +1362,14 @@ class _BulkInventoryImportScreenState
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFFFFF),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE2E8F0), width: 1),
+        color: AppColors.canvas,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.hairlineBorder, width: 1),
       ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Row 1 — Model Identity (40x40 Photo Thumbnail + Soft Nama Model Input + Compact Add-on Pill)
+              // Row 1 — Model Identity (36x36 Photo Thumbnail + Soft Nama Model Input + Compact Add-on Pill)
               Row(
                 children: [
                   Tooltip(
@@ -1336,15 +1379,15 @@ class _BulkInventoryImportScreenState
                       child: InkWell(
                         key: Key('bulk_import_model_photo_picker_$gIndex'),
                         onTap: () => _pickGroupModelPhoto(groupKey),
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(9),
                         child: Container(
-                          width: 40,
-                          height: 40,
+                          width: 36,
+                          height: 36,
                           decoration: BoxDecoration(
-                            color: const Color(0xFFF8FAFC),
-                            borderRadius: BorderRadius.circular(10),
+                            color: AppColors.surface,
+                            borderRadius: BorderRadius.circular(9),
                             border: Border.all(
-                              color: const Color(0xFFE2E8F0),
+                              color: AppColors.hairlineBorder,
                               width: 1,
                             ),
                           ),
@@ -1352,35 +1395,35 @@ class _BulkInventoryImportScreenState
                           child: photoBytes != null
                               ? Image.memory(
                                   photoBytes,
-                                  width: 40,
-                                  height: 40,
+                                  width: 36,
+                                  height: 36,
                                   fit: BoxFit.cover,
                                 )
                               : (resolvedImageUrl != null
                                   ? Image.network(
                                       resolvedImageUrl,
-                                      width: 40,
-                                      height: 40,
+                                      width: 36,
+                                      height: 36,
                                       fit: BoxFit.cover,
                                       errorBuilder: (_, _, _) => const Icon(
                                         Icons.add_a_photo_outlined,
-                                        size: 18,
-                                        color: Color(0xFF64748B),
+                                        size: 17,
+                                        color: AppColors.inkMuted,
                                       ),
                                     )
                                   : const Icon(
                                       Icons.add_a_photo_outlined,
-                                      size: 18,
-                                      color: Color(0xFF64748B),
+                                      size: 17,
+                                      color: AppColors.inkMuted,
                                     )),
                         ),
                       ),
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: SizedBox(
-                      height: 40,
+                      height: 36,
                       child: TextField(
                         key: Key('bulk_import_model_field_$gIndex'),
                         controller: modelController,
@@ -1389,7 +1432,7 @@ class _BulkInventoryImportScreenState
                         style: const TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w700,
-                          color: Color(0xFF0F172A),
+                          color: AppColors.inkPrimary,
                         ),
                         decoration: _softSurfaceInputDecoration(
                           hintText: 'Nama model barang',
@@ -1402,31 +1445,31 @@ class _BulkInventoryImportScreenState
                     key: Key('bulk_import_addon_toggle_$gIndex'),
                     onTap: () =>
                         _toggleGroupAddon(groupKey, !firstItem.isAddon),
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(8),
                     child: Container(
-                      height: 36,
+                      height: 32,
                       padding: const EdgeInsets.symmetric(horizontal: 10),
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
                         color: firstItem.isAddon
-                            ? const Color(0xFF0F172A)
-                            : const Color(0xFFF8FAFC),
-                        borderRadius: BorderRadius.circular(10),
+                            ? AppColors.inkPrimary
+                            : AppColors.canvas,
+                        borderRadius: BorderRadius.circular(8),
                         border: firstItem.isAddon
                             ? null
                             : Border.all(
-                                color: const Color(0xFFE2E8F0),
+                                color: AppColors.hairlineBorder,
                                 width: 1,
                               ),
                       ),
                       child: Text(
                         'Add-on',
                         style: TextStyle(
-                          fontSize: 12,
+                          fontSize: 11.5,
                           fontWeight: FontWeight.w600,
                           color: firstItem.isAddon
                               ? Colors.white
-                              : const Color(0xFF475569),
+                              : AppColors.inkSecondary,
                         ),
                       ),
                     ),
@@ -1440,7 +1483,7 @@ class _BulkInventoryImportScreenState
                 children: [
                   Expanded(
                     child: SizedBox(
-                      height: 40,
+                      height: 36,
                       child: TextField(
                         key: Key('bulk_import_rate_field_$gIndex'),
                         controller: rateController,
@@ -1451,27 +1494,29 @@ class _BulkInventoryImportScreenState
                         onChanged: (val) =>
                             _updateGroupDailyRate(groupKey, val),
                         style: const TextStyle(
-                          fontSize: 13.5,
+                          fontSize: 13,
                           fontWeight: FontWeight.w700,
-                          color: Color(0xFF0F172A),
+                          color: AppColors.inkPrimary,
                           fontFeatures: [FontFeature.tabularFigures()],
                         ),
                         decoration: _softSurfaceInputDecoration(
                           hintText: 'Tarif / Hari',
                           prefixText: 'Rp ',
                           suffixText: '/ hari',
+                          bordered: true,
+                          borderRadius: 9,
                         ),
                       ),
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 8),
                   Container(
-                    height: 40,
+                    height: 36,
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF8FAFC),
-                      borderRadius: BorderRadius.circular(10),
+                      color: AppColors.canvas,
+                      borderRadius: BorderRadius.circular(9),
                       border: Border.all(
-                        color: const Color(0xFFE2E8F0),
+                        color: AppColors.hairlineBorder,
                         width: 1,
                       ),
                     ),
@@ -1482,27 +1527,25 @@ class _BulkInventoryImportScreenState
                           key: Key('bulk_import_qty_dec_$gIndex'),
                           onTap: () => _decrementGroupUnitCount(groupKey),
                           borderRadius: BorderRadius.circular(8),
-                          child: const Padding(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 8,
-                            ),
+                          child: const SizedBox(
+                            width: 30,
+                            height: 36,
                             child: Icon(
                               Icons.remove_rounded,
                               size: 15,
-                              color: Color(0xFF0F172A),
+                              color: AppColors.inkPrimary,
                             ),
                           ),
                         ),
                         Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          padding: const EdgeInsets.symmetric(horizontal: 3),
                           child: Text(
                             '${groupEntries.length} Unit',
                             key: Key('bulk_import_qty_value_$gIndex'),
                             style: const TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w700,
-                              color: Color(0xFF0F172A),
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.inkPrimary,
                               fontFeatures: [FontFeature.tabularFigures()],
                             ),
                           ),
@@ -1511,15 +1554,13 @@ class _BulkInventoryImportScreenState
                           key: Key('bulk_import_qty_inc_$gIndex'),
                           onTap: () => _incrementGroupUnitCount(groupKey),
                           borderRadius: BorderRadius.circular(8),
-                          child: const Padding(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 8,
-                            ),
+                          child: const SizedBox(
+                            width: 30,
+                            height: 36,
                             child: Icon(
                               Icons.add_rounded,
                               size: 15,
-                              color: Color(0xFF0F172A),
+                              color: AppColors.inkPrimary,
                             ),
                           ),
                         ),
@@ -1542,12 +1583,12 @@ class _BulkInventoryImportScreenState
                           'bulk_import_tier_chip_${gIndex}_$tIndex',
                         ),
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 9,
-                          vertical: 5,
+                          horizontal: 8,
+                          vertical: 4,
                         ),
                         decoration: BoxDecoration(
                           color: AppColors.surface,
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: BorderRadius.circular(7),
                           border: Border.all(
                             color: AppColors.hairlineBorder,
                             width: 1,
@@ -1559,9 +1600,9 @@ class _BulkInventoryImportScreenState
                             Text(
                               '${tiers[tIndex].label} • ${CurrencyFormatter.format(tiers[tIndex].price)}',
                               style: const TextStyle(
-                                fontSize: 11.5,
+                                fontSize: 11,
                                 fontWeight: FontWeight.w600,
-                                color: AppColors.inkPrimary,
+                                color: AppColors.inkSecondary,
                                 fontFeatures: [
                                   FontFeature.tabularFigures(),
                                 ],
@@ -1575,7 +1616,7 @@ class _BulkInventoryImportScreenState
                               onTap: () => _removeGroupTier(groupKey, tIndex),
                               child: const Icon(
                                 Icons.close_rounded,
-                                size: 13,
+                                size: 11,
                                 color: AppColors.inkMuted,
                               ),
                             ),
@@ -1586,15 +1627,16 @@ class _BulkInventoryImportScreenState
                 ),
               ],
 
-              const SizedBox(height: 12),
-              const Divider(height: 1, thickness: 1, color: Color(0xFFF1F5F9)),
-              const SizedBox(height: 6),
+              const SizedBox(height: 10),
+              const Divider(height: 1, thickness: 1, color: AppColors.borderSubtle),
+              const SizedBox(height: 4),
 
-              // Spacious Physical Unit Rows
-              for (final entry in groupEntries)
+              // Physical Unit Rows
+              for (var i = 0; i < groupEntries.length; i++)
                 _buildUnitPreviewRow(
-                  row: entry.row,
-                  globalIndex: entry.globalIndex,
+                  row: groupEntries[i].row,
+                  globalIndex: groupEntries[i].globalIndex,
+                  isLast: i == groupEntries.length - 1,
                 ),
             ],
           ),
@@ -1604,18 +1646,26 @@ class _BulkInventoryImportScreenState
   Widget _buildUnitPreviewRow({
     required _EditableDraftRow row,
     required int globalIndex,
+    required bool isLast,
   }) {
     final item = row.item;
     final codeController = _unitCodeControllers[item.id]!;
     final isRented = item.initialStatus == 'rented';
 
-    return Padding(
-      padding: const EdgeInsets.only(top: 6),
+    return Container(
+      padding: EdgeInsets.only(top: 5, bottom: isLast ? 0 : 5),
+      decoration: isLast
+          ? null
+          : const BoxDecoration(
+              border: Border(
+                bottom: BorderSide(color: AppColors.borderSubtle, width: 1),
+              ),
+            ),
       child: Row(
         children: [
           Expanded(
             child: SizedBox(
-              height: 40,
+              height: 32,
               child: TextField(
                 key: Key('bulk_import_unit_code_field_$globalIndex'),
                 controller: codeController,
@@ -1623,25 +1673,26 @@ class _BulkInventoryImportScreenState
                 style: const TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
-                  color: Color(0xFF0F172A),
+                  color: AppColors.inkPrimary,
                   fontFeatures: [FontFeature.tabularFigures()],
                 ),
                 decoration: _softSurfaceInputDecoration(
                   hintText: 'Kode unit / plat (opsional)',
+                  borderRadius: 7,
                 ),
               ),
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 6),
           _buildUnitInitialStatusPillToggle(
             itemId: item.id,
             globalIndex: globalIndex,
             isRented: isRented,
           ),
-          const SizedBox(width: 4),
+          const SizedBox(width: 6),
           SizedBox(
-            width: 30,
-            height: 30,
+            width: 28,
+            height: 28,
             child: IconButton(
               key: Key('bulk_import_delete_row_$globalIndex'),
               tooltip: 'Hapus Baris',
@@ -1650,7 +1701,7 @@ class _BulkInventoryImportScreenState
               onPressed: () => _deleteRow(item.id),
               icon: const Icon(
                 Icons.close_rounded,
-                size: 18,
+                size: 16,
                 color: Color(0xFF94A3B8),
               ),
             ),
@@ -1676,16 +1727,16 @@ class _BulkInventoryImportScreenState
                 : 'bulk_import_unit_status_rented_$globalIndex',
           ),
           onTap: () => _toggleRowInitialStatus(itemId),
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(7),
           child: Container(
-            height: 32,
-            padding: const EdgeInsets.symmetric(horizontal: 10),
+            height: 28,
+            padding: const EdgeInsets.symmetric(horizontal: 9),
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: isRented
-                  ? const Color(0xFFFFFBEB)
-                  : const Color(0xFFECFDF5),
-              borderRadius: BorderRadius.circular(8),
+                  ? AppColors.warningLight
+                  : AppColors.successLight,
+              borderRadius: BorderRadius.circular(7),
             ),
             child: Text(
               isRented ? 'Disewa' : 'Siap Sewa',
@@ -1707,7 +1758,10 @@ class _BulkInventoryImportScreenState
     required String hintText,
     String? prefixText,
     String? suffixText,
+    bool bordered = false,
+    double borderRadius = 8,
   }) {
+    final radius = BorderRadius.circular(borderRadius);
     return InputDecoration(
       hintText: hintText,
       hintStyle: const TextStyle(
@@ -1717,31 +1771,43 @@ class _BulkInventoryImportScreenState
       ),
       prefixText: prefixText,
       prefixStyle: const TextStyle(
-        fontSize: 13,
+        fontSize: 12.5,
         fontWeight: FontWeight.w600,
-        color: Color(0xFF64748B),
+        color: AppColors.inkMuted,
       ),
       suffixText: suffixText,
       suffixStyle: const TextStyle(
-        fontSize: 11.5,
+        fontSize: 11,
         fontWeight: FontWeight.w500,
-        color: Color(0xFF94A3B8),
+        color: AppColors.inkMuted,
       ),
       isDense: true,
-      filled: true,
-      fillColor: const Color(0xFFF8FAFC),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      filled: bordered,
+      fillColor: bordered ? AppColors.canvas : Colors.transparent,
+      contentPadding: EdgeInsets.symmetric(
+        horizontal: bordered ? 10 : 6,
+        vertical: bordered ? 8 : 6,
+      ),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
-        borderSide: BorderSide.none,
+        borderRadius: radius,
+        borderSide: BorderSide(
+          color: bordered ? AppColors.hairlineBorder : Colors.transparent,
+          width: 1,
+        ),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
-        borderSide: BorderSide.none,
+        borderRadius: radius,
+        borderSide: BorderSide(
+          color: bordered ? AppColors.hairlineBorder : Colors.transparent,
+          width: 1,
+        ),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
-        borderSide: const BorderSide(color: Color(0xFF0F172A), width: 1.2),
+        borderRadius: radius,
+        borderSide: BorderSide(
+          color: bordered ? AppColors.inkPrimary : AppColors.hairlineBorder,
+          width: bordered ? 1.2 : 1,
+        ),
       ),
     );
   }
@@ -1754,15 +1820,15 @@ class _BulkInventoryImportScreenState
 
     return Container(
       decoration: const BoxDecoration(
-        color: Colors.white,
+        color: AppColors.canvas,
         border: Border(
-          top: BorderSide(color: Color(0xFFE2E8F0), width: 1),
+          top: BorderSide(color: AppColors.hairlineBorder, width: 1),
         ),
       ),
       child: SafeArea(
         top: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 14),
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1774,7 +1840,7 @@ class _BulkInventoryImportScreenState
                 style: const TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w600,
-                  color: Color(0xFF475569),
+                  color: AppColors.inkSecondary,
                   fontFeatures: [FontFeature.tabularFigures()],
                 ),
               ),
@@ -1784,7 +1850,7 @@ class _BulkInventoryImportScreenState
                 child: ElevatedButton(
                   key: const Key('bulk_import_submit_button'),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.accent,
+                    backgroundColor: AppColors.inkPrimary,
                     disabledBackgroundColor: const Color(0xFFCBD5E1),
                     foregroundColor: Colors.white,
                     disabledForegroundColor: Colors.white,

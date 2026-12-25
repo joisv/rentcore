@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/utils/currency_formatter.dart';
 import '../../../../shared/widgets/unit_thumbnail.dart';
 import 'direct_rental_helpers.dart';
 
@@ -92,12 +93,7 @@ class DirectRentalModalHeader extends StatelessWidget {
         : null;
     return Container(
       width: double.infinity,
-      decoration: const BoxDecoration(
-        color: Color(0xFFFFFFFF),
-        border: Border(
-          bottom: BorderSide(color: Color(0xFFF1F5F9), width: 1),
-        ),
-      ),
+      color: AppColors.canvas,
       child: SafeArea(
         bottom: false,
         child: Padding(
@@ -230,7 +226,6 @@ class DirectRentalStepperHeader extends StatelessWidget {
             ],
           ),
         ),
-        const Divider(height: 1, thickness: 1, color: Color(0xFFF1F5F9)),
       ],
     );
   }
@@ -243,8 +238,8 @@ class DirectRentalStepperHeader extends StatelessWidget {
     final isActive = currentStep == step;
     final isDone = currentStep > step;
     final color = isActive
-        ? const Color(0xFF0F172A)
-        : (isDone ? const Color(0xFF059669) : const Color(0xFF94A3B8));
+        ? AppColors.inkPrimary
+        : (isDone ? AppColors.success : AppColors.inkMuted);
 
     return InkWell(
       onTap: isDone ? () => onStepSelected(step) : null,
@@ -346,14 +341,10 @@ class DirectRentalUnitSelectionRow extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       decoration: BoxDecoration(
-        color: isSelected ? const Color(0xFFF8FAFC) : const Color(0xFFFFFFFF),
+        color: isSelected
+            ? (isAvailable ? const Color(0xFFDBEAFE) : AppColors.dangerLight)
+            : AppColors.surface,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: isSelected
-              ? (isAvailable ? const Color(0xFF0F172A) : AppColors.danger)
-              : const Color(0xFFE2E8F0),
-          width: isSelected ? 1.5 : 1,
-        ),
       ),
       child: Material(
         color: Colors.transparent,
@@ -373,7 +364,7 @@ class DirectRentalUnitSelectionRow extends StatelessWidget {
                     isSelected ? Icons.radio_button_checked : Icons.radio_button_off,
                     size: 18,
                     color: isSelected
-                        ? (isAvailable ? const Color(0xFF0F172A) : AppColors.danger)
+                        ? (isAvailable ? AppColors.accent : AppColors.danger)
                         : const Color(0xFF94A3B8),
                   ),
                   const SizedBox(width: 8),
@@ -383,6 +374,8 @@ class DirectRentalUnitSelectionRow extends StatelessWidget {
                     size: 40,
                     iconSize: 18,
                     borderRadius: 8,
+                    backgroundColor: AppColors.canvas,
+                    iconColor: AppColors.inkSecondary,
                   ),
                   const SizedBox(width: 10),
                   Expanded(
@@ -467,9 +460,8 @@ class DirectRentalDurationMultiplierRow extends StatelessWidget {
         Container(
           height: 38,
           decoration: BoxDecoration(
-            color: const Color(0xFFF8FAFC),
+            color: AppColors.surface,
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: const Color(0xFFE2E8F0)),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -549,6 +541,9 @@ class DirectRentalStickyBottomNav extends StatelessWidget {
   final bool isBusy;
   final bool isScheduledBooking;
   final bool payLaterScheduled;
+  final double? estimatedTotal;
+  final int? estimatedHours;
+  final int selectedAddonsCount;
   final VoidCallback onNextToCustomerStep;
   final VoidCallback onNextToSummaryStep;
   final VoidCallback onBackStep;
@@ -563,6 +558,9 @@ class DirectRentalStickyBottomNav extends StatelessWidget {
     required this.isBusy,
     required this.isScheduledBooking,
     required this.payLaterScheduled,
+    this.estimatedTotal,
+    this.estimatedHours,
+    this.selectedAddonsCount = 0,
     required this.onNextToCustomerStep,
     required this.onNextToSummaryStep,
     required this.onBackStep,
@@ -572,17 +570,57 @@ class DirectRentalStickyBottomNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final showEstimatedBar =
+        currentStep < 2 &&
+        isUnitSelected &&
+        estimatedTotal != null &&
+        estimatedHours != null;
+    final addonSuffix =
+        selectedAddonsCount > 0 ? ' + $selectedAddonsCount add-on' : '';
+
     return Container(
-      decoration: const BoxDecoration(
-        color: Color(0xFFFFFFFF),
-        border: Border(
-          top: BorderSide(color: Color(0xFFF1F5F9), width: 1),
-        ),
-      ),
+      color: AppColors.canvas,
       child: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-          child: _buildRow(),
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (showEstimatedBar) ...[
+                Row(
+                  key: const Key('booking_sticky_total_bar'),
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        'Estimasi Total ($estimatedHours Jam$addonSuffix)',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w500,
+                          color: AppColors.inkMuted,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      CurrencyFormatter.format(estimatedTotal!),
+                      style: const TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.inkPrimary,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+              ],
+              _buildRow(),
+            ],
+          ),
         ),
       ),
     );
@@ -614,14 +652,14 @@ class DirectRentalStickyBottomNav extends StatelessWidget {
     }
 
     final backButton = SizedBox(
-      width: 108,
+      width: 100,
       height: 48,
       child: OutlinedButton(
         onPressed: onBackStep,
         style: OutlinedButton.styleFrom(
-          backgroundColor: const Color(0xFFFFFFFF),
-          foregroundColor: const Color(0xFF0F172A),
-          side: const BorderSide(color: Color(0xFFE2E8F0)),
+          backgroundColor: AppColors.surface,
+          foregroundColor: AppColors.inkPrimary,
+          side: BorderSide.none,
           minimumSize: const Size(0, 48),
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           padding: const EdgeInsets.symmetric(horizontal: 10),

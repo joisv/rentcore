@@ -260,8 +260,8 @@ void main() {
           expect(tester.getSize(voucherFieldFinder).height, 44.0);
           expect(tester.getSize(applyBtnFinder).height, 44.0);
 
-          // 4. Add-ons section uses "ADD-ON (OPSIONAL)" micro-header without helper paragraph
-          expect(find.text('ADD-ON (OPSIONAL)'), findsOneWidget);
+          // 4. Add-ons section uses "ADD-ON / AKSESORIS (OPSIONAL)" micro-header without helper paragraph
+          expect(find.text('ADD-ON / AKSESORIS (OPSIONAL)'), findsOneWidget);
           expect(
             find.text(
               'Pilih power bank, charger, tripod, atau aksesoris tambahan yang disewa bersamaan.',
@@ -269,12 +269,14 @@ void main() {
             findsNothing,
           );
 
-          final addonRowFinder = find.text('Anker MagGo 10000mAh • RC-PB-01');
+          final addonRowFinder = find.text('Anker MagGo 10000mAh');
           await tester.ensureVisible(addonRowFinder);
           expect(addonRowFinder, findsOneWidget);
+          expect(find.text('RC-PB-01'), findsOneWidget);
           await tester.tap(addonRowFinder);
           await tester.pumpAndSettle();
           expect(find.text('Subtotal Add-on (1x)'), findsOneWidget);
+          expect(find.byKey(const Key('booking_sticky_total_bar')), findsOneWidget);
 
           // Advance Step 1 -> Step 2 -> Step 3
           await tester.tap(find.widgetWithText(ElevatedButton, 'Lanjut'));

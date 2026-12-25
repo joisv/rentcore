@@ -10,6 +10,7 @@ import '../../../../core/utils/date_formatter.dart';
 import '../../../../core/widgets/skeleton_loading.dart';
 import '../../../../core/widgets/spotlight_tour_overlay.dart';
 import '../../../../shared/widgets/branch_target_dropdown.dart';
+import '../../../../shared/widgets/responsive_layout.dart';
 import '../../../../shared/widgets/thermal_receipt_preview_dialog.dart';
 import '../../../auth/providers/auth_provider.dart';
 import '../../../auth/providers/business_provider.dart';
@@ -322,14 +323,17 @@ class _CashierShiftViewState extends ConsumerState<CashierShiftView> {
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: EdgeInsets.fromLTRB(
-            0,
+            context.isTablet ? 12 : 0,
             16,
-            0,
-            104 + MediaQuery.paddingOf(context).bottom,
+            context.isTablet ? 12 : 0,
+            (ResponsiveNavigationScope.hasBottomDockOf(context) ? 104 : 28) +
+                MediaQuery.paddingOf(context).bottom,
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
+          child: ResponsiveContentBox(
+            maxWidth: 1120,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
               if (needsExplicitBranchPicker)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
@@ -563,91 +567,87 @@ class _CashierShiftViewState extends ConsumerState<CashierShiftView> {
                   final openedAt = effectiveShift?['opened_at'] ??
                       effectiveShift?['created_at'];
 
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      // 1. SHIFT SESSION STATUS CARD
-                      ReportHairlineCard(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Padding(
-                              key: _shiftStatusSpotlightKey,
-                              padding: const EdgeInsets.fromLTRB(16, 14, 10, 8),
-                              child: Row(
-                                children: [
-                                  const Icon(
-                                    Icons.badge_outlined,
-                                    size: 19,
+                  final shiftSessionCard = ReportHairlineCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Padding(
+                          key: _shiftStatusSpotlightKey,
+                          padding: const EdgeInsets.fromLTRB(16, 14, 10, 8),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.badge_outlined,
+                                size: 19,
+                                color: Color(0xFF0F172A),
+                              ),
+                              const SizedBox(width: 8),
+                              const Expanded(
+                                child: Text(
+                                  'Sesi Kasir Berjalan',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 14,
                                     color: Color(0xFF0F172A),
                                   ),
-                                  const SizedBox(width: 8),
-                                  const Expanded(
-                                    child: Text(
-                                      'Sesi Kasir Berjalan',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w700,
-                                        fontSize: 14,
-                                        color: Color(0xFF0F172A),
-                                      ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                  ScreenTourManager.buildHelpActionButton(
-                                    key: const Key('cashier_tour_help_button'),
-                                    tooltip: 'Panduan Kasir & Shift',
-                                    onPressed: () =>
-                                        _startCashierSpotlightTour(force: true),
-                                  ),
-                                ],
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
-                            ),
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-                              child: Align(
-                                alignment: Alignment.centerLeft,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 5,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: hasActiveShift
-                                        ? const Color(0xFFECFDF5)
-                                        : const Color(0xFFF8FAFC),
-                                    borderRadius: BorderRadius.circular(8),
-                                    border: Border.all(
+                              ScreenTourManager.buildHelpActionButton(
+                                key: const Key('cashier_tour_help_button'),
+                                tooltip: 'Panduan Kasir & Shift',
+                                onPressed: () =>
+                                    _startCashierSpotlightTour(force: true),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: hasActiveShift
+                                    ? const Color(0xFFECFDF5)
+                                    : const Color(0xFFF8FAFC),
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(
+                                  color: hasActiveShift
+                                      ? const Color(0xFFA7F3D0)
+                                      : const Color(0xFFE2E8F0),
+                                  width: 1,
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Container(
+                                    width: 8,
+                                    height: 8,
+                                    decoration: BoxDecoration(
                                       color: hasActiveShift
-                                          ? const Color(0xFFA7F3D0)
-                                          : const Color(0xFFE2E8F0),
-                                      width: 1,
+                                          ? const Color(0xFF10B981)
+                                          : const Color(0xFF94A3B8),
+                                      shape: BoxShape.circle,
                                     ),
                                   ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Container(
-                                        width: 8,
-                                        height: 8,
-                                        decoration: BoxDecoration(
-                                          color: hasActiveShift
-                                              ? const Color(0xFF10B981)
-                                              : const Color(0xFF94A3B8),
-                                          shape: BoxShape.circle,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 7),
-                                      Flexible(
-                                        child: Text(
-                                          hasActiveShift
-                                              ? 'Shift #${effectiveShift['shift_number'] ?? effectiveShift['id']} • Aktif'
-                                              : 'Shift Ditutup',
-                                          style: TextStyle(
-                                            fontSize: 11.5,
-                                            fontWeight: FontWeight.w600,
-                                            color: hasActiveShift
-                                                ? const Color(0xFF047857)
+                                  const SizedBox(width: 7),
+                                  Flexible(
+                                    child: Text(
+                                      hasActiveShift
+                                          ? 'Shift #${effectiveShift['shift_number'] ?? effectiveShift['id']} • Aktif'
+                                          : 'Shift Ditutup',
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: hasActiveShift
+                                            ? const Color(0xFF047857)
                                                 : const Color(0xFF64748B),
                                             fontFeatures: const [
                                               FontFeature.tabularFigures(),
@@ -795,9 +795,12 @@ class _CashierShiftViewState extends ConsumerState<CashierShiftView> {
                             ],
                           ],
                         ),
-                      ),
+                      );
 
-                      // 2. CLEAN DRAWER RECONCILIATION CARD
+                  // 2. CLEAN DRAWER RECONCILIATION CARD
+                  final reconciliationColumn = Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
                       const ReportSectionHeader(
                         title: 'Rekonsiliasi Kas Laci & Beban',
                       ),
@@ -1110,60 +1113,89 @@ class _CashierShiftViewState extends ConsumerState<CashierShiftView> {
                                 ],
                               ),
                       ),
+                    ],
+                  );
 
-                      // 3. CASH EXPENSE & OPEN-SHIFT ACTIONS
-                      if (hasActiveShift || !shiftEnforced) ...[
-                        const SizedBox(height: 16),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                          child: SizedBox(
-                            key: _expenseActionSpotlightKey,
-                            height: 46,
-                            width: double.infinity,
-                            child: OutlinedButton(
-                              style: OutlinedButton.styleFrom(
-                                backgroundColor: Colors.white,
-                                foregroundColor: const Color(0xFF0F172A),
-                                side: const BorderSide(
-                                  color: Color(0xFFE2E8F0),
-                                  width: 1,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
+                  // 3. CASH EXPENSE & OPEN-SHIFT ACTIONS
+                  final shiftActionsWidgets = <Widget>[
+                    if (hasActiveShift || !shiftEnforced) ...[
+                      const SizedBox(height: 16),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: SizedBox(
+                          key: _expenseActionSpotlightKey,
+                          height: 46,
+                          width: double.infinity,
+                          child: OutlinedButton(
+                            style: OutlinedButton.styleFrom(
+                              backgroundColor: Colors.white,
+                              foregroundColor: const Color(0xFF0F172A),
+                              side: const BorderSide(
+                                color: Color(0xFFE2E8F0),
+                                width: 1,
                               ),
-                              onPressed: () =>
-                                  _openAddExpenseModal(context, effBranch),
-                              child: const Text(
-                                '+ Catat Kas Keluar',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 13.5,
-                                ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                            onPressed: () =>
+                                _openAddExpenseModal(context, effBranch),
+                            child: const Text(
+                              '+ Catat Kas Keluar',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w600,
+                                fontSize: 13.5,
                               ),
                             ),
                           ),
                         ),
-                      ],
-                      if (hasActiveShift) ...[
-                        const SizedBox(height: 10),
-                        KeyedSubtree(
-                          key: _closeShiftActionSpotlightKey,
-                          child: _buildOpenShiftBottomActions(
-                            context: context,
-                            data: data,
-                            effectiveShift: effectiveShift,
-                            expectedCash: expectedCash,
-                            branchId: effBranch,
-                            isBlindClose: isBlindClose,
-                          ),
+                      ),
+                    ],
+                    if (hasActiveShift) ...[
+                      const SizedBox(height: 10),
+                      KeyedSubtree(
+                        key: _closeShiftActionSpotlightKey,
+                        child: _buildOpenShiftBottomActions(
+                          context: context,
+                          data: data,
+                          effectiveShift: effectiveShift,
+                          expectedCash: expectedCash,
+                          branchId: effBranch,
+                          isBlindClose: isBlindClose,
                         ),
-                      ],
+                      ),
+                    ],
+                  ];
+
+                  if (context.isWide) {
+                    return ResponsiveSplitView(
+                      breakpoint: AppBreakpoints.wide,
+                      leftFlex: 100,
+                      rightFlex: 115,
+                      gap: 8,
+                      left: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          shiftSessionCard,
+                          ...shiftActionsWidgets,
+                        ],
+                      ),
+                      right: reconciliationColumn,
+                    );
+                  }
+
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      shiftSessionCard,
+                      reconciliationColumn,
+                      ...shiftActionsWidgets,
                     ],
                   );
                 },
               ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

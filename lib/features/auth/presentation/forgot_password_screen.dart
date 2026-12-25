@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/network/api_client.dart';
-import '../../../core/theme/app_text_styles.dart';
 import '../../../shared/widgets/airy_settings_widgets.dart';
 import '../providers/auth_repository_provider.dart';
 
@@ -39,9 +38,11 @@ class ForgotPasswordScreen extends ConsumerStatefulWidget {
 
 class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
   static final _emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+  static const _stepTitles = ['Lupa Sandi', 'Verifikasi', 'Sandi Baru'];
 
   late final TextEditingController _emailController;
   final _otpController = TextEditingController();
+  final _otpFocusNode = FocusNode();
   final _newPasswordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
 
@@ -52,7 +53,6 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
   bool _obscureNewPassword = true;
   bool _obscureConfirmPassword = true;
   String? _errorMessage;
-  String? _infoMessage;
 
   Timer? _cooldownTimer;
   int _cooldownRemaining = 0;
@@ -61,11 +61,18 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
   void initState() {
     super.initState();
     _emailController = TextEditingController(text: widget.initialEmail.trim());
+    _otpFocusNode.addListener(_onOtpFocusChanged);
+  }
+
+  void _onOtpFocusChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
     _cooldownTimer?.cancel();
+    _otpFocusNode.removeListener(_onOtpFocusChanged);
+    _otpFocusNode.dispose();
     _emailController.dispose();
     _otpController.dispose();
     _newPasswordController.dispose();
@@ -90,6 +97,12 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
     });
   }
 
+  String _formatCountdown(int seconds) {
+    final m = (seconds ~/ 60).toString().padLeft(2, '0');
+    final s = (seconds % 60).toString().padLeft(2, '0');
+    return '$m:$s';
+  }
+
   Future<void> _submitEmail({bool isResend = false}) async {
     if (_isSubmitting) return;
     final email = (isResend ? _submittedEmail : _emailController.text).trim();
@@ -105,12 +118,11 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
 
     try {
       final repo = ref.read(authRepositoryProvider);
-      final message = await repo.requestPasswordResetOtp(email);
+      await repo.requestPasswordResetOtp(email);
       if (!mounted) return;
       setState(() {
         _submittedEmail = email;
         _emailController.text = email;
-        _infoMessage = message;
         if (!isResend) {
           _otpController.clear();
           _resetToken = null;
@@ -222,45 +234,110 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
     });
   }
 
-  Widget _buildStepIndicator() {
-    const labels = ['Email', 'OTP', 'Sandi Baru'];
-    return Row(
-      children: List.generate(labels.length, (index) {
-        final isActive = index == _step;
-        final isDone = index < _step;
-        return Expanded(
-          child: Padding(
-            padding: EdgeInsets.only(right: index < labels.length - 1 ? 8 : 0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+  void _handleBack() {
+    if (_isSubmitting) return;
+    if (_step == 0) {
+      Navigator.of(context).maybePop();
+      return;
+    }
+    if (_step == 1) {
+      _backToEditEmail();
+      return;
+    }
+    // Clear the consumed OTP and reset token so a spent code cannot be resubmitted.
+    _otpController.clear();
+    setState(() {
+      _step = 1;
+      _resetToken = null;
+      _errorMessage = null;
+    });
+  }
+
+  InputDecoration _forgotInputDecoration({
+    required String hintText,
+    Widget? prefixIcon,
+    Widget? suffixIcon,
+  }) {
+    return airyInputDecoration(
+      hintText: hintText,
+      enabled: !_isSubmitting,
+      prefixIcon: prefixIcon,
+      suffixIcon: suffixIcon,
+    ).copyWith(
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: AppColors.accent, width: 1.5),
+      ),
+    );
+  }
+
+  Widget _buildTopHeader() {
+    final progress = (_step + 1) / 3;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 10),
+      child: Column(
+        children: [
+          SizedBox(
+            height: 36,
+            child: Stack(
+              alignment: Alignment.center,
               children: [
-                Container(
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: (isActive || isDone)
-                        ? AppColors.accent
-                        : AppColors.hairlineBorder,
-                    borderRadius: BorderRadius.circular(999),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: IconButton(
+                    key: const Key('forgot_back_button'),
+                    onPressed: _isSubmitting ? null : _handleBack,
+                    icon: const Icon(
+                      Icons.arrow_back_rounded,
+                      size: 21,
+                      color: AppColors.inkPrimary,
+                    ),
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 36,
+                      minHeight: 36,
+                    ),
+                    tooltip: 'Kembali',
                   ),
                 ),
-                const SizedBox(height: 6),
                 Text(
-                  '${index + 1}. ${labels[index]}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
-                    color: isActive
-                        ? AppColors.accent
-                        : (isDone ? AppColors.inkPrimary : AppColors.inkMuted),
+                  _stepTitles[_step],
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.24,
+                    color: AppColors.inkPrimary,
                   ),
                 ),
               ],
             ),
           ),
-        );
-      }),
+          const SizedBox(height: 12),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: Container(
+              height: 4,
+              width: double.infinity,
+              color: AppColors.borderSubtle,
+              child: LayoutBuilder(
+                builder: (context, constraints) => Align(
+                  alignment: Alignment.centerLeft,
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 250),
+                    curve: Curves.easeOutCubic,
+                    width: constraints.maxWidth * progress,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppColors.accent,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -268,12 +345,12 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
     if (_errorMessage == null) return const SizedBox.shrink();
     return Container(
       key: const Key('forgot_error_banner'),
-      margin: const EdgeInsets.only(bottom: 16),
+      margin: const EdgeInsets.only(bottom: 14),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: AppColors.dangerLight,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.danger.withValues(alpha: 0.3)),
+        border: Border.all(color: const Color(0xFFFECACA)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -314,8 +391,8 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
         key: key,
         onPressed: _isSubmitting ? null : onPressed,
         style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.accent,
-          disabledBackgroundColor: AppColors.accent.withValues(alpha: 0.55),
+          backgroundColor: AppColors.inkPrimary,
+          disabledBackgroundColor: AppColors.inkPrimary.withValues(alpha: 0.55),
           foregroundColor: AppColors.canvas,
           elevation: 0,
           minimumSize: const Size(double.infinity, 48),
@@ -336,9 +413,101 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
                 label,
                 style: const TextStyle(
                   fontSize: 15,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
+      ),
+    );
+  }
+
+  Widget _buildOtpBoxes() {
+    final code = _otpController.text;
+    final hasFocus = _otpFocusNode.hasFocus;
+    final activeIndex = code.length.clamp(0, 5);
+
+    return GestureDetector(
+      onTap: () {
+        if (!_isSubmitting) {
+          _otpFocusNode.requestFocus();
+        }
+      },
+      child: SizedBox(
+        height: 54,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            // Single real TextField preserves native 6-digit autofill, paste, and backspace.
+            Positioned.fill(
+              child: Opacity(
+                opacity: 0.01,
+                child: TextField(
+                  key: const Key('forgot_otp_field'),
+                  controller: _otpController,
+                  focusNode: _otpFocusNode,
+                  enabled: !_isSubmitting,
+                  keyboardType: TextInputType.number,
+                  maxLength: 6,
+                  autofillHints: const [AutofillHints.oneTimeCode],
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  textInputAction: TextInputAction.done,
+                  enableInteractiveSelection: false,
+                  showCursor: false,
+                  decoration: const InputDecoration(
+                    counterText: '',
+                    border: InputBorder.none,
+                  ),
+                  onChanged: (_) {
+                    setState(() {
+                      if (_errorMessage != null) _errorMessage = null;
+                    });
+                  },
+                  onSubmitted: (_) => _submitOtp(),
+                ),
+              ),
+            ),
+            IgnorePointer(
+              child: Row(
+                children: List.generate(6, (index) {
+                  final char = index < code.length ? code[index] : '';
+                  final isFilled = char.isNotEmpty;
+                  final isFocusedCell = hasFocus && index == activeIndex;
+                  final isHighlighted = isFilled || isFocusedCell;
+                  return Expanded(
+                    child: Padding(
+                      padding: EdgeInsets.only(right: index < 5 ? 8 : 0),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 140),
+                        height: 52,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: isHighlighted
+                              ? AppColors.canvas
+                              : AppColors.surface,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: isHighlighted
+                                ? AppColors.accent
+                                : AppColors.hairlineBorder,
+                            width: 1.5,
+                          ),
+                        ),
+                        child: Text(
+                          char,
+                          style: const TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.inkPrimary,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                }),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -348,25 +517,25 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const Text(
-          'Atur Ulang Kata Sandi',
+          'Atur Ulang\nKata Sandi',
           style: TextStyle(
-            fontSize: 20,
+            fontSize: 28,
             fontWeight: FontWeight.w800,
+            height: 1.22,
+            letterSpacing: -0.7,
             color: AppColors.inkPrimary,
-            letterSpacing: -0.3,
           ),
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 10),
         const Text(
           'Masukkan alamat email terdaftar untuk menerima kode OTP 6 digit.',
           style: TextStyle(
-            fontSize: 13.5,
+            fontSize: 14.5,
             height: 1.5,
             color: AppColors.inkSecondary,
           ),
         ),
-        const SizedBox(height: 20),
-        _buildErrorBanner(),
+        const SizedBox(height: 18),
         airyFieldLabel('Email'),
         const SizedBox(height: 6),
         TextField(
@@ -385,9 +554,8 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
             color: AppColors.inkPrimary,
             fontWeight: FontWeight.w500,
           ),
-          decoration: airyInputDecoration(
+          decoration: _forgotInputDecoration(
             hintText: 'nama@usaha.com',
-            enabled: !_isSubmitting,
             prefixIcon: const Icon(
               Icons.alternate_email_rounded,
               size: 20,
@@ -395,7 +563,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
             ),
           ),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 22),
         _buildPrimaryButton(
           key: const Key('forgot_send_otp_button'),
           label: 'Kirim Kode OTP',
@@ -411,135 +579,107 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const Text(
-          'Verifikasi Kode OTP',
+          'Masukkan\nKode Verifikasi',
           style: TextStyle(
-            fontSize: 20,
+            fontSize: 28,
             fontWeight: FontWeight.w800,
+            height: 1.22,
+            letterSpacing: -0.7,
             color: AppColors.inkPrimary,
-            letterSpacing: -0.3,
           ),
         ),
-        const SizedBox(height: 10),
-        Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: AppColors.accentSoft,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: AppColors.accentBorder),
+        const SizedBox(height: 20),
+        _buildOtpBoxes(),
+        const SizedBox(height: 18),
+        Text(
+          _formatCountdown(_cooldownRemaining),
+          key: const Key('forgot_otp_timer'),
+          style: const TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w700,
+            color: AppColors.accent,
+            fontFeatures: [FontFeature.tabularFigures()],
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        ),
+        const SizedBox(height: 18),
+        Text.rich(
+          TextSpan(
+            style: const TextStyle(
+              fontSize: 13.5,
+              height: 1.55,
+              color: AppColors.inkSecondary,
+            ),
             children: [
-              Text(
-                _infoMessage ??
-                    'Kode verifikasi 6 digit telah dikirim jika email terdaftar.',
+              const TextSpan(
+                text: 'Jika email ',
+              ),
+              TextSpan(
+                text: _submittedEmail,
                 style: const TextStyle(
-                  fontSize: 13,
-                  height: 1.45,
+                  fontWeight: FontWeight.w700,
                   color: AppColors.inkPrimary,
                 ),
               ),
-              const SizedBox(height: 6),
-              const Text(
-                'Periksa kotak masuk (Inbox) dan folder Spam Anda. Kode berlaku selama 10 menit.',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  height: 1.4,
-                  color: AppColors.inkSecondary,
-                ),
+              const TextSpan(
+                text:
+                    ' terdaftar dengan kata sandi, kode verifikasi telah dikirim. '
+                    'Periksa inbox atau folder Spam, pastikan alamat email tidak salah ketik, '
+                    'atau gunakan Masuk dengan Google jika akun Anda tertaut Google. ',
               ),
-              const SizedBox(height: 8),
-              Wrap(
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 8,
-                runSpacing: 4,
-                children: [
-                  Text(
-                    _submittedEmail,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.inkPrimary,
+              WidgetSpan(
+                alignment: PlaceholderAlignment.baseline,
+                baseline: TextBaseline.alphabetic,
+                child: InkWell(
+                  key: const Key('forgot_edit_email_button'),
+                  onTap: _backToEditEmail,
+                  child: const Text(
+                    'Ubah email',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.accent,
+                      decoration: TextDecoration.underline,
+                      decorationColor: AppColors.accent,
                     ),
                   ),
-                  InkWell(
-                    key: const Key('forgot_edit_email_button'),
-                    borderRadius: BorderRadius.circular(6),
-                    onTap: _backToEditEmail,
-                    child: const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                      child: Text(
-                        'Ubah email',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.accent,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
+                ),
               ),
             ],
           ),
         ),
         const SizedBox(height: 18),
-        _buildErrorBanner(),
-        airyFieldLabel('Kode OTP 6 Digit'),
-        const SizedBox(height: 6),
-        TextField(
-          key: const Key('forgot_otp_field'),
-          controller: _otpController,
-          enabled: !_isSubmitting,
-          keyboardType: TextInputType.number,
-          maxLength: 6,
-          autofillHints: const [AutofillHints.oneTimeCode],
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          textAlign: TextAlign.center,
-          textInputAction: TextInputAction.done,
-          onChanged: (_) {
-            if (_errorMessage != null) setState(() => _errorMessage = null);
-          },
-          onSubmitted: (_) => _submitOtp(),
-          style: const TextStyle(
-            fontSize: 24,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 10,
-            color: AppColors.inkPrimary,
-            fontFeatures: [FontFeature.tabularFigures()],
-          ),
-          decoration: airyInputDecoration(
-            hintText: '000000',
-            enabled: !_isSubmitting,
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 14,
-              vertical: 14,
-            ),
-          ).copyWith(counterText: ''),
-        ),
-        const SizedBox(height: 18),
-        _buildPrimaryButton(
-          key: const Key('forgot_verify_otp_button'),
-          label: 'Verifikasi Kode',
-          onPressed: _submitOtp,
-        ),
-        const SizedBox(height: 12),
-        Center(
+        Align(
+          alignment: Alignment.centerLeft,
           child: TextButton(
             key: const Key('forgot_resend_otp_button'),
             onPressed: canResend ? () => _submitEmail(isResend: true) : null,
+            style: TextButton.styleFrom(
+              padding: EdgeInsets.zero,
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
             child: Text(
               _cooldownRemaining > 0
-                  ? 'Kirim Ulang Kode (${_cooldownRemaining}d)'
-                  : 'Kirim Ulang Kode',
+                  ? 'Belum menerima kode? Kirim ulang (${_cooldownRemaining}d)'
+                  : 'Belum menerima kode? Kirim ulang',
               style: TextStyle(
                 fontSize: 13.5,
                 fontWeight: FontWeight.w600,
                 color: canResend ? AppColors.accent : AppColors.inkMuted,
+                decoration: canResend
+                    ? TextDecoration.underline
+                    : TextDecoration.none,
+                decorationColor: AppColors.accent,
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
           ),
+        ),
+        const SizedBox(height: 22),
+        _buildPrimaryButton(
+          key: const Key('forgot_verify_otp_button'),
+          label: 'Verifikasi Kode',
+          onPressed: _submitOtp,
         ),
       ],
     );
@@ -550,25 +690,25 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const Text(
-          'Buat Kata Sandi Baru',
+          'Buat Kata\nSandi Baru',
           style: TextStyle(
-            fontSize: 20,
+            fontSize: 28,
             fontWeight: FontWeight.w800,
+            height: 1.22,
+            letterSpacing: -0.7,
             color: AppColors.inkPrimary,
-            letterSpacing: -0.3,
           ),
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 10),
         const Text(
           'Gunakan minimal 8 karakter yang sulit ditebak. Semua sesi login sebelumnya akan otomatis keluar.',
           style: TextStyle(
-            fontSize: 13.5,
+            fontSize: 14.5,
             height: 1.5,
             color: AppColors.inkSecondary,
           ),
         ),
-        const SizedBox(height: 20),
-        _buildErrorBanner(),
+        const SizedBox(height: 18),
         airyFieldLabel('Kata Sandi Baru'),
         const SizedBox(height: 6),
         TextField(
@@ -586,9 +726,8 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
             color: AppColors.inkPrimary,
             fontWeight: FontWeight.w500,
           ),
-          decoration: airyInputDecoration(
+          decoration: _forgotInputDecoration(
             hintText: 'Minimal 8 karakter',
-            enabled: !_isSubmitting,
             prefixIcon: const Icon(
               Icons.lock_outline_rounded,
               size: 20,
@@ -608,7 +747,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
             ),
           ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 18),
         airyFieldLabel('Konfirmasi Kata Sandi'),
         const SizedBox(height: 6),
         TextField(
@@ -627,9 +766,8 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
             color: AppColors.inkPrimary,
             fontWeight: FontWeight.w500,
           ),
-          decoration: airyInputDecoration(
+          decoration: _forgotInputDecoration(
             hintText: 'Ulangi kata sandi baru',
-            enabled: !_isSubmitting,
             prefixIcon: const Icon(
               Icons.lock_outline_rounded,
               size: 20,
@@ -662,43 +800,42 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.dark,
-      child: Scaffold(
-        backgroundColor: AppColors.canvas,
-        appBar: AppBar(
+    return PopScope(
+      canPop: _step == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _step > 0) {
+          _handleBack();
+        }
+      },
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.dark,
+        child: Scaffold(
           backgroundColor: AppColors.canvas,
-          foregroundColor: AppColors.inkPrimary,
-          elevation: 0,
-          scrolledUnderElevation: 0,
-          surfaceTintColor: Colors.transparent,
-          title: const Text('Lupa Sandi', style: AppTextStyles.pageHeader),
-        ),
-        body: SafeArea(
-          child: LayoutBuilder(
-            builder: (context, constraints) => SingleChildScrollView(
+          body: SafeArea(
+            child: Center(
               child: ConstrainedBox(
-                constraints: BoxConstraints(minHeight: constraints.maxHeight),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 440),
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _buildStepIndicator(),
-                          const SizedBox(height: 24),
-                          if (_step == 0)
-                            _buildEmailStep()
-                          else if (_step == 1)
-                            _buildOtpStep()
-                          else
-                            _buildPasswordStep(),
-                        ],
+                constraints: const BoxConstraints(maxWidth: 430),
+                child: Column(
+                  children: [
+                    _buildTopHeader(),
+                    Expanded(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(24, 18, 24, 32),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _buildErrorBanner(),
+                            if (_step == 0)
+                              _buildEmailStep()
+                            else if (_step == 1)
+                              _buildOtpStep()
+                            else
+                              _buildPasswordStep(),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
+                  ],
                 ),
               ),
             ),

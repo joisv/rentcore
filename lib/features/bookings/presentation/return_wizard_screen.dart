@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/network/api_client.dart';
 import '../../../shared/widgets/rentcore_app_bar.dart';
+import '../../../shared/widgets/responsive_layout.dart';
 import '../../../core/utils/collateral_helper.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/date_formatter.dart';
@@ -383,6 +384,46 @@ class _ReturnWizardScreenState extends ConsumerState<ReturnWizardScreen> {
     return int.tryParse(raw?.toString() ?? '');
   }
 
+  String _resolveUnitSummary(Map<String, dynamic> booking) {
+    final items = (booking['items'] as List?) ?? const [];
+    Map? primaryItem;
+    for (final it in items) {
+      if (it is Map) {
+        final type = it['item_type']?.toString().toLowerCase();
+        final asset = it['asset'] as Map?;
+        final model = (asset?['model'] as Map?) ?? (it['asset_model'] as Map?);
+        final isAddon =
+            type == 'addon' || model?['is_addon'] == true || model?['is_addon'] == 1;
+        if (!isAddon) {
+          primaryItem = it;
+          break;
+        }
+      }
+    }
+    primaryItem ??= items.isNotEmpty && items.first is Map ? items.first as Map : null;
+    final asset = (booking['primary_asset'] as Map?) ??
+        (booking['active_asset'] as Map?) ??
+        (booking['asset_unit'] as Map?) ??
+        (booking['asset'] as Map?) ??
+        (primaryItem?['asset'] as Map?);
+    final model = (asset?['model'] as Map?) ??
+        (booking['asset_model'] as Map?) ??
+        (primaryItem?['asset_model'] as Map?);
+    final name = (model?['name'] ??
+            primaryItem?['asset_name'] ??
+            booking['unit_name'] ??
+            '')
+        .toString()
+        .trim();
+    final code = (asset?['asset_code'] ??
+            primaryItem?['asset_code'] ??
+            booking['asset_code'] ??
+            '')
+        .toString()
+        .trim();
+    return [if (name.isNotEmpty) name, if (code.isNotEmpty) code].join(' • ');
+  }
+
   String _formatOverdueDuration(int minutes) {
     final hours = minutes ~/ 60;
     final mins = minutes % 60;
@@ -437,6 +478,8 @@ class _ReturnWizardScreenState extends ConsumerState<ReturnWizardScreen> {
           )
         : '';
 
+    final unitSummary = _resolveUnitSummary(booking);
+
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
@@ -468,24 +511,38 @@ class _ReturnWizardScreenState extends ConsumerState<ReturnWizardScreen> {
           ),
         ),
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.only(bottom: 24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Streamlined Customer & Collateral Summary
+      body: Builder(
+        builder: (context) {
+          final isWide = context.isWide;
+          final isTablet = context.isTablet;
+
+          Widget wrapCardIfWide(Widget child) {
+            if (!isWide) return child;
+            return Container(
+              margin: const EdgeInsets.only(bottom: 16),
+              decoration: BoxDecoration(
+                color: AppColors.canvas,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: AppColors.hairlineBorder),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: child,
+            );
+          }
+
+          final summarySection = wrapCardIfWide(
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    'RINGKASAN PENYEWA & JAMINAN',
+                    'RINGKASAN SEWA',
                     style: TextStyle(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w600,
                       letterSpacing: 0.5,
-                      color: Color(0xFF94A3B8),
+                      color: AppColors.inkMuted,
                     ),
                   ),
                   const SizedBox(height: 10),
@@ -496,7 +553,7 @@ class _ReturnWizardScreenState extends ConsumerState<ReturnWizardScreen> {
                         'Penyewa',
                         style: TextStyle(
                           fontSize: 13.5,
-                          color: Color(0xFF64748B),
+                          color: AppColors.inkMuted,
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -506,7 +563,7 @@ class _ReturnWizardScreenState extends ConsumerState<ReturnWizardScreen> {
                           style: const TextStyle(
                             fontSize: 13.5,
                             fontWeight: FontWeight.w600,
-                            color: Color(0xFF0F172A),
+                            color: AppColors.inkPrimary,
                           ),
                           textAlign: TextAlign.end,
                           maxLines: 1,
@@ -515,26 +572,27 @@ class _ReturnWizardScreenState extends ConsumerState<ReturnWizardScreen> {
                       ),
                     ],
                   ),
-                  if (showCollateral) ...[
+                  if (unitSummary.isNotEmpty) ...[
                     const SizedBox(height: 8),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         const Text(
-                          'Jaminan',
+                          'Unit',
                           style: TextStyle(
                             fontSize: 13.5,
-                            color: Color(0xFF64748B),
+                            color: AppColors.inkMuted,
                           ),
                         ),
                         const SizedBox(width: 12),
                         Flexible(
                           child: Text(
-                            'Jaminan: $collateralSummary',
+                            unitSummary,
                             style: const TextStyle(
                               fontSize: 13.5,
-                              fontWeight: FontWeight.w500,
-                              color: Color(0xFF0F172A),
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.inkPrimary,
+                              fontFeatures: [FontFeature.tabularFigures()],
                             ),
                             textAlign: TextAlign.end,
                             maxLines: 1,
@@ -544,35 +602,44 @@ class _ReturnWizardScreenState extends ConsumerState<ReturnWizardScreen> {
                       ],
                     ),
                   ],
-                ],
-              ),
-            ),
-            const Divider(height: 1, thickness: 1, color: Color(0xFFF1F5F9)),
-
-            // Return Timestamps & Overtime Summary
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'WAKTU PENGEMBALIAN',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 0.5,
-                      color: Color(0xFF94A3B8),
+                  if (showCollateral) ...[
+                    const SizedBox(height: 8),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          'Jaminan',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            color: AppColors.inkMuted,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Flexible(
+                          child: Text(
+                            collateralSummary,
+                            style: const TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w500,
+                              color: AppColors.inkPrimary,
+                            ),
+                            textAlign: TextAlign.end,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 10),
+                  ],
+                  const SizedBox(height: 8),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       const Text(
-                        'Jadwal Selesai Sewa',
+                        'Jadwal Kembali',
                         style: TextStyle(
                           fontSize: 13.5,
-                          color: Color(0xFF64748B),
+                          color: AppColors.inkMuted,
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -582,7 +649,7 @@ class _ReturnWizardScreenState extends ConsumerState<ReturnWizardScreen> {
                           style: const TextStyle(
                             fontWeight: FontWeight.w600,
                             fontSize: 13.5,
-                            color: Color(0xFF0F172A),
+                            color: AppColors.inkPrimary,
                             fontFeatures: [FontFeature.tabularFigures()],
                           ),
                           textAlign: TextAlign.end,
@@ -595,10 +662,10 @@ class _ReturnWizardScreenState extends ConsumerState<ReturnWizardScreen> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       const Text(
-                        'Waktu Fisik Kembali',
+                        'Waktu Aktual',
                         style: TextStyle(
                           fontSize: 13.5,
-                          color: Color(0xFF64748B),
+                          color: AppColors.inkMuted,
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -608,7 +675,7 @@ class _ReturnWizardScreenState extends ConsumerState<ReturnWizardScreen> {
                           style: const TextStyle(
                             fontWeight: FontWeight.w600,
                             fontSize: 13.5,
-                            color: Color(0xFF0F172A),
+                            color: AppColors.inkPrimary,
                             fontFeatures: [FontFeature.tabularFigures()],
                           ),
                           textAlign: TextAlign.end,
@@ -630,7 +697,7 @@ class _ReturnWizardScreenState extends ConsumerState<ReturnWizardScreen> {
                               fontSize: 13,
                               fontWeight: FontWeight.w600,
                               color: isLateBeyondGrace
-                                  ? const Color(0xFFDC2626)
+                                  ? AppColors.danger
                                   : const Color(0xFFB45309),
                             ),
                           ),
@@ -643,8 +710,8 @@ class _ReturnWizardScreenState extends ConsumerState<ReturnWizardScreen> {
                             fontWeight: FontWeight.w700,
                             fontFeatures: const [FontFeature.tabularFigures()],
                             color: isLateBeyondGrace
-                                ? const Color(0xFFDC2626)
-                                : const Color(0xFF059669),
+                                ? AppColors.danger
+                                : AppColors.success,
                           ),
                         ),
                       ],
@@ -653,52 +720,59 @@ class _ReturnWizardScreenState extends ConsumerState<ReturnWizardScreen> {
                 ],
               ),
             ),
-            const Divider(height: 1, thickness: 1, color: Color(0xFFF1F5F9)),
+          );
 
-            // Conditional Account Clearance Section (Rendered ONLY for smartphones: iOS & Android)
-            if (_isSmartphone)
-              ReturnAccountClearanceSection(
-                accountCleared: _accountCleared,
-                isQuarantined: _isQuarantined,
-                onAccountClearedChanged: (val) => setState(() {
-                  _accountCleared = val;
-                  if (val) _isQuarantined = false;
-                }),
-                onToggleQuarantine: () => setState(() {
-                  _isQuarantined = !_isQuarantined;
-                  if (_isQuarantined) _accountCleared = false;
-                }),
-              ),
-
-            // Physical Condition Checklist & Grade Selector
-            ReturnConditionChecklistSection(
-              conditionGrade: _conditionGrade,
-              checklistDefs: _checklistDefs,
-              checklistStates: _checklistStates,
-              onGradeChanged: (grade) => setState(() => _conditionGrade = grade),
-              onChecklistItemChanged: (key, value) =>
-                  setState(() => _checklistStates[key] = value),
+          final inspectionSection = wrapCardIfWide(
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (_isSmartphone)
+                  ReturnAccountClearanceSection(
+                    accountCleared: _accountCleared,
+                    isQuarantined: _isQuarantined,
+                    onAccountClearedChanged: (val) => setState(() {
+                      _accountCleared = val;
+                      if (val) _isQuarantined = false;
+                    }),
+                    onToggleQuarantine: () => setState(() {
+                      _isQuarantined = !_isQuarantined;
+                      if (_isQuarantined) _accountCleared = false;
+                    }),
+                  ),
+                ReturnConditionChecklistSection(
+                  conditionGrade: _conditionGrade,
+                  checklistDefs: _checklistDefs,
+                  checklistStates: _checklistStates,
+                  onGradeChanged: (grade) =>
+                      setState(() => _conditionGrade = grade),
+                  onChecklistItemChanged: (key, value) =>
+                      setState(() => _checklistStates[key] = value),
+                ),
+              ],
             ),
-            const Divider(height: 1, thickness: 1, color: Color(0xFFF1F5F9)),
+          );
 
-            if (_hasAddons)
-              ReturnAddonChecklistSection(
-                addonItems: _addonItems,
-                checkedAddonKeys: _checkedAddonKeys,
-                allAddonsChecked: _allAddonsChecked,
-                onCheckAll: () => setState(() {
-                  _checkedAddonKeys.addAll(_addonItems.map((a) => a.key));
-                }),
-                onToggleAddon: (key, checked) => setState(() {
-                  if (checked) {
-                    _checkedAddonKeys.add(key);
-                  } else {
-                    _checkedAddonKeys.remove(key);
-                  }
-                }),
-              ),
+          final addonSection = _hasAddons
+              ? wrapCardIfWide(
+                  ReturnAddonChecklistSection(
+                    addonItems: _addonItems,
+                    checkedAddonKeys: _checkedAddonKeys,
+                    allAddonsChecked: _allAddonsChecked,
+                    onCheckAll: () => setState(() {
+                      _checkedAddonKeys.addAll(_addonItems.map((a) => a.key));
+                    }),
+                    onToggleAddon: (key, checked) => setState(() {
+                      if (checked) {
+                        _checkedAddonKeys.add(key);
+                      } else {
+                        _checkedAddonKeys.remove(key);
+                      }
+                    }),
+                  ),
+                )
+              : null;
 
-            // Staff Notes / Quarantine Follow-Up (Flat #F8FAFC Input + External Label)
+          final notesSection = wrapCardIfWide(
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
               child: Column(
@@ -719,10 +793,11 @@ class _ReturnWizardScreenState extends ConsumerState<ReturnWizardScreen> {
                   const SizedBox(height: 8),
                   TextFormField(
                     controller: _staffNotesController,
+                    minLines: 1,
                     maxLines: 3,
                     style: const TextStyle(
-                      fontSize: 14,
-                      color: Color(0xFF0F172A),
+                      fontSize: 13.5,
+                      color: AppColors.inkPrimary,
                     ),
                     decoration: InputDecoration(
                       hintText: _isQuarantined
@@ -730,13 +805,13 @@ class _ReturnWizardScreenState extends ConsumerState<ReturnWizardScreen> {
                           : 'Catatan kondisi tambahan atau pesan pengembalian...',
                       hintStyle: const TextStyle(
                         fontSize: 13.5,
-                        color: Color(0xFF94A3B8),
+                        color: AppColors.inkMuted,
                       ),
                       filled: true,
-                      fillColor: const Color(0xFFF8FAFC),
+                      fillColor: AppColors.surface,
                       contentPadding: const EdgeInsets.symmetric(
                         horizontal: 14,
-                        vertical: 12,
+                        vertical: 11,
                       ),
                       enabledBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
@@ -757,49 +832,106 @@ class _ReturnWizardScreenState extends ConsumerState<ReturnWizardScreen> {
                 ],
               ),
             ),
+          );
 
-            // Penalty Payment Section (Rendered when calculatedPenalty > 0)
-            if (calculatedPenalty > 0)
-              ReturnPenaltySection(
-                endAt: endAt,
-                now: now,
-                lateMinutes: lateMinutes,
-                formattedOverdueDuration: _formatOverdueDuration(lateMinutes),
-                hourlyLateRate: hourlyLateRate,
-                rateSourceLabel: rateSourceLabel,
-                breakdownFormulaText: breakdownFormulaText,
-                gracePeriodMinutes: gracePeriodMinutes,
-                graceMode: graceMode,
-                wasCapped: wasCapped,
-                dailyRateCap: dailyRateCap,
-                calculatedPenalty: calculatedPenalty,
-                penaltyAmount: penaltyAmount,
-                waivedAmount: waivedAmount,
-                canWaiveLateFee: canWaiveLateFee,
-                enableWaiver: _enableWaiver,
-                payPenaltyNow: _payPenaltyNow,
-                waiverAmountController: _waiverAmountController,
-                waiverReasonController: _waiverReasonController,
-                onToggleWaiver: () => setState(() {
-                  _enableWaiver = !_enableWaiver;
-                  if (!_enableWaiver) {
-                    _waiverAmountController.clear();
-                    _waiverReasonController.clear();
-                  }
-                }),
-                onWaiverChanged: () => setState(() {}),
-                onFullWaive: () => setState(() {
-                  _waiverAmountController.text =
-                      calculatedPenalty.toInt().toString();
-                }),
-                onSelectWaiverPreset: (label) => setState(() {
-                  _waiverReasonController.text = label;
-                }),
-                onPayPenaltyNowChanged: (val) =>
-                    setState(() => _payPenaltyNow = val),
-              ),
-          ],
-        ),
+          final penaltySection = calculatedPenalty > 0
+              ? wrapCardIfWide(
+                  ReturnPenaltySection(
+                    endAt: endAt,
+                    now: now,
+                    lateMinutes: lateMinutes,
+                    formattedOverdueDuration:
+                        _formatOverdueDuration(lateMinutes),
+                    hourlyLateRate: hourlyLateRate,
+                    rateSourceLabel: rateSourceLabel,
+                    breakdownFormulaText: breakdownFormulaText,
+                    gracePeriodMinutes: gracePeriodMinutes,
+                    graceMode: graceMode,
+                    wasCapped: wasCapped,
+                    dailyRateCap: dailyRateCap,
+                    calculatedPenalty: calculatedPenalty,
+                    penaltyAmount: penaltyAmount,
+                    waivedAmount: waivedAmount,
+                    canWaiveLateFee: canWaiveLateFee,
+                    enableWaiver: _enableWaiver,
+                    payPenaltyNow: _payPenaltyNow,
+                    waiverAmountController: _waiverAmountController,
+                    waiverReasonController: _waiverReasonController,
+                    onToggleWaiver: () => setState(() {
+                      _enableWaiver = !_enableWaiver;
+                      if (!_enableWaiver) {
+                        _waiverAmountController.clear();
+                        _waiverReasonController.clear();
+                      }
+                    }),
+                    onWaiverChanged: () => setState(() {}),
+                    onFullWaive: () => setState(() {
+                      _waiverAmountController.text =
+                          calculatedPenalty.toInt().toString();
+                    }),
+                    onSelectWaiverPreset: (label) => setState(() {
+                      _waiverReasonController.text = label;
+                    }),
+                    onPayPenaltyNowChanged: (val) =>
+                        setState(() => _payPenaltyNow = val),
+                  ),
+                )
+              : null;
+
+          return SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(
+              isWide ? 28 : (isTablet ? 20 : 0),
+              isWide ? 20 : 0,
+              isWide ? 28 : (isTablet ? 20 : 0),
+              24,
+            ),
+            child: ResponsiveContentBox(
+              maxWidth: 1120,
+              child: isWide
+                  ? ResponsiveSplitView(
+                      breakpoint: AppBreakpoints.wide,
+                      leftFlex: 130,
+                      rightFlex: 100,
+                      gap: 18,
+                      left: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          summarySection,
+                          inspectionSection,
+                        ],
+                      ),
+                      right: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          ?addonSection,
+                          notesSection,
+                          ?penaltySection,
+                        ],
+                      ),
+                    )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        summarySection,
+                        const Divider(
+                          height: 1,
+                          thickness: 1,
+                          color: AppColors.borderSubtle,
+                        ),
+                        inspectionSection,
+                        const Divider(
+                          height: 1,
+                          thickness: 1,
+                          color: Color(0xFFF1F5F9),
+                        ),
+                        ?addonSection,
+                        notesSection,
+                        ?penaltySection,
+                      ],
+                    ),
+            ),
+          );
+        },
       ),
       bottomNavigationBar: Container(
         decoration: const BoxDecoration(

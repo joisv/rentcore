@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/constants/app_colors.dart';
 import '../../../../core/utils/currency_formatter.dart';
+import '../../../../shared/widgets/unit_thumbnail.dart';
 import '../../../inventory/providers/asset_provider.dart';
 import 'direct_rental_helpers.dart';
 
@@ -55,17 +57,14 @@ class DirectRentalAddonsSection extends StatelessWidget {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 16),
-                child: Divider(height: 1, thickness: 1, color: Color(0xFFF1F5F9)),
-              ),
+              const SizedBox(height: 24),
               const Text(
-                'ADD-ON (OPSIONAL)',
+                'ADD-ON / AKSESORIS (OPSIONAL)',
                 style: TextStyle(
                   fontSize: 11.5,
                   fontWeight: FontWeight.w700,
                   letterSpacing: 0.5,
-                  color: Color(0xFF94A3B8),
+                  color: AppColors.inkMuted,
                 ),
               ),
               const SizedBox(height: 10),
@@ -74,13 +73,12 @@ class DirectRentalAddonsSection extends StatelessWidget {
                 width: double.infinity,
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
+                  color: AppColors.surface,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
                 ),
                 child: const Text(
                   'Belum ada unit add-on tersedia di cabang ini.',
-                  style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                  style: TextStyle(fontSize: 12, color: AppColors.inkMuted),
                 ),
               ),
             ],
@@ -114,53 +112,50 @@ class DirectRentalAddonsSection extends StatelessWidget {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 16),
-              child: Divider(height: 1, thickness: 1, color: Color(0xFFF1F5F9)),
-            ),
+            const SizedBox(height: 24),
             const Text(
-              'ADD-ON (OPSIONAL)',
+              'ADD-ON / AKSESORIS (OPSIONAL)',
               style: TextStyle(
                 fontSize: 11.5,
                 fontWeight: FontWeight.w700,
                 letterSpacing: 0.5,
-                color: Color(0xFF94A3B8),
+                color: AppColors.inkMuted,
               ),
             ),
             const SizedBox(height: 10),
             SizedBox(
-              height: 42,
+              height: 40,
               child: TextField(
                 key: const Key('booking_addon_search_field'),
                 controller: addonSearchController,
                 onChanged: onSearchChanged,
-                style: const TextStyle(fontSize: 13.5, color: Color(0xFF0F172A)),
+                style: const TextStyle(fontSize: 13, color: AppColors.inkPrimary),
                 decoration: InputDecoration(
-                  hintText: 'Cari add-on...',
-                  hintStyle: const TextStyle(fontSize: 13.5, color: Color(0xFF94A3B8)),
-                  prefixIcon: const Icon(Icons.search_rounded, size: 18, color: Color(0xFF64748B)),
+                  hintText: 'Cari aksesoris...',
+                  hintStyle: const TextStyle(fontSize: 13, color: Color(0xFF94A3B8)),
+                  prefixIcon: const Icon(Icons.search_rounded, size: 17, color: AppColors.inkMuted),
                   suffixIcon: addonSearchQuery.isNotEmpty
                       ? IconButton(
                           key: const Key('booking_addon_search_clear'),
-                          icon: const Icon(Icons.close_rounded, size: 18, color: Color(0xFF64748B)),
+                          icon: const Icon(Icons.close_rounded, size: 18, color: AppColors.inkMuted),
                           onPressed: onSearchCleared,
                         )
                       : null,
                   isDense: true,
                   contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                   filled: true,
-                  fillColor: const Color(0xFFF8FAFC),
+                  fillColor: AppColors.surface,
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                    borderSide: BorderSide.none,
                   ),
                   enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                    borderSide: BorderSide.none,
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: Color(0xFF0F172A), width: 1.5),
+                    borderSide: BorderSide.none,
                   ),
                 ),
               ),
@@ -171,15 +166,14 @@ class DirectRentalAddonsSection extends StatelessWidget {
                 width: double.infinity,
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
+                  color: AppColors.surface,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
                 ),
                 child: Text(
                   addonSearchQuery.isNotEmpty
                       ? 'Tidak ada add-on yang cocok dengan "$addonSearchQuery".'
                       : 'Tidak ada add-on tersedia.',
-                  style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                  style: const TextStyle(fontSize: 12, color: AppColors.inkMuted),
                 ),
               )
             else
@@ -193,6 +187,7 @@ class DirectRentalAddonsSection extends StatelessWidget {
                             : Map<String, dynamic>.from(rawAddon as Map);
                         final isSelected = selectedAddons.any((a) => a['id'] == addon['id']);
                         final model = addon['model'] as Map? ?? {};
+                        final category = model['category'] as Map?;
                         final modelName = model['name']?.toString() ?? 'Aksesoris';
                         final price = computeAddonPrice(addon);
                         final assetCode = addon['asset_code']?.toString() ?? '-';
@@ -201,15 +196,9 @@ class DirectRentalAddonsSection extends StatelessWidget {
                           margin: const EdgeInsets.only(bottom: 8),
                           decoration: BoxDecoration(
                             color: isSelected
-                                ? const Color(0xFFF8FAFC)
-                                : const Color(0xFFFFFFFF),
+                                ? const Color(0xFFDBEAFE)
+                                : AppColors.surface,
                             borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: isSelected
-                                  ? const Color(0xFF0F172A)
-                                  : const Color(0xFFE2E8F0),
-                              width: isSelected ? 1.5 : 1,
-                            ),
                           ),
                           child: Material(
                             color: Colors.transparent,
@@ -218,40 +207,75 @@ class DirectRentalAddonsSection extends StatelessWidget {
                               borderRadius: BorderRadius.circular(12),
                               onTap: () => onToggleAddon(addon),
                               child: Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
                                 child: Row(
                                   crossAxisAlignment: CrossAxisAlignment.center,
                                   children: [
                                     Checkbox(
                                       value: isSelected,
-                                      activeColor: const Color(0xFF0F172A),
+                                      activeColor: AppColors.accent,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(5),
+                                      ),
+                                      side: const BorderSide(
+                                        color: Color(0xFF94A3B8),
+                                        width: 1.5,
+                                      ),
                                       visualDensity: VisualDensity.compact,
                                       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                                       onChanged: (_) => onToggleAddon(addon),
                                     ),
+                                    const SizedBox(width: 6),
+                                    UnitThumbnail(
+                                      imageUrl: extractUnitImageUrl(
+                                        model: model,
+                                        asset: addon,
+                                      ),
+                                      fallbackIcon: getDirectRentalCategoryIcon(
+                                        category?['name']?.toString(),
+                                      ),
+                                      size: 36,
+                                      iconSize: 16,
+                                      borderRadius: 8,
+                                      backgroundColor: AppColors.canvas,
+                                      iconColor: AppColors.inkSecondary,
+                                    ),
                                     const SizedBox(width: 8),
                                     Expanded(
-                                      child: Text(
-                                        '$modelName • $assetCode',
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w500,
-                                          fontSize: 13.5,
-                                          color: Color(0xFF0F172A),
-                                        ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            modelName,
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w600,
+                                              fontSize: 13.5,
+                                              color: AppColors.inkPrimary,
+                                            ),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            assetCode,
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                              color: AppColors.inkSecondary,
+                                            ),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ],
                                       ),
                                     ),
                                     const SizedBox(width: 8),
                                     Text(
                                       '+ ${CurrencyFormatter.format(price)}',
-                                      style: TextStyle(
+                                      style: const TextStyle(
                                         fontWeight: FontWeight.w600,
                                         fontSize: 12.5,
-                                        fontFeatures: const [FontFeature.tabularFigures()],
-                                        color: isSelected
-                                            ? const Color(0xFF0F172A)
-                                            : const Color(0xFF64748B),
+                                        fontFeatures: [FontFeature.tabularFigures()],
+                                        color: AppColors.inkPrimary,
                                       ),
                                     ),
                                   ],
@@ -265,7 +289,7 @@ class DirectRentalAddonsSection extends StatelessWidget {
                 ],
               ),
             if (selectedAddons.isNotEmpty) ...[
-              const Divider(height: 16, thickness: 1, color: Color(0xFFF1F5F9)),
+              const SizedBox(height: 12),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -275,7 +299,7 @@ class DirectRentalAddonsSection extends StatelessWidget {
                       style: const TextStyle(
                         fontWeight: FontWeight.w600,
                         fontSize: 13,
-                        color: Color(0xFF64748B),
+                        color: AppColors.inkMuted,
                       ),
                     ),
                   ),
@@ -285,7 +309,7 @@ class DirectRentalAddonsSection extends StatelessWidget {
                     style: const TextStyle(
                       fontWeight: FontWeight.w700,
                       fontSize: 13.5,
-                      color: Color(0xFF0F172A),
+                      color: AppColors.inkPrimary,
                       fontFeatures: [FontFeature.tabularFigures()],
                     ),
                   ),

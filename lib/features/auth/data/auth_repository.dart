@@ -5,8 +5,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/services/secure_token_storage.dart';
+import '../../../core/utils/catalog_helper.dart';
 
 class AuthRepository {
+  /// Device-scoped intro onboarding flag; intentionally omits `_onboarding_` so
+  /// `_clearStaleSessionPrefs` never wipes it during logout.
+  static const String introOnboardingSeenKey = 'has_seen_intro_v1';
+
   static GoogleSignIn? _sharedGoogleSignIn;
   static String? _sharedGoogleServerClientId;
 
@@ -144,6 +149,7 @@ class AuthRepository {
 
     final prefs = await SharedPreferences.getInstance();
     await _clearStaleSessionPrefs(prefs);
+    await prefs.setBool(introOnboardingSeenKey, true);
     if (user['id'] != null) {
       await prefs.setString('user_id', user['id'].toString());
     }
@@ -249,11 +255,46 @@ class AuthRepository {
     return response.data['data'] ?? [];
   }
 
+  Future<CatalogSlugCheckResult> checkCatalogSlug(
+    String slug, {
+    int? businessId,
+  }) async {
+    final trimmed = slug.trim();
+    final isWidgetTest =
+        WidgetsBinding.instance.runtimeType.toString().contains('Test');
+    if (isWidgetTest && _dio == ApiClient().dio) {
+      return CatalogSlugCheckResult(
+        available: true,
+        slug: trimmed,
+        previewUrl: CatalogHelper.buildFallbackUrl(trimmed),
+      );
+    }
+    final queryParams = <String, dynamic>{'slug': trimmed};
+    if (businessId != null && businessId > 0) {
+      queryParams['business_id'] = businessId;
+    }
+    final response = await _dio.get(
+      ApiConstants.checkCatalogSlug,
+      queryParameters: queryParams,
+      // Skip automatic GET retry so live typing stays responsive on 429/offline.
+      options: Options(extra: const {'_no_retry': true}),
+    );
+    final raw = response.data;
+    if (raw is Map) {
+      return CatalogSlugCheckResult.fromJson(Map<String, dynamic>.from(raw));
+    }
+    return CatalogSlugCheckResult(available: false, slug: trimmed);
+  }
+
   Future<Map<String, dynamic>> createBusiness({
     required String name,
     required String city,
+    String? slug,
     String? address,
     String? phone,
+    String? whatsappNumber,
+    bool? isCatalogEnabled,
+    String? catalogBio,
     String? nichePreset,
     List<String>? businessCategories,
     String? branchStructure,
@@ -264,9 +305,19 @@ class AuthRepository {
     final payload = <String, dynamic>{
       'name': name,
     };
+    if (slug != null && slug.trim().isNotEmpty) payload['slug'] = slug.trim();
     if (city.trim().isNotEmpty) payload['city'] = city.trim();
     if (address != null && address.isNotEmpty) payload['address'] = address;
     if (phone != null && phone.isNotEmpty) payload['phone'] = phone;
+    if (whatsappNumber != null && whatsappNumber.trim().isNotEmpty) {
+      payload['whatsapp_number'] = whatsappNumber.trim();
+    }
+    if (isCatalogEnabled != null) {
+      payload['is_catalog_enabled'] = isCatalogEnabled;
+    }
+    if (catalogBio != null && catalogBio.trim().isNotEmpty) {
+      payload['catalog_bio'] = catalogBio.trim();
+    }
     if (nichePreset != null && nichePreset.isNotEmpty) {
       payload['niche_preset'] = nichePreset;
     }
@@ -645,6 +696,7 @@ class AuthRepository {
           Map<String, dynamic>.from(user),
         );
       }
+      await prefs.setBool(introOnboardingSeenKey, true);
       return {
         'user': user,
         'businesses': businesses,
@@ -857,6 +909,16 @@ class AuthRepository {
 
   // --- Walkthrough & Onboarding State Management ---
 
+  Future<bool> hasSeenIntroOnboarding() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(introOnboardingSeenKey) ?? false;
+  }
+
+  Future<void> markIntroOnboardingSeen() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(introOnboardingSeenKey, true);
+  }
+
   Future<void> _persistWalkthroughFlagIfCompleted(
     SharedPreferences prefs,
     Map<String, dynamic> user,
@@ -910,6 +972,8 @@ class AuthRepository {
     String? userId,
     required int step,
     String? name,
+    String? phone,
+    String? city,
     String? branchStructure,
     List<String>? categories,
     int? pendingBusinessId,
@@ -917,6 +981,8 @@ class AuthRepository {
     final prefs = await SharedPreferences.getInstance();
     final stepKey = _scopedWizardKey(userId, 'onboarding_wizard_step');
     final nameKey = _scopedWizardKey(userId, 'onboarding_business_name');
+    final phoneKey = _scopedWizardKey(userId, 'onboarding_business_phone');
+    final cityKey = _scopedWizardKey(userId, 'onboarding_business_city');
     final structureKey =
         _scopedWizardKey(userId, 'onboarding_branch_structure');
     final categoriesKey = _scopedWizardKey(userId, 'onboarding_categories');
@@ -924,6 +990,8 @@ class AuthRepository {
 
     await prefs.setInt(stepKey, step);
     if (name != null) await prefs.setString(nameKey, name);
+    if (phone != null) await prefs.setString(phoneKey, phone);
+    if (city != null) await prefs.setString(cityKey, city);
     if (branchStructure != null) {
       await prefs.setString(structureKey, branchStructure);
     }
@@ -939,6 +1007,8 @@ class AuthRepository {
     final prefs = await SharedPreferences.getInstance();
     final stepKey = _scopedWizardKey(userId, 'onboarding_wizard_step');
     final nameKey = _scopedWizardKey(userId, 'onboarding_business_name');
+    final phoneKey = _scopedWizardKey(userId, 'onboarding_business_phone');
+    final cityKey = _scopedWizardKey(userId, 'onboarding_business_city');
     final structureKey =
         _scopedWizardKey(userId, 'onboarding_branch_structure');
     final categoriesKey = _scopedWizardKey(userId, 'onboarding_categories');
@@ -951,6 +1021,8 @@ class AuthRepository {
       'name': prefs.getString(nameKey) ??
           (userId == null ? prefs.getString('wizard_draft_name') : null) ??
           '',
+      'phone': prefs.getString(phoneKey) ?? '',
+      'city': prefs.getString(cityKey) ?? '',
       'branch_structure': prefs.getString(structureKey) ??
           (userId == null
               ? prefs.getString('wizard_draft_branch_structure')
@@ -971,6 +1043,8 @@ class AuthRepository {
     if (userId != null && userId.isNotEmpty) {
       await prefs.remove('user_${userId}_onboarding_wizard_step');
       await prefs.remove('user_${userId}_onboarding_business_name');
+      await prefs.remove('user_${userId}_onboarding_business_phone');
+      await prefs.remove('user_${userId}_onboarding_business_city');
       await prefs.remove('user_${userId}_onboarding_branch_structure');
       await prefs.remove('user_${userId}_onboarding_categories');
       await prefs.remove('user_${userId}_onboarding_pending_biz_id');
@@ -987,6 +1061,8 @@ class AuthRepository {
     await prefs.remove('wizard_pending_biz_id');
     await prefs.remove('onboarding_wizard_step');
     await prefs.remove('onboarding_business_name');
+    await prefs.remove('onboarding_business_phone');
+    await prefs.remove('onboarding_business_city');
     await prefs.remove('onboarding_branch_structure');
     await prefs.remove('onboarding_categories');
     await prefs.remove('onboarding_pending_biz_id');

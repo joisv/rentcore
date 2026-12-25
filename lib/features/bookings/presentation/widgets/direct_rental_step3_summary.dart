@@ -141,15 +141,15 @@ class DirectRentalCompactScheduleBlock extends StatelessWidget {
         const Text(
           'WAKTU MULAI',
           style: TextStyle(
-            fontSize: 11.5,
+            fontSize: 11,
             fontWeight: FontWeight.w700,
             letterSpacing: 0.5,
-            color: Color(0xFF94A3B8),
+            color: AppColors.inkMuted,
           ),
         ),
         const SizedBox(height: 6),
         Material(
-          color: const Color(0xFFF8FAFC),
+          color: AppColors.surface,
           borderRadius: BorderRadius.circular(12),
           child: InkWell(
             key: const Key('inline_start_time_row'),
@@ -160,7 +160,6 @@ class DirectRentalCompactScheduleBlock extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
               ),
               child: (!isScheduledBooking || scheduledStartAt == null)
                   ? Row(
@@ -333,7 +332,7 @@ class DirectRentalScheduledPaymentSelector extends StatelessWidget {
                 Icon(
                   isSelected ? Icons.radio_button_checked : Icons.radio_button_off,
                   size: 18,
-                  color: isSelected ? const Color(0xFF111111) : AppColors.textMuted,
+                  color: isSelected ? AppColors.accent : AppColors.textMuted,
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -370,12 +369,11 @@ class DirectRentalScheduledPaymentSelector extends StatelessWidget {
         const SizedBox(height: 8),
         Container(
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: AppColors.surface,
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: const Color(0xFFE5E7EB)),
           ),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(9),
+            borderRadius: BorderRadius.circular(10),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -521,7 +519,7 @@ class DirectRentalStep3SummarySection extends StatelessWidget {
               fontSize: 11.5,
               fontWeight: FontWeight.w700,
               letterSpacing: 0.5,
-              color: Color(0xFF94A3B8),
+              color: AppColors.inkMuted,
             ),
           ),
           const SizedBox(height: 12),
@@ -624,10 +622,7 @@ class DirectRentalStep3SummarySection extends StatelessWidget {
                 },
               ),
             ],
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 14),
-            child: Divider(height: 1, thickness: 1, color: Color(0xFFF1F5F9)),
-          ),
+          const SizedBox(height: 20),
           if (isScheduledBooking && scheduledStartAt != null) ...[
             DirectRentalReceiptMetaRow(
               label: 'Jadwal Ambil',
@@ -650,10 +645,7 @@ class DirectRentalStep3SummarySection extends StatelessWidget {
           ),
           if (showCollateralSummary && collateralSummary.isNotEmpty)
             DirectRentalReceiptMetaRow(label: 'Jaminan', value: collateralSummary),
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 14),
-            child: Divider(height: 1, thickness: 1, color: Color(0xFFF1F5F9)),
-          ),
+          const SizedBox(height: 20),
           DirectRentalReceiptTotalRow(
             label: 'Subtotal Unit',
             value: CurrencyFormatter.format(basePrice),

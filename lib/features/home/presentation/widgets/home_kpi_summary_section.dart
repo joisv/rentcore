@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/utils/currency_formatter.dart';
+import '../../../../shared/widgets/responsive_layout.dart';
 import '../../../inventory/presentation/inventory_screen.dart';
 
 class HomeKpiSummarySection extends ConsumerWidget {
@@ -83,7 +84,7 @@ class HomeKpiSummarySection extends ConsumerWidget {
           ),
         ),
 
-        // 2x2 Daily Operations Summary Grid
+        // Daily Operations Summary Grid (4-col on Tablet, 2x2 on Mobile)
         KeyedSubtree(
           key: todaySummarySpotlightKey,
           child: Container(
@@ -94,95 +95,110 @@ class HomeKpiSummarySection extends ConsumerWidget {
               border: Border.all(color: const Color(0xFFE2E8F0)),
             ),
             clipBehavior: Clip.antiAlias,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                IntrinsicHeight(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(
-                        child: _buildOperationCard(
-                          label: 'Pendapatan',
-                          value: CurrencyFormatter.format(todayRevenue),
-                          subtext: 'Hari ini • $todayTxCount transaksi',
-                          valueColor: const Color(0xFF0F172A),
-                          onTap: () => onNavigateTab(1),
-                        ),
-                      ),
-                      const VerticalDivider(
-                        width: 1,
-                        thickness: 1,
-                        color: Color(0xFFF1F5F9),
-                      ),
-                      Expanded(
-                        child: _buildOperationCard(
-                          label: 'Sewa Aktif',
-                          value: '$activeRentals Unit',
-                          subtext: pendingPickupCount > 0
-                              ? '$pendingPickupCount menunggu diambil'
-                              : 'Berjalan saat ini',
-                          valueColor: const Color(0xFF0F172A),
-                          onTap: () => onScrollToQueue('Semua'),
-                        ),
-                      ),
-                    ],
+            child: Builder(
+              builder: (context) {
+                final cards = [
+                  _buildOperationCard(
+                    label: 'Pendapatan',
+                    value: CurrencyFormatter.format(todayRevenue),
+                    subtext: 'Hari ini • $todayTxCount transaksi',
+                    valueColor: const Color(0xFF0F172A),
+                    onTap: () => onNavigateTab(1),
                   ),
-                ),
-                const Divider(
-                  height: 1,
-                  thickness: 1,
-                  color: Color(0xFFF1F5F9),
-                ),
-                IntrinsicHeight(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(
-                        child: _buildOperationCard(
-                          label: 'Pengembalian',
-                          value: '$dueToday Unit',
-                          subtext: overdueCount > 0
-                              ? '$overdueCount terlambat • $dueToday hari ini'
-                              : '$dueToday hari ini',
-                          subtextColor: overdueCount > 0
-                              ? const Color(0xFFDC2626)
-                              : const Color(0xFF94A3B8),
-                          valueColor: dueToday > 0
-                              ? AppColors.warning
-                              : const Color(0xFF0F172A),
-                          onTap: () => onScrollToQueue(
-                            overdueCount > 0 ? 'Terlambat' : 'Hari Ini',
+                  _buildOperationCard(
+                    label: 'Sewa Aktif',
+                    value: '$activeRentals Unit',
+                    subtext: pendingPickupCount > 0
+                        ? '$pendingPickupCount menunggu diambil'
+                        : 'Berjalan saat ini',
+                    valueColor: const Color(0xFF0F172A),
+                    onTap: () => onScrollToQueue('Semua'),
+                  ),
+                  _buildOperationCard(
+                    label: 'Pengembalian',
+                    value: '$dueToday Unit',
+                    subtext: overdueCount > 0
+                        ? '$overdueCount terlambat • $dueToday hari ini'
+                        : '$dueToday hari ini',
+                    subtextColor: overdueCount > 0
+                        ? AppColors.danger
+                        : AppColors.inkMuted,
+                    valueColor: dueToday > 0
+                        ? AppColors.warning
+                        : const Color(0xFF0F172A),
+                    onTap: () => onScrollToQueue(
+                      overdueCount > 0 ? 'Terlambat' : 'Hari Ini',
+                    ),
+                  ),
+                  _buildOperationCard(
+                    label: 'Unit Tersedia',
+                    value: '$unitsReady Unit Siap',
+                    subtext: 'Dari total $totalUnits unit',
+                    valueColor: const Color(0xFF0F172A),
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const InventoryScreen(
+                            initialStatusFilter: 'ready',
                           ),
                         ),
-                      ),
-                      const VerticalDivider(
-                        width: 1,
-                        thickness: 1,
-                        color: Color(0xFFF1F5F9),
-                      ),
-                      Expanded(
-                        child: _buildOperationCard(
-                          label: 'Unit Tersedia',
-                          value: '$unitsReady Unit Siap',
-                          subtext: 'Dari total $totalUnits unit',
-                          valueColor: const Color(0xFF0F172A),
-                          onTap: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => const InventoryScreen(
-                                  initialStatusFilter: 'ready',
-                                ),
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                    ],
+                      );
+                    },
                   ),
-                ),
-              ],
+                ];
+
+                const vDivider = VerticalDivider(
+                  width: 1,
+                  thickness: 1,
+                  color: Color(0xFFF1F5F9),
+                );
+
+                if (context.isTablet) {
+                  return IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (var i = 0; i < cards.length; i++) ...[
+                          if (i > 0) vDivider,
+                          Expanded(child: cards[i]),
+                        ],
+                      ],
+                    ),
+                  );
+                }
+
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(child: cards[0]),
+                          vDivider,
+                          Expanded(child: cards[1]),
+                        ],
+                      ),
+                    ),
+                    const Divider(
+                      height: 1,
+                      thickness: 1,
+                      color: Color(0xFFF1F5F9),
+                    ),
+                    IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(child: cards[2]),
+                          vDivider,
+                          Expanded(child: cards[3]),
+                        ],
+                      ),
+                    ),
+                  ],
+                );
+              },
             ),
           ),
         ),
@@ -252,7 +268,7 @@ class HomeKpiSummarySection extends ConsumerWidget {
                 style: TextStyle(
                   fontSize: 11.5,
                   fontWeight: FontWeight.w500,
-                  color: subtextColor ?? const Color(0xFF94A3B8),
+                  color: subtextColor ?? AppColors.inkMuted,
                 ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,

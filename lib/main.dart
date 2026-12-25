@@ -9,7 +9,7 @@ import 'features/auth/presentation/login_screen.dart';
 import 'features/auth/providers/auth_provider.dart';
 import 'features/auth/providers/business_provider.dart';
 import 'features/onboarding/presentation/business_setup_wizard_screen.dart';
-import 'features/onboarding/presentation/feature_walkthrough_screen.dart';
+import 'features/onboarding/presentation/intro_onboarding_screen.dart';
 import 'features/onboarding/providers/onboarding_provider.dart';
 import 'features/cashier/presentation/financial_hub_screen.dart';
 import 'features/bookings/presentation/direct_rental_screen.dart';
@@ -25,6 +25,7 @@ import 'core/network/network_status_provider.dart';
 import 'core/widgets/spotlight_tour_overlay.dart';
 import 'shared/widgets/app_gate_overlay.dart';
 import 'shared/widgets/floating_capsule_dock.dart';
+import 'shared/widgets/responsive_layout.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -241,7 +242,7 @@ class _AuthRoutingGateState extends ConsumerState<AuthRoutingGate>
   late final AnimationController _progressController;
   ProviderSubscription<AuthState>? _authSub;
   ProviderSubscription<BusinessState>? _businessSub;
-  ProviderSubscription<OnboardingState>? _onboardingSub;
+  ProviderSubscription<IntroOnboardingState>? _introSub;
   Timer? _completionTimer;
   double _highestTarget = 0.0;
   bool _didShowSplash = false;
@@ -255,6 +256,10 @@ class _AuthRoutingGateState extends ConsumerState<AuthRoutingGate>
       vsync: this,
       value: 0.0,
     );
+    _introSub = ref.listenManual<IntroOnboardingState>(
+      introOnboardingProvider,
+      (_, _) => _evaluateBootstrapProgress(),
+    );
     _authSub = ref.listenManual<AuthState>(
       authProvider,
       (_, _) => _evaluateBootstrapProgress(),
@@ -265,7 +270,7 @@ class _AuthRoutingGateState extends ConsumerState<AuthRoutingGate>
   @override
   void dispose() {
     _completionTimer?.cancel();
-    _onboardingSub?.close();
+    _introSub?.close();
     _businessSub?.close();
     _authSub?.close();
     _progressController.dispose();
@@ -278,22 +283,26 @@ class _AuthRoutingGateState extends ConsumerState<AuthRoutingGate>
         businessProvider,
         (_, _) => _evaluateBootstrapProgress(),
       );
-      _onboardingSub ??= ref.listenManual<OnboardingState>(
-        onboardingProvider,
-        (_, _) => _evaluateBootstrapProgress(),
-      );
+      if (!ref.read(introOnboardingProvider).hasSeen) {
+        Future.microtask(
+          () => ref.read(introOnboardingProvider.notifier).markSeen(),
+        );
+      }
     }
   }
 
   double? _resolveBootstrapStageTarget(
     AuthState authState,
     BusinessState? businessState,
-    OnboardingState? onboardingState,
+    IntroOnboardingState introState,
   ) {
     if (authState.isCheckingSession) {
       return 0.65;
     }
     if (!authState.isAuthenticated) {
+      if (introState.isLoading) {
+        return 0.85;
+      }
       return null;
     }
     final isPlatformAdmin = authState.user?['is_platform_admin'] == true;
@@ -308,14 +317,7 @@ class _AuthRoutingGateState extends ConsumerState<AuthRoutingGate>
         businessState.activeBusinessId == null &&
         !isPlatformAdmin;
     if (isBootstrappingBusiness) {
-      return 0.85;
-    }
-    final isBootstrappingOnboarding =
-        onboardingState != null &&
-        onboardingState.isLoading &&
-        !onboardingState.hasCompletedWalkthrough;
-    if (isBootstrappingOnboarding) {
-      return 0.92;
+      return 0.88;
     }
     return null;
   }
@@ -329,15 +331,12 @@ class _AuthRoutingGateState extends ConsumerState<AuthRoutingGate>
         (!authState.isCheckingSession && authState.isAuthenticated)
         ? ref.read(businessProvider)
         : null;
-    final onboardingState =
-        (!authState.isCheckingSession && authState.isAuthenticated)
-        ? ref.read(onboardingProvider)
-        : null;
+    final introState = ref.read(introOnboardingProvider);
 
     final stageTarget = _resolveBootstrapStageTarget(
       authState,
       businessState,
-      onboardingState,
+      introState,
     );
 
     if (stageTarget != null) {
@@ -380,13 +379,10 @@ class _AuthRoutingGateState extends ConsumerState<AuthRoutingGate>
   @override
   Widget build(BuildContext context) {
     final authState = ref.watch(authProvider);
+    final introState = ref.watch(introOnboardingProvider);
     final businessState =
         (!authState.isCheckingSession && authState.isAuthenticated)
         ? ref.watch(businessProvider)
-        : null;
-    final onboardingState =
-        (!authState.isCheckingSession && authState.isAuthenticated)
-        ? ref.watch(onboardingProvider)
         : null;
 
     // Initial session & business bootstrap only — never tear down MainShellScreen
@@ -395,7 +391,7 @@ class _AuthRoutingGateState extends ConsumerState<AuthRoutingGate>
       final stageTarget = _resolveBootstrapStageTarget(
         authState,
         businessState,
-        onboardingState,
+        introState,
       );
       if (stageTarget != null || _didShowSplash) {
         return _BootstrapSplash(
@@ -406,23 +402,26 @@ class _AuthRoutingGateState extends ConsumerState<AuthRoutingGate>
     }
 
     if (!authState.isAuthenticated) {
+      if (!introState.hasSeen) {
+        return const IntroOnboardingScreen();
+      }
       return const LoginScreen();
     }
 
     final BusinessState resolvedBusinessState =
         businessState ?? ref.watch(businessProvider);
-    final OnboardingState resolvedOnboardingState =
-        onboardingState ?? ref.watch(onboardingProvider);
     final isPlatformAdmin = authState.user?['is_platform_admin'] == true;
+
+    // Existing authenticated sessions should never be sent back to intro on logout.
+    if (!introState.hasSeen) {
+      Future.microtask(
+        () => ref.read(introOnboardingProvider.notifier).markSeen(),
+      );
+    }
 
     // Tenant Owner setup gate: 0 businesses registered
     if (resolvedBusinessState.businesses.isEmpty && !isPlatformAdmin) {
       return const BusinessSetupWizardScreen();
-    }
-
-    // Feature Walkthrough gate (Owners & Cashiers)
-    if (!resolvedOnboardingState.hasCompletedWalkthrough) {
-      return const FeatureWalkthroughScreen();
     }
 
     // Active Dashboard Workspace
@@ -489,124 +488,147 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
   @override
   Widget build(BuildContext context) {
     final networkStatus = ref.watch(networkStatusProvider);
+    final isTablet = context.isTablet;
 
-    return Scaffold(
-      body: Column(
-        children: [
-          if (networkStatus == NetworkStatus.offline)
-            Container(
-              width: double.infinity,
-              color: AppColors.danger,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: SafeArea(
-                bottom: false,
-                child: Row(
-                  children: [
-                    const Icon(
-                      Icons.wifi_off_rounded,
-                      color: Colors.white,
-                      size: 16,
-                    ),
-                    const SizedBox(width: 8),
-                    const Expanded(
-                      child: Text(
-                        'Koneksi Terputus (Mode Offline). Menunggu jaringan...',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                        ),
+    final tabContent = IndexedStack(
+      index: _currentTabIndex,
+      children: [
+        TickerMode(
+          enabled: _currentTabIndex == 0,
+          child: HomeScreen(onNavigateTab: _selectTab),
+        ),
+        TickerMode(
+          enabled: _currentTabIndex == 1,
+          child: const FinancialHubScreen(),
+        ),
+        TickerMode(
+          enabled: _currentTabIndex == 2,
+          child: const InventoryScreen(),
+        ),
+        TickerMode(
+          enabled: _currentTabIndex == 3,
+          child: const StoreSettingsScreen(),
+        ),
+      ],
+    );
+
+    return ResponsiveNavigationScope(
+      hasBottomDock: !isTablet,
+      child: Scaffold(
+        body: Column(
+          children: [
+            if (networkStatus == NetworkStatus.offline)
+              Container(
+                width: double.infinity,
+                color: AppColors.danger,
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                child: SafeArea(
+                  bottom: false,
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.wifi_off_rounded,
+                        color: Colors.white,
+                        size: 16,
                       ),
-                    ),
-                    InkWell(
-                      onTap: () => ref
-                          .read(networkStatusProvider.notifier)
-                          .checkConnectivity(),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.2),
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: const Text(
-                          'Coba Ulang',
+                      const SizedBox(width: 8),
+                      const Expanded(
+                        child: Text(
+                          'Koneksi Terputus (Mode Offline). Menunggu jaringan...',
                           style: TextStyle(
                             color: Colors.white,
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
-                    ),
-                  ],
+                      InkWell(
+                        onTap: () => ref
+                            .read(networkStatusProvider.notifier)
+                            .checkConnectivity(),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.2),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: const Text(
+                            'Coba Ulang',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ),
-          if (networkStatus == NetworkStatus.checking)
-            Container(
-              width: double.infinity,
-              color: AppColors.warning,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-              child: const SafeArea(
-                bottom: false,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    SizedBox(
-                      width: 12,
-                      height: 12,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
+            if (networkStatus == NetworkStatus.checking)
+              Container(
+                width: double.infinity,
+                color: AppColors.warning,
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                child: const SafeArea(
+                  bottom: false,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      SizedBox(
+                        width: 12,
+                        height: 12,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
                       ),
-                    ),
-                    SizedBox(width: 8),
-                    Text(
-                      'Memeriksa ketersediaan server...',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
+                      SizedBox(width: 8),
+                      Text(
+                        'Memeriksa ketersediaan server...',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
+            Expanded(
+              child: isTablet
+                  ? Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        TabletNavigationRail(
+                          currentIndex: _currentTabIndex,
+                          onTabSelected: _selectTab,
+                          onAddTap: () => _openNewBookingSheet(context),
+                          centerAddButtonKey:
+                              HomeSpotlightTour.centerAddButtonKey,
+                          inventoryTabKey: HomeSpotlightTour.inventoryTabKey,
+                        ),
+                        Expanded(child: tabContent),
+                      ],
+                    )
+                  : tabContent,
             ),
-          Expanded(
-            child: IndexedStack(
-              index: _currentTabIndex,
-              children: [
-                TickerMode(
-                  enabled: _currentTabIndex == 0,
-                  child: HomeScreen(onNavigateTab: _selectTab),
-                ),
-                TickerMode(
-                  enabled: _currentTabIndex == 1,
-                  child: const FinancialHubScreen(),
-                ),
-                TickerMode(
-                  enabled: _currentTabIndex == 2,
-                  child: const InventoryScreen(),
-                ),
-                TickerMode(
-                  enabled: _currentTabIndex == 3,
-                  child: const StoreSettingsScreen(),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-      bottomNavigationBar: FloatingCapsuleDock(
-        currentIndex: _currentTabIndex,
-        onTabSelected: _selectTab,
-        onAddTap: () => _openNewBookingSheet(context),
-        centerAddButtonKey: HomeSpotlightTour.centerAddButtonKey,
-        inventoryTabKey: HomeSpotlightTour.inventoryTabKey,
+          ],
+        ),
+        bottomNavigationBar: isTablet
+            ? null
+            : FloatingCapsuleDock(
+                currentIndex: _currentTabIndex,
+                onTabSelected: _selectTab,
+                onAddTap: () => _openNewBookingSheet(context),
+                centerAddButtonKey: HomeSpotlightTour.centerAddButtonKey,
+                inventoryTabKey: HomeSpotlightTour.inventoryTabKey,
+              ),
       ),
     );
   }

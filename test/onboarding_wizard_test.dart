@@ -14,8 +14,12 @@ class _FakeAuthRepository extends AuthRepository {
   Future<Map<String, dynamic>> createBusiness({
     required String name,
     required String city,
+    String? slug,
     String? address,
     String? phone,
+    String? whatsappNumber,
+    bool? isCatalogEnabled,
+    String? catalogBio,
     String? nichePreset,
     List<String>? businessCategories,
     String? branchStructure,
@@ -27,13 +31,23 @@ class _FakeAuthRepository extends AuthRepository {
     lastCreatedPayload = {
       'id': pendingBusinessId ?? 777,
       'name': name,
+      'slug': slug,
+      'phone': phone,
+      'whatsapp_number': whatsappNumber,
+      'is_catalog_enabled': isCatalogEnabled,
+      'catalog_bio': catalogBio,
       'city': city,
       'niche_preset': nichePreset,
       'branch_structure': branchStructure ?? 'single_location',
       'initial_branch_name': initialBranchName,
       'business_categories': businessCategories ?? [],
       'branches': [
-        {'id': 888, 'name': initialBranchName ?? '$name Pusat', 'code': 'PST', 'is_central': true}
+        {
+          'id': 888,
+          'name': initialBranchName ?? '$name Pusat',
+          'code': 'PST',
+          'is_central': true,
+        },
       ],
     };
     return lastCreatedPayload!;
@@ -53,246 +67,217 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  testWidgets('Wizard Step 1 validation: disabled with < 3 chars, enabled with >= 3 chars',
-      (tester) async {
-    final fakeRepo = _FakeAuthRepository();
+  testWidgets(
+    'Wizard Step 1 validation requires >= 3 char store name and >= 8 digit WhatsApp, updates live slug preview',
+    (tester) async {
+      final fakeRepo = _FakeAuthRepository();
 
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          authRepositoryProvider.overrideWithValue(fakeRepo),
-        ],
-        child: const MaterialApp(
-          home: BusinessSetupWizardScreen(),
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [authRepositoryProvider.overrideWithValue(fakeRepo)],
+          child: const MaterialApp(home: BusinessSetupWizardScreen()),
         ),
-      ),
-    );
+      );
+      await tester.pumpAndSettle();
 
-    await tester.pumpAndSettle();
+      expect(find.text('Ceritakan tentang toko rental Anda.'), findsOneWidget);
 
-    // Verify Title & greeting
-    expect(find.text('Inisialisasi Bisnis Rental'), findsOneWidget);
-    expect(find.text('Apa nama usaha rental Anda?'), findsOneWidget);
+      final nextBtnFinder = find.byKey(const Key('wizard_next_button'));
+      expect(tester.widget<ElevatedButton>(nextBtnFinder).onPressed, isNull);
 
-    // Initial state: empty text, button disabled
-    final nextBtnFinder = find.widgetWithText(ElevatedButton, 'Lanjut');
-    expect(nextBtnFinder, findsOneWidget);
-    final initialBtn = tester.widget<ElevatedButton>(nextBtnFinder);
-    expect(initialBtn.onPressed, isNull);
+      // Valid name alone (without WhatsApp) keeps button disabled
+      await tester.enterText(
+        find.byKey(const Key('wizard_business_name_input')),
+        'Lensa Nusantara Jember',
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('sewakasir.online/katalog/lensa-nusantara-jember'),
+        findsOneWidget,
+      );
+      expect(tester.widget<ElevatedButton>(nextBtnFinder).onPressed, isNull);
 
-    // Type 2 characters -> still disabled
-    await tester.enterText(find.byType(TextField), 'Sk');
-    await tester.pumpAndSettle();
-    expect(tester.widget<ElevatedButton>(nextBtnFinder).onPressed, isNull);
+      // Short WhatsApp keeps button disabled
+      await tester.enterText(
+        find.byKey(const Key('wizard_whatsapp_input')),
+        '0812',
+      );
+      await tester.pumpAndSettle();
+      expect(tester.widget<ElevatedButton>(nextBtnFinder).onPressed, isNull);
 
-    // Type 3 or more characters -> enabled
-    await tester.enterText(find.byType(TextField), 'Skyrental Jember');
-    await tester.pumpAndSettle();
-    expect(tester.widget<ElevatedButton>(nextBtnFinder).onPressed, isNotNull);
-  });
-
-  testWidgets('Wizard complete flow: Step 1 -> Step 2 -> Step 3 -> Submit with categories',
-      (tester) async {
-    final fakeRepo = _FakeAuthRepository();
-
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          authRepositoryProvider.overrideWithValue(fakeRepo),
-        ],
-        child: const MaterialApp(
-          home: BusinessSetupWizardScreen(),
-        ),
-      ),
-    );
-
-    await tester.pumpAndSettle();
-
-    // Step 1: Enter Business Name
-    await tester.enterText(find.byType(TextField), 'Skyrental Jember');
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ElevatedButton, 'Lanjut'));
-    await tester.pumpAndSettle();
-
-    // Step 2: Branch Structure & Primary Branch Detail
-    expect(find.text('Struktur Operasional Toko'), findsOneWidget);
-    expect(find.text('Sudah memiliki beberapa cabang'), findsOneWidget);
-
-    // Tap multi-branch option and enter custom branch & city
-    await tester.tap(find.text('Sudah memiliki beberapa cabang'));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byKey(const Key('wizard_branch_name_input')),
-      'Skyrental Pusat Jember',
-    );
-    await tester.enterText(
-      find.byKey(const Key('wizard_city_input')),
-      'Jember',
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ElevatedButton, 'Lanjut'));
-    await tester.pumpAndSettle();
-
-    // Step 3: Universal Rental Industry Presets
-    expect(find.text('Pilih Bidang Usaha Rental'), findsOneWidget);
-    expect(
-      find.text(
-        'Kategori awal akan disesuaikan otomatis. Anda tetap bisa mengubah atau menambah kategori kapan saja.',
-      ),
-      findsOneWidget,
-    );
-    expect(find.text('Kendaraan & Transportasi'), findsOneWidget);
-    expect(find.text('Kamera & Multimedia'), findsOneWidget);
-    expect(find.text('Elektronik & Konsol'), findsOneWidget);
-    expect(find.text('Outdoor & Camping'), findsOneWidget);
-    expect(find.text('Alat Pesta & Event'), findsOneWidget);
-    expect(find.text('Pakaian & Kostum'), findsOneWidget);
-    expect(find.text('Perlengkapan Bayi & Umum'), findsOneWidget);
-    expect(find.text('Mulai Kosongan'), findsOneWidget);
-
-    // Select 'Kendaraan & Transportasi' preset
-    await tester.tap(find.text('Kendaraan & Transportasi'));
-    await tester.pumpAndSettle();
-
-    // Verify starter categories preview
-    expect(find.text('Sepeda Listrik'), findsOneWidget);
-    expect(find.text('Perlengkapan & Helm'), findsOneWidget);
-
-    // Submit
-    await tester.tap(find.widgetWithText(ElevatedButton, 'Selesai & Buka Dashboard'));
-    await tester.pumpAndSettle();
-
-    expect(fakeRepo.createCalls, 1);
-    expect(fakeRepo.lastCreatedPayload?['name'], 'Skyrental Jember');
-    expect(fakeRepo.lastCreatedPayload?['city'], 'Jember');
-    expect(
-      fakeRepo.lastCreatedPayload?['initial_branch_name'],
-      'Skyrental Pusat Jember',
-    );
-    expect(fakeRepo.lastCreatedPayload?['branch_structure'], 'multi_branch');
-    expect(fakeRepo.lastCreatedPayload?['niche_preset'], 'vehicle');
-    expect(
-      fakeRepo.lastCreatedPayload?['business_categories'],
-      contains('vehicle'),
-    );
-  });
-
-  testWidgets('Wizard Step 3 "Lewati" action finishes setup without categories',
-      (tester) async {
-    final fakeRepo = _FakeAuthRepository();
-
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          authRepositoryProvider.overrideWithValue(fakeRepo),
-        ],
-        child: const MaterialApp(
-          home: BusinessSetupWizardScreen(),
-        ),
-      ),
-    );
-
-    await tester.pumpAndSettle();
-
-    // Step 1
-    await tester.enterText(find.byType(TextField), 'Rental Express');
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ElevatedButton, 'Lanjut'));
-    await tester.pumpAndSettle();
-
-    // Step 2
-    await tester.tap(find.widgetWithText(ElevatedButton, 'Lanjut'));
-    await tester.pumpAndSettle();
-
-    // Step 3: Tap Lewati
-    expect(find.text('Lewati'), findsOneWidget);
-    await tester.tap(find.text('Lewati'));
-    await tester.pumpAndSettle();
-
-    expect(fakeRepo.createCalls, 1);
-    expect(fakeRepo.lastCreatedPayload?['name'], 'Rental Express');
-    expect(fakeRepo.lastCreatedPayload?['niche_preset'], 'blank');
-    expect(fakeRepo.lastCreatedPayload?['business_categories'], isEmpty);
-  });
+      // Valid WhatsApp enables Lanjut
+      await tester.enterText(
+        find.byKey(const Key('wizard_whatsapp_input')),
+        '0812-3456-7890',
+      );
+      await tester.pumpAndSettle();
+      expect(tester.widget<ElevatedButton>(nextBtnFinder).onPressed, isNotNull);
+    },
+  );
 
   testWidgets(
-      'Section 3 renders all 8 universal presets on 360dp narrow mobile screen with zero overflow and supports selecting Outdoor, Event, Fashion, Baby, and Blank',
-      (tester) async {
-    tester.view.physicalSize = const Size(360, 740);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    'Wizard 2-step flow maps Stitch presets to valid backend preset keys and submits phone + city',
+    (tester) async {
+      final fakeRepo = _FakeAuthRepository();
 
-    final errors = <FlutterErrorDetails>[];
-    final prevOnError = FlutterError.onError;
-    FlutterError.onError = (details) => errors.add(details);
-    addTearDown(() => FlutterError.onError = prevOnError);
-
-    final fakeRepo = _FakeAuthRepository();
-
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          authRepositoryProvider.overrideWithValue(fakeRepo),
-        ],
-        child: const MaterialApp(
-          home: BusinessSetupWizardScreen(),
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [authRepositoryProvider.overrideWithValue(fakeRepo)],
+          child: const MaterialApp(home: BusinessSetupWizardScreen()),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    // Step 1 -> Step 2 -> Step 3
-    await tester.enterText(find.byType(TextField), 'Nusantara Rental');
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ElevatedButton, 'Lanjut'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ElevatedButton, 'Lanjut'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Pilih Bidang Usaha Rental'), findsOneWidget);
-
-    const presetKeys = [
-      'vehicle',
-      'camera_multimedia',
-      'electronics_console',
-      'outdoor_camping',
-      'event_party',
-      'fashion_costume',
-      'baby_general',
-      'blank',
-    ];
-
-    for (final key in presetKeys) {
-      final cardFinder = find.byKey(Key('wizard_preset_$key'));
-      await tester.ensureVisible(cardFinder);
+      );
       await tester.pumpAndSettle();
-      expect(cardFinder, findsOneWidget);
-      await tester.tap(cardFinder);
+
+      await tester.enterText(
+        find.byKey(const Key('wizard_business_name_input')),
+        'Skyrental Jember',
+      );
+      await tester.enterText(
+        find.byKey(const Key('wizard_whatsapp_input')),
+        '0812-3456-7890',
+      );
+      await tester.enterText(
+        find.byKey(const Key('wizard_city_input')),
+        'Jember, Jawa Timur',
+      );
       await tester.pumpAndSettle();
-    }
 
-    // Select Outdoor & Camping and submit
-    final outdoorCard = find.byKey(const Key('wizard_preset_outdoor_camping'));
-    await tester.ensureVisible(outdoorCard);
-    await tester.tap(outdoorCard);
-    await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('wizard_next_button')));
+      await tester.pumpAndSettle();
 
-    expect(find.text('Tenda Camping'), findsOneWidget);
-    expect(find.text('Tas Carrier'), findsOneWidget);
-    expect(find.text('Sleeping Gear'), findsOneWidget);
-    expect(find.text('Alat Masak & Lampu'), findsOneWidget);
+      expect(
+        find.text('Jenis bisnis rental apa yang Anda jalankan?'),
+        findsOneWidget,
+      );
+      expect(find.text('iPhone & Smartphone'), findsOneWidget);
+      expect(find.text('Konsol Game (PS / Playbox)'), findsOneWidget);
+      expect(find.text('Kamera & Multimedia'), findsOneWidget);
+      expect(find.text('Kendaraan & Motor'), findsOneWidget);
+      expect(find.text('Outdoor & Camping'), findsOneWidget);
+      expect(find.text('Alat Pesta & Event'), findsOneWidget);
+      expect(find.text('Pakaian & Kostum'), findsOneWidget);
+      expect(find.text('Mulai Kosongan'), findsOneWidget);
 
-    await tester.tap(
-      find.widgetWithText(ElevatedButton, 'Selesai & Buka Dashboard'),
-    );
-    await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.byKey(const Key('wizard_preset_vehicle')),
+      );
+      await tester.tap(find.byKey(const Key('wizard_preset_vehicle')));
+      await tester.pumpAndSettle();
 
-    expect(fakeRepo.lastCreatedPayload?['niche_preset'], 'outdoor_camping');
+      await tester.tap(find.byKey(const Key('wizard_finish_button')));
+      await tester.pumpAndSettle();
 
-    FlutterError.onError = prevOnError;
-    final overflowErrors =
-        errors.where((e) => e.toString().contains('overflowed')).toList();
-    expect(overflowErrors, isEmpty);
-  });
+      expect(fakeRepo.createCalls, 1);
+      expect(fakeRepo.lastCreatedPayload?['name'], 'Skyrental Jember');
+      expect(fakeRepo.lastCreatedPayload?['phone'], '0812-3456-7890');
+      expect(fakeRepo.lastCreatedPayload?['city'], 'Jember, Jawa Timur');
+      expect(
+        fakeRepo.lastCreatedPayload?['initial_branch_name'],
+        'Skyrental Jember Pusat',
+      );
+      expect(
+        fakeRepo.lastCreatedPayload?['branch_structure'],
+        'single_location',
+      );
+      expect(fakeRepo.lastCreatedPayload?['niche_preset'], 'vehicle');
+      expect(
+        fakeRepo.lastCreatedPayload?['business_categories'],
+        contains('vehicle'),
+      );
+    },
+  );
+
+  testWidgets(
+    'Wizard Step 2 "Lewati" action finishes setup with blank preset and empty categories',
+    (tester) async {
+      final fakeRepo = _FakeAuthRepository();
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [authRepositoryProvider.overrideWithValue(fakeRepo)],
+          child: const MaterialApp(home: BusinessSetupWizardScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const Key('wizard_business_name_input')),
+        'Rental Express',
+      );
+      await tester.enterText(
+        find.byKey(const Key('wizard_whatsapp_input')),
+        '081234567890',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('wizard_next_button')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('wizard_skip_button')));
+      await tester.pumpAndSettle();
+
+      expect(fakeRepo.createCalls, 1);
+      expect(fakeRepo.lastCreatedPayload?['name'], 'Rental Express');
+      expect(fakeRepo.lastCreatedPayload?['niche_preset'], 'blank');
+      expect(fakeRepo.lastCreatedPayload?['business_categories'], isEmpty);
+    },
+  );
+
+  testWidgets(
+    'Wizard renders both steps with zero overflow on 360x800, 390x844, and 768x1024 and maps outdoor -> outdoor_camping',
+    (tester) async {
+      const viewports = [Size(360, 800), Size(390, 844), Size(768, 1024)];
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      for (final size in viewports) {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1.0;
+
+        final errors = <FlutterErrorDetails>[];
+        final prevOnError = FlutterError.onError;
+        FlutterError.onError = (details) => errors.add(details);
+
+        final fakeRepo = _FakeAuthRepository();
+        try {
+          await tester.pumpWidget(
+            ProviderScope(
+              key: ValueKey(size),
+              overrides: [authRepositoryProvider.overrideWithValue(fakeRepo)],
+              child: const MaterialApp(home: BusinessSetupWizardScreen()),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          await tester.enterText(
+            find.byKey(const Key('wizard_business_name_input')),
+            'Nusantara Rental',
+          );
+          await tester.enterText(
+            find.byKey(const Key('wizard_whatsapp_input')),
+            '081234567890',
+          );
+          await tester.pumpAndSettle();
+
+          await tester.tap(find.byKey(const Key('wizard_next_button')));
+          await tester.pumpAndSettle();
+
+          final outdoorCard = find.byKey(const Key('wizard_preset_outdoor'));
+          await tester.ensureVisible(outdoorCard);
+          await tester.tap(outdoorCard);
+          await tester.pumpAndSettle();
+
+          await tester.tap(find.byKey(const Key('wizard_finish_button')));
+          await tester.pumpAndSettle();
+
+          expect(fakeRepo.lastCreatedPayload?['niche_preset'], 'outdoor_camping');
+        } finally {
+          FlutterError.onError = prevOnError;
+        }
+
+        final overflowErrors = errors
+            .where((e) => e.toString().contains('overflowed'))
+            .toList();
+        expect(overflowErrors, isEmpty, reason: 'Overflow on viewport $size');
+      }
+    },
+  );
 }

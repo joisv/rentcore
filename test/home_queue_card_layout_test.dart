@@ -157,7 +157,7 @@ void main() {
           findsOneWidget,
         );
 
-        // 3. Unit & Customer Info Block: 44x44 UnitThumbnail category icon box + 4 detail lines
+        // 3. Unit & Customer Info Block: 52x52 UnitThumbnail + compact 2-line layout
         final iconFinder = find.byIcon(Icons.phone_iphone_rounded);
         expect(iconFinder, findsOneWidget);
         final iconContainerFinder = find.ancestor(
@@ -165,16 +165,15 @@ void main() {
           matching: find.byWidgetPredicate(
             (w) =>
                 w is Container &&
-                w.constraints?.minWidth == 44 &&
-                w.constraints?.minHeight == 44,
+                w.constraints?.minWidth == 52 &&
+                w.constraints?.minHeight == 52,
           ),
         );
         expect(iconContainerFinder, findsOneWidget);
 
         expect(find.text('iPhone 17 pro Max'), findsOneWidget);
-        expect(find.text('FCHGTS42555 • SN: JVYJFHHFVYU'), findsOneWidget);
-        expect(find.text('jois • 083146838432'), findsOneWidget);
-        expect(find.text('Jaminan: Brankas B, Slot 02'), findsOneWidget);
+        expect(find.text('FCHGTS42555'), findsOneWidget);
+        expect(find.text('jois • Brankas B, Slot 02'), findsOneWidget);
 
         // 4. Flat Total Row: No grey box wrapper + no duplicate "Total:" prefix + tabularFigures
         expect(find.text('Total Tagihan'), findsOneWidget);
@@ -280,7 +279,7 @@ void main() {
             .widgetList<StatusBadge>(find.byType(StatusBadge))
             .toList();
         expect(
-          badges.any((b) => b.textColor == const Color(0xFFDC2626)),
+          badges.any((b) => b.textColor == const Color(0xFFB91C1C)),
           isTrue,
         );
         expect(

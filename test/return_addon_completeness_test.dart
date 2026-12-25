@@ -119,8 +119,8 @@ void main() {
       expect(find.byKey(const Key('addon_checklist_card')), findsOneWidget);
       expect(find.text('Kelengkapan Add-on (0/2)'), findsOneWidget);
       expect(find.text('Centang Semua'), findsOneWidget);
-      expect(find.text('Charger 20W • 1x'), findsOneWidget);
-      expect(find.text('Power Bank Anker • 2x'), findsOneWidget);
+      expect(find.text('Charger 20W'), findsOneWidget);
+      expect(find.text('Power Bank Anker (2x)'), findsOneWidget);
       expect(
         find.text('Centang kelengkapan add-on untuk melanjutkan'),
         findsOneWidget,

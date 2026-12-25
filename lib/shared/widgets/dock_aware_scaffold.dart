@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'responsive_layout.dart';
+
 /// Constant height allocated for the floating capsule bottom dock
 /// including vertical floating margins and shadow clearance.
 const double kDockHeight = 96.0;
@@ -17,7 +19,8 @@ class DockClearance extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bottomSafeArea = MediaQuery.paddingOf(context).bottom;
-    return SizedBox(height: kDockHeight + bottomSafeArea + extra);
+    final hasDock = ResponsiveNavigationScope.hasBottomDockOf(context);
+    return SizedBox(height: (hasDock ? kDockHeight : 16.0) + bottomSafeArea + extra);
   }
 }
 
@@ -25,8 +28,9 @@ class DockClearance extends StatelessWidget {
 extension DockEdgeInsetsExtension on EdgeInsets {
   EdgeInsets withDockClearance(BuildContext context, {double extra = 0.0}) {
     final bottomSafeArea = MediaQuery.paddingOf(context).bottom;
+    final hasDock = ResponsiveNavigationScope.hasBottomDockOf(context);
     return copyWith(
-      bottom: bottom + kDockHeight + bottomSafeArea + extra,
+      bottom: bottom + (hasDock ? kDockHeight : 16.0) + bottomSafeArea + extra,
     );
   }
 }

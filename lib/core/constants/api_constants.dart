@@ -33,7 +33,8 @@ class ApiConstants {
   static const String updatePassword = '/auth/password';
   static const String completeWalkthrough = '/auth/walkthrough-completed';
 
-  // Multi-Tenant Businesses
+  // Multi-Tenant Businesses & Public Catalog
+  static const String checkCatalogSlug = '/catalog/check-slug';
   static const String businesses = '/businesses';
   static String businessDetail(dynamic id) => '/businesses/$id';
   static String businessMembers(dynamic id) => '/businesses/$id/members';

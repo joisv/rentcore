@@ -288,21 +288,18 @@ class DirectRentalStep1UnitSection extends StatelessWidget {
                 vertical: 10,
               ),
               filled: true,
-              fillColor: const Color(0xFFF8FAFC),
+              fillColor: AppColors.surface,
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                borderSide: BorderSide.none,
               ),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                borderSide: BorderSide.none,
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(
-                  color: Color(0xFF0F172A),
-                  width: 1.5,
-                ),
+                borderSide: BorderSide.none,
               ),
             ),
           ),
@@ -325,13 +322,13 @@ class DirectRentalStep1UnitSection extends StatelessWidget {
                         return ChoiceChip(
                           label: const Text('Semua'),
                           selected: isSelected,
-                          checkmarkColor: const Color(0xFFFFFFFF),
-                          selectedColor: const Color(0xFF0F172A),
-                          backgroundColor: const Color(0xFFFFFFFF),
+                          showCheckmark: false,
+                          selectedColor: AppColors.accentSoft,
+                          backgroundColor: AppColors.canvas,
                           side: BorderSide(
                             color: isSelected
-                                ? const Color(0xFF0F172A)
-                                : const Color(0xFFE2E8F0),
+                                ? AppColors.accentBorder
+                                : AppColors.hairlineBorder,
                           ),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(10),
@@ -340,8 +337,8 @@ class DirectRentalStep1UnitSection extends StatelessWidget {
                           onSelected: (_) => onAssetCategorySelected(null),
                           labelStyle: TextStyle(
                             color: isSelected
-                                ? const Color(0xFFFFFFFF)
-                                : const Color(0xFF475569),
+                                ? AppColors.accent
+                                : AppColors.inkSecondary,
                             fontWeight: isSelected
                                 ? FontWeight.w600
                                 : FontWeight.w500,
@@ -354,13 +351,13 @@ class DirectRentalStep1UnitSection extends StatelessWidget {
                       return ChoiceChip(
                         label: Text(cat['name'] ?? ''),
                         selected: isSelected,
-                        checkmarkColor: const Color(0xFFFFFFFF),
-                        selectedColor: const Color(0xFF0F172A),
-                        backgroundColor: const Color(0xFFFFFFFF),
+                        showCheckmark: false,
+                        selectedColor: AppColors.accentSoft,
+                        backgroundColor: AppColors.canvas,
                         side: BorderSide(
                           color: isSelected
-                              ? const Color(0xFF0F172A)
-                              : const Color(0xFFE2E8F0),
+                              ? AppColors.accentBorder
+                              : AppColors.hairlineBorder,
                         ),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(10),
@@ -371,8 +368,8 @@ class DirectRentalStep1UnitSection extends StatelessWidget {
                         ),
                         labelStyle: TextStyle(
                           color: isSelected
-                              ? const Color(0xFFFFFFFF)
-                              : const Color(0xFF475569),
+                              ? AppColors.accent
+                              : AppColors.inkSecondary,
                           fontWeight: isSelected
                               ? FontWeight.w600
                               : FontWeight.w500,
@@ -446,17 +443,14 @@ class DirectRentalStep1UnitSection extends StatelessWidget {
             _buildFloatingModelList()
           else
             _buildReadyAssetsList(),
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 16),
-            child: Divider(height: 1, thickness: 1, color: Color(0xFFF1F5F9)),
-          ),
+          const SizedBox(height: 24),
           const Text(
             'DURASI & JADWAL',
             style: TextStyle(
               fontSize: 11.5,
               fontWeight: FontWeight.w700,
               letterSpacing: 0.5,
-              color: Color(0xFF94A3B8),
+              color: AppColors.inkMuted,
             ),
           ),
           const SizedBox(height: 10),
@@ -534,14 +528,14 @@ class DirectRentalStep1UnitSection extends StatelessWidget {
                               return ChoiceChip(
                                 label: Text(tier.label),
                                 selected: isSelected,
-                                checkmarkColor: const Color(0xFFFFFFFF),
-                                selectedColor: const Color(0xFF0F172A),
-                                backgroundColor: const Color(0xFFFFFFFF),
-                                disabledColor: const Color(0xFFF8FAFC),
+                                showCheckmark: false,
+                                selectedColor: AppColors.accentSoft,
+                                backgroundColor: AppColors.canvas,
+                                disabledColor: AppColors.surface,
                                 side: BorderSide(
                                   color: isSelected
-                                      ? const Color(0xFF0F172A)
-                                      : const Color(0xFFE2E8F0),
+                                      ? AppColors.accentBorder
+                                      : AppColors.hairlineBorder,
                                 ),
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(10),
@@ -553,8 +547,8 @@ class DirectRentalStep1UnitSection extends StatelessWidget {
                                 labelStyle: TextStyle(
                                   fontSize: 12.5,
                                   color: isSelected
-                                      ? const Color(0xFFFFFFFF)
-                                      : const Color(0xFF475569),
+                                      ? AppColors.accent
+                                      : AppColors.inkSecondary,
                                   fontWeight: isSelected
                                       ? FontWeight.w600
                                       : FontWeight.w500,
@@ -610,31 +604,22 @@ class DirectRentalStep1UnitSection extends StatelessWidget {
                               vertical: 11,
                             ),
                             filled: true,
-                            fillColor: const Color(0xFFF8FAFC),
+                            fillColor: AppColors.surface,
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
-                              borderSide: const BorderSide(
-                                color: Color(0xFFE2E8F0),
-                              ),
+                              borderSide: BorderSide.none,
                             ),
                             enabledBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
-                              borderSide: const BorderSide(
-                                color: Color(0xFFE2E8F0),
-                              ),
+                              borderSide: BorderSide.none,
                             ),
                             disabledBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
-                              borderSide: const BorderSide(
-                                color: Color(0xFFE2E8F0),
-                              ),
+                              borderSide: BorderSide.none,
                             ),
                             focusedBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
-                              borderSide: const BorderSide(
-                                color: Color(0xFF0F172A),
-                                width: 1.5,
-                              ),
+                              borderSide: BorderSide.none,
                             ),
                           ),
                         ),
@@ -651,9 +636,6 @@ class DirectRentalStep1UnitSection extends StatelessWidget {
                           padding: const EdgeInsets.symmetric(horizontal: 16),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12),
-                            side: const BorderSide(
-                              color: AppColors.accentBorder,
-                            ),
                           ),
                         ),
                         onPressed: (isUnitSelected && !isValidatingVoucher)
@@ -830,9 +812,8 @@ class DirectRentalStep1UnitSection extends StatelessWidget {
                   vertical: 8,
                 ),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
+                  color: AppColors.surface,
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
                 ),
                 child: Row(
                   children: [

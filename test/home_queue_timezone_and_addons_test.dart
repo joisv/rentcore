@@ -210,12 +210,12 @@ void main() {
       );
       expect(find.text('Kembali: 19 Nov 2026, 23:00'), findsOneWidget);
 
-      // Single-line add-on summary renders ONLY once (second card with no addons renders SizedBox.shrink)
-      expect(find.byKey(const Key('queue_card_addons_summary')), findsOneWidget);
+      // Add-on count folds cleanly into the Sisa Tagihan pill when unpaid balance > 0
       expect(
-        find.text('+ Add-on: Power Bank Anker (2x), Fast Charger 67W'),
+        find.text('Sisa Tagihan: Rp 315.000 • 2 add-on'),
         findsOneWidget,
       );
+      expect(find.byKey(const Key('queue_card_addons_summary')), findsNothing);
 
       // Open Detail screen for RC-ADD-701 and verify identical timestamps down to exact minute
       await tester.tap(find.text('Rincian').first);

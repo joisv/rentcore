@@ -10,6 +10,7 @@ import '../../../../core/widgets/skeleton_loading.dart';
 import '../../../../core/widgets/spotlight_guide_overlay.dart';
 import '../../../../core/widgets/spotlight_tour_overlay.dart';
 import '../../../../shared/widgets/airy_filter_pill.dart';
+import '../../../../shared/widgets/responsive_layout.dart';
 import '../../../../shared/widgets/status_badge.dart';
 import '../../../../shared/widgets/unit_thumbnail.dart';
 import '../../../auth/providers/business_provider.dart';
@@ -146,7 +147,7 @@ class _HomeActiveQueueSectionState
           hintText: 'Cari kode booking, penyewa, atau unit...',
           hintStyle: const TextStyle(
             fontSize: 13.5,
-            color: Color(0xFF94A3B8),
+            color: AppColors.inkMuted,
             fontWeight: FontWeight.w400,
           ),
           prefixIcon: const Icon(
@@ -481,20 +482,9 @@ class _HomeActiveQueueSectionState
                 booking['asset_code'])
             ?.toString()
             .trim();
-    final serialNumber =
-        (activeAsset?['serial_number'] ??
-                primaryItem?['serial_number'] ??
-                booking['serial_number'])
-            ?.toString()
-            .trim();
-    final assetIdentifierParts = <String>[
-      if (isFloatingUnit) 'Floating Unit',
-      if (!isFloatingUnit && assetCode != null && assetCode.isNotEmpty)
-        assetCode,
-      if (!isFloatingUnit && serialNumber != null && serialNumber.isNotEmpty)
-        'SN: $serialNumber',
-    ];
-    final assetIdentifierText = assetIdentifierParts.join(' • ');
+    final inlineUnitTag = isFloatingUnit
+        ? 'Floating Unit'
+        : (assetCode ?? '');
 
     final bizState = ref.watch(businessProvider);
     final showCollateral =
@@ -556,9 +546,9 @@ class _HomeActiveQueueSectionState
       returnInspection['total_penalty'],
     );
     final effectiveTotal = totalBill + penaltyDue;
-    final totalBillText = penaltyDue > 0
-        ? '${CurrencyFormatter.format(effectiveTotal)} (+ Denda)'
-        : CurrencyFormatter.format(totalBill);
+    final totalBillLabel =
+        penaltyDue > 0 ? 'Total Tagihan (+ Denda)' : 'Total Tagihan';
+    final totalBillText = CurrencyFormatter.format(effectiveTotal);
 
     final paymentStatus = (booking['payment_status'] ?? 'paid')
         .toString()
@@ -587,11 +577,11 @@ class _HomeActiveQueueSectionState
     } else if (statusLower == 'expired') {
       pillText = 'KEDALUWARSA';
       pillBg = const Color(0xFFFEF2F2);
-      pillFg = const Color(0xFFDC2626);
+      pillFg = const Color(0xFFB91C1C);
     } else if (isNoShow) {
       pillText = 'NO-SHOW';
       pillBg = const Color(0xFFFEF2F2);
-      pillFg = const Color(0xFFDC2626);
+      pillFg = const Color(0xFFB91C1C);
     } else if (isOverduePickup) {
       pillText = latePickupMinutes >= 60
           ? 'Terlambat Ambil (+${latePickupMinutes ~/ 60}j ${latePickupMinutes % 60}m)'
@@ -599,7 +589,7 @@ class _HomeActiveQueueSectionState
                 ? 'Terlambat Ambil (+${latePickupMinutes}m)'
                 : 'Terlambat Ambil');
       pillBg = const Color(0xFFFEF2F2);
-      pillFg = const Color(0xFFDC2626);
+      pillFg = const Color(0xFFB91C1C);
     } else if (isBookedStatus) {
       pillText = 'Booking';
       pillBg = const Color(0xFFFFFBEB);
@@ -609,7 +599,7 @@ class _HomeActiveQueueSectionState
           ? DateFormatter.formatRelative(endAt)
           : 'Terlambat';
       pillBg = const Color(0xFFFEF2F2);
-      pillFg = const Color(0xFFDC2626);
+      pillFg = const Color(0xFFB91C1C);
     } else if (priority == 2) {
       pillText = 'Jatuh Tempo';
       pillBg = const Color(0xFFFFFBEB);
@@ -713,16 +703,22 @@ class _HomeActiveQueueSectionState
                 ),
               ),
               const SizedBox(width: 8),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: StatusBadge(
-                  label: pillText,
-                  textColor: pillFg,
-                  backgroundColor: pillBg,
-                  borderRadius: 8,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
+              Flexible(
+                flex: 0,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 160),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: StatusBadge(
+                      label: pillText,
+                      textColor: pillFg,
+                      backgroundColor: pillBg,
+                      borderRadius: 8,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -766,6 +762,9 @@ class _HomeActiveQueueSectionState
                     booking: booking,
                   ),
                   fallbackIcon: thumbnailFallbackIcon,
+                  size: 52,
+                  iconSize: 24,
+                  iconColor: AppColors.inkMuted,
                 ),
               ),
               const SizedBox(width: 12),
@@ -774,6 +773,8 @@ class _HomeActiveQueueSectionState
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
+                      crossAxisAlignment: CrossAxisAlignment.baseline,
+                      textBaseline: TextBaseline.alphabetic,
                       children: [
                         Flexible(
                           child: Text(
@@ -781,59 +782,41 @@ class _HomeActiveQueueSectionState
                             style: const TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w600,
-                              color: Color(0xFF0F172A),
+                              color: AppColors.inkPrimary,
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
-                        if (isFloatingUnit) ...[
+                        if (inlineUnitTag.isNotEmpty) ...[
                           const SizedBox(width: 6),
-                          const Text(
-                            'Floating Unit',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500,
-                              color: Color(0xFF64748B),
+                          Flexible(
+                            child: Text(
+                              inlineUnitTag,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                                color: AppColors.inkMuted,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
                         ],
                       ],
                     ),
-                    if (!isFloatingUnit && assetIdentifierText.isNotEmpty) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        assetIdentifierText,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: Color(0xFF64748B),
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
                     const SizedBox(height: 4),
                     Text(
-                      customerInfoText,
+                      (showCollateral && collateralSlot.isNotEmpty)
+                          ? '$customerName • $collateralSlot'
+                          : customerInfoText,
                       style: const TextStyle(
                         fontSize: 12.5,
-                        color: Color(0xFF64748B),
+                        color: AppColors.inkMuted,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    if (showCollateral) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        'Jaminan: $collateralSlot',
-                        style: const TextStyle(
-                          fontSize: 12.5,
-                          color: Color(0xFF64748B),
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
                   ],
                 ),
               ),
@@ -856,11 +839,11 @@ class _HomeActiveQueueSectionState
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text(
-                        'Total Tagihan',
-                        style: TextStyle(
+                      Text(
+                        totalBillLabel,
+                        style: const TextStyle(
                           fontSize: 13,
-                          color: Color(0xFF64748B),
+                          color: AppColors.inkMuted,
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -932,16 +915,16 @@ class _HomeActiveQueueSectionState
                           const Icon(
                             Icons.account_balance_wallet_outlined,
                             size: 14,
-                            color: Color(0xFFDC2626),
+                            color: Color(0xFFB91C1C),
                           ),
                           const SizedBox(width: 6),
                           Expanded(
                             child: Text(
-                              'Sisa Tagihan: ${CurrencyFormatter.format(remainingBalance)}',
+                              'Sisa Tagihan: ${CurrencyFormatter.format(remainingBalance)}${addonSummaries.isNotEmpty ? ' • ${addonSummaries.length} add-on' : ''}',
                               style: const TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w700,
-                                color: Color(0xFFDC2626),
+                                color: Color(0xFFB91C1C),
                                 fontFeatures: [FontFeature.tabularFigures()],
                               ),
                               maxLines: 1,
@@ -952,22 +935,23 @@ class _HomeActiveQueueSectionState
                       ),
                     ),
                   ],
+                  if (!showRemainingBadge && addonSummaries.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      '+ Add-on: ${addonSummaries.map((a) => '${a.name}${a.quantity > 1 ? ' (${a.quantity}x)' : ''}').join(', ')}',
+                      key: const Key('queue_card_addons_summary'),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.inkMuted,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
                 ],
               );
             },
           ),
-
-          if (addonSummaries.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            Text(
-              '+ Add-on: ${addonSummaries.map((a) => '${a.name}${a.quantity > 1 ? ' (${a.quantity}x)' : ''}').join(', ')}',
-              key: const Key('queue_card_addons_summary'),
-              style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ] else
-            const SizedBox.shrink(),
 
           const SizedBox(height: 12),
 
@@ -1211,9 +1195,19 @@ class _HomeActiveQueueSectionState
           ),
         ],
         const SizedBox(height: 10),
-        _buildQueueSearchAndDateRow(),
-        const SizedBox(height: 10),
-        _buildQueueFilterBar(),
+        if (context.isWide)
+          Row(
+            children: [
+              Expanded(child: _buildQueueFilterBar()),
+              const SizedBox(width: 16),
+              SizedBox(width: 360, child: _buildQueueSearchAndDateRow()),
+            ],
+          )
+        else ...[
+          _buildQueueSearchAndDateRow(),
+          const SizedBox(height: 10),
+          _buildQueueFilterBar(),
+        ],
         const SizedBox(height: 14),
 
         queueAsync.when(
@@ -1408,19 +1402,30 @@ class _HomeActiveQueueSectionState
               _scheduleFirstBookingMenuGuide(targetBooking);
             }
 
+            final queueColumns = context.isWide
+                ? 3
+                : (context.isTablet ? 2 : 1);
+
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (var i = 0; i < visibleBookings.length; i++)
-                  _buildQueueCard(
-                    context,
-                    ref,
-                    visibleBookings[i],
-                    getBookingPriority(visibleBookings[i], now),
-                    menuButtonKey: i == guideTargetIndex
-                        ? _effectiveMenuButtonKey
-                        : null,
-                  ),
+                ResponsiveWrapGrid(
+                  columns: queueColumns,
+                  spacing: 12,
+                  runSpacing: 0,
+                  children: [
+                    for (var i = 0; i < visibleBookings.length; i++)
+                      _buildQueueCard(
+                        context,
+                        ref,
+                        visibleBookings[i],
+                        getBookingPriority(visibleBookings[i], now),
+                        menuButtonKey: i == guideTargetIndex
+                            ? _effectiveMenuButtonKey
+                            : null,
+                      ),
+                  ],
+                ),
                 const SizedBox(height: 4),
                 Text(
                   'Menampilkan ${visibleBookings.length} dari $totalFilteredCount antrean',

@@ -222,16 +222,6 @@ class ReturnConditionChecklistSection extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
-            'KONDISI & KELENGKAPAN',
-            style: TextStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w600,
-              letterSpacing: 0.5,
-              color: Color(0xFF94A3B8),
-            ),
-          ),
-          const SizedBox(height: 4),
-          const Text(
             'Kondisi & Kelengkapan',
             style: TextStyle(
               fontSize: 14,
@@ -274,7 +264,7 @@ class ReturnConditionChecklistSection extends StatelessWidget {
                           fontWeight: isSel ? FontWeight.w600 : FontWeight.w500,
                           color: isSel
                               ? const Color(0xFF0F172A)
-                              : const Color(0xFF64748B),
+                              : const Color(0xFF475569),
                         ),
                       ),
                     ),
@@ -423,9 +413,11 @@ class ReturnAddonChecklistSection extends StatelessWidget {
                         key: Key('addon_checkbox_${addon.key}'),
                         contentPadding: EdgeInsets.zero,
                         dense: true,
-                        controlAffinity: ListTileControlAffinity.leading,
+                        controlAffinity: ListTileControlAffinity.trailing,
                         title: Text(
-                          '${addon.name} • ${addon.quantity}x',
+                          addon.quantity > 1
+                              ? '${addon.name} (${addon.quantity}x)'
+                              : addon.name,
                           style: const TextStyle(
                             fontSize: 13.5,
                             fontWeight: FontWeight.w500,

@@ -183,8 +183,8 @@ void main() {
       // PlayStation 4 appears strictly once (only in Main Unit List)
       expect(find.text('PlayStation 4'), findsOneWidget);
 
-      // ADD-ON (OPSIONAL) shows empty state with zero items and zero search field
-      expect(find.text('ADD-ON (OPSIONAL)'), findsOneWidget);
+      // ADD-ON / AKSESORIS (OPSIONAL) shows empty state with zero items and zero search field
+      expect(find.text('ADD-ON / AKSESORIS (OPSIONAL)'), findsOneWidget);
       expect(find.byKey(const Key('booking_addon_empty_state')), findsOneWidget);
       expect(
         find.text('Belum ada unit add-on tersedia di cabang ini.'),

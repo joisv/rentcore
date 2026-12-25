@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/network/api_client.dart';
+import '../../../core/utils/catalog_helper.dart';
 import '../../../core/utils/collateral_helper.dart';
 import '../../notifications/providers/notification_provider.dart';
 import '../../onboarding/providers/onboarding_provider.dart';
@@ -47,6 +48,7 @@ class BusinessState {
   final String? activeBranchName;
   final List<dynamic> businesses;
   final String? error;
+  final Map<String, dynamic>? validationErrors;
 
   const BusinessState({
     this.isLoading = false,
@@ -56,6 +58,7 @@ class BusinessState {
     this.activeBranchName,
     this.businesses = const [],
     this.error,
+    this.validationErrors,
   });
 
   Map<String, dynamic>? get currentBusiness {
@@ -125,6 +128,68 @@ class BusinessState {
 
   /// True strictly when the active business membership is `owner`.
   bool get isCurrentUserOwner => currentUserRole == 'owner';
+
+  /// Active business public catalog slug, or null when not present.
+  String? get activeBusinessSlug {
+    final raw = currentBusiness?['slug']?.toString().trim();
+    return (raw != null && raw.isNotEmpty) ? raw : null;
+  }
+
+  /// Authoritative public catalog URL with fallback to `https://sewakasir.online/katalog/$slug`.
+  String? get catalogUrl => CatalogHelper.resolveCatalogUrl(
+    currentBusiness?['catalog_url']?.toString(),
+    slug: activeBusinessSlug,
+  );
+
+  /// Whether the public web catalog is enabled (defaults to `false` when absent).
+  bool get isCatalogEnabled {
+    final raw = currentBusiness?['is_catalog_enabled'];
+    if (raw is bool) return raw;
+    if (raw is num) return raw != 0;
+    if (raw is String) {
+      final normalized = raw.trim().toLowerCase();
+      return normalized == 'true' || normalized == '1';
+    }
+    return false;
+  }
+
+  /// Active business dedicated WhatsApp number for catalog orders (null when unset).
+  String? get whatsappNumber {
+    final raw = currentBusiness?['whatsapp_number']?.toString().trim();
+    return (raw != null && raw.isNotEmpty) ? raw : null;
+  }
+
+  /// Active business short bio shown on the public web catalog (null when unset).
+  String? get catalogBio {
+    final raw = currentBusiness?['catalog_bio']?.toString().trim();
+    return (raw != null && raw.isNotEmpty) ? raw : null;
+  }
+
+  /// Matches backend `TenantContext::isBranchRestricted()` for admin accounts.
+  bool isBranchRestrictedForUser(Map<String, dynamic>? user) {
+    final isPlatform =
+        user?['is_platform_admin'] == true || user?['role'] == 'super_admin';
+    if (isPlatform || isCurrentUserOwner) return false;
+    if (currentUserRole != 'admin') return true;
+    if (currentBusiness?['is_branch_restricted'] == true) return true;
+    if (activeBranchCount > 0 && activeBranches.length < activeBranchCount) {
+      return true;
+    }
+    final assignedAffiliateId = parseEntityIntId(user?['affiliate_id']);
+    if (assignedAffiliateId != null && assignedAffiliateId > 0) return true;
+    return false;
+  }
+
+  /// Only Owners, platform admins, and unrestricted Admins may edit business-wide catalog settings.
+  bool canEditCatalog({Map<String, dynamic>? user}) {
+    final isPlatform =
+        user?['is_platform_admin'] == true || user?['role'] == 'super_admin';
+    if (isPlatform || isCurrentUserOwner) return true;
+    if (currentUserRole == 'admin') {
+      return !isBranchRestrictedForUser(user);
+    }
+    return false;
+  }
 
   /// Active owner-configured policy for branch unit registrations:
   /// `'self_service'`, `'require_owner_approval'`, or `'owner_only'`.
@@ -241,6 +306,7 @@ class BusinessState {
     bool clearError = false,
     List<dynamic>? businesses,
     String? error,
+    Map<String, dynamic>? validationErrors,
   }) {
     return BusinessState(
       isLoading: isLoading ?? this.isLoading,
@@ -250,6 +316,8 @@ class BusinessState {
       activeBranchName: clearBranch ? null : (activeBranchName ?? this.activeBranchName),
       businesses: businesses ?? this.businesses,
       error: clearError ? null : (error ?? this.error),
+      validationErrors:
+          clearError ? null : (validationErrors ?? this.validationErrors),
     );
   }
 }
@@ -504,9 +572,13 @@ class BusinessNotifier extends Notifier<BusinessState> {
 
   Future<bool> registerNewBusiness({
     required String name,
+    String? slug,
     String? city,
     String? address,
     String? phone,
+    String? whatsappNumber,
+    bool? isCatalogEnabled,
+    String? catalogBio,
     String? nichePreset,
     List<String>? businessCategories,
     String? branchStructure,
@@ -518,9 +590,13 @@ class BusinessNotifier extends Notifier<BusinessState> {
     try {
       final newBiz = await _repository.createBusiness(
         name: name,
+        slug: slug,
         city: (city ?? '').trim(),
         address: address,
         phone: phone,
+        whatsappNumber: whatsappNumber,
+        isCatalogEnabled: isCatalogEnabled,
+        catalogBio: catalogBio,
         nichePreset: nichePreset,
         businessCategories: businessCategories,
         branchStructure: branchStructure,
@@ -553,6 +629,7 @@ class BusinessNotifier extends Notifier<BusinessState> {
       state = state.copyWith(
         isLoading: false,
         error: ApiClient.extractErrorMessage(e),
+        validationErrors: CatalogHelper.extractValidationErrors(e),
       );
       return false;
     }
@@ -572,6 +649,14 @@ class BusinessNotifier extends Notifier<BusinessState> {
           if (key == 'branches' && value == null) return;
           b[key] = value;
         });
+        // Keep catalog_url synchronized when PUT /businesses/{id} returns raw model without catalog_url.
+        if (updatedFields.containsKey('slug') &&
+            !updatedFields.containsKey('catalog_url')) {
+          final nextSlug = b['slug']?.toString().trim();
+          if (nextSlug != null && nextSlug.isNotEmpty) {
+            b['catalog_url'] = CatalogHelper.buildFallbackUrl(nextSlug);
+          }
+        }
       }
       return b;
     }).toList();

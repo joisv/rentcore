@@ -3,11 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/catalog_helper.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/legal_links.dart';
 import '../../../core/utils/string_formatter.dart';
 import '../../../core/widgets/spotlight_tour_overlay.dart';
 import '../../../shared/widgets/business_selector_sheet.dart';
+import '../../../shared/widgets/responsive_layout.dart';
 import '../../auth/presentation/user_profile_screen.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../auth/providers/business_provider.dart';
@@ -25,13 +27,43 @@ import 'manage_organization_screen.dart';
 import 'payment_method_settings_screen.dart';
 import 'shift_schedule_screen.dart';
 import 'store_profile_screen.dart';
+import 'web_catalog_settings_screen.dart';
 
 typedef SettingsScreen = StoreSettingsScreen;
 
 enum _GuideAction { homeTour, resetAll, walkthrough }
 
-class StoreSettingsScreen extends ConsumerWidget {
+class StoreSettingsScreen extends ConsumerStatefulWidget {
   const StoreSettingsScreen({super.key});
+
+  static Future<void> showLateFeePolicySheet(
+    BuildContext context, {
+    required int businessId,
+    required Map<String, dynamic>? business,
+    required bool isOwnerOrAdmin,
+  }) {
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.canvas,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.sheet)),
+      ),
+      builder: (ctx) => _LateFeePolicyBottomSheet(
+        businessId: businessId,
+        business: business,
+        isOwnerOrAdmin: isOwnerOrAdmin,
+      ),
+    );
+  }
+
+  @override
+  ConsumerState<StoreSettingsScreen> createState() =>
+      _StoreSettingsScreenState();
+}
+
+class _StoreSettingsScreenState extends ConsumerState<StoreSettingsScreen> {
+  String _selectedSplitPane = 'store_profile';
 
   void _confirmLogout(BuildContext context, WidgetRef ref) {
     showDialog(
@@ -114,34 +146,13 @@ class StoreSettingsScreen extends ConsumerWidget {
     );
   }
 
-  static Future<void> showLateFeePolicySheet(
-    BuildContext context, {
-    required int businessId,
-    required Map<String, dynamic>? business,
-    required bool isOwnerOrAdmin,
-  }) {
-    return showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppColors.canvas,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.sheet)),
-      ),
-      builder: (ctx) => _LateFeePolicyBottomSheet(
-        businessId: businessId,
-        business: business,
-        isOwnerOrAdmin: isOwnerOrAdmin,
-      ),
-    );
-  }
-
   void _showLateFeePolicySheet(
     BuildContext context, {
     required int businessId,
     required Map<String, dynamic>? business,
     required bool isOwnerOrAdmin,
   }) {
-    showLateFeePolicySheet(
+    StoreSettingsScreen.showLateFeePolicySheet(
       context,
       businessId: businessId,
       business: business,
@@ -258,8 +269,68 @@ class StoreSettingsScreen extends ConsumerWidget {
     }
   }
 
+  void _openSettingsDestination(
+    BuildContext context, {
+    required String paneId,
+    required WidgetBuilder pageBuilder,
+  }) {
+    if (context.isSplit) {
+      setState(() => _selectedSplitPane = paneId);
+    } else {
+      Navigator.push(context, MaterialPageRoute(builder: pageBuilder));
+    }
+  }
+
+  Widget _buildSplitDetailPane({
+    required BusinessState bState,
+    required bool isOwnerOrAdmin,
+    required String activeBusinessDisplayName,
+  }) {
+    switch (_selectedSplitPane) {
+      case 'user_profile':
+        return const UserProfileScreen();
+      case 'web_catalog':
+        return const WebCatalogSettingsScreen();
+      case 'manage_org':
+        final bizId = bState.activeBusinessId;
+        if (bizId != null && isOwnerOrAdmin) {
+          return ManageOrganizationScreen(
+            businessId: bizId,
+            businessName: activeBusinessDisplayName,
+          );
+        }
+        return const StoreProfileScreen();
+      case 'payment_methods':
+        return const PaymentMethodSettingsScreen();
+      case 'shift_schedule':
+        return const ShiftScheduleScreen();
+      case 'booking_rules':
+        return const BookingRulesSettingsScreen();
+      case 'collateral':
+        return CollateralSettingsScreen(isReadOnly: !isOwnerOrAdmin);
+      case 'vouchers':
+        return const VoucherScreen();
+      case 'printer':
+        return const PrinterSettingsScreen();
+      case 'customers':
+        return const CustomerDirectoryScreen();
+      case 'transfers':
+        return const TransfersScreen();
+      case 'trash':
+        return isOwnerOrAdmin
+            ? const TrashScreen()
+            : const StoreProfileScreen();
+      case 'help_support':
+        return const HelpSupportScreen();
+      case 'store_profile':
+      default:
+        return const StoreProfileScreen();
+    }
+  }
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
+    final isSplit = context.isSplit;
     final authState = ref.watch(authProvider);
     final user = authState.user;
     final bState = ref.watch(businessProvider);
@@ -274,6 +345,10 @@ class StoreSettingsScreen extends ConsumerWidget {
         '';
     final isOwnerOrAdmin =
         userRole == 'owner' || userRole == 'admin' || isSuperAdmin;
+    final canEditCatalog = bState.canEditCatalog(user: user);
+    final catalogSubtitle = bState.isCatalogEnabled && bState.catalogUrl != null
+        ? 'Aktif • ${CatalogHelper.displayUrlWithoutScheme(bState.catalogUrl!)}'
+        : 'Nonaktif';
 
     final userName = user?['name']?.toString() ?? 'Pengguna';
     final userEmail = user?['email']?.toString() ?? '-';
@@ -301,40 +376,23 @@ class StoreSettingsScreen extends ConsumerWidget {
         ? 'Terhubung: $connectedPrinterName'
         : 'Koneksi Bluetooth ESC/POS';
 
-    return Scaffold(
-      backgroundColor: AppColors.canvas,
-      appBar: AppBar(
-        backgroundColor: AppColors.canvas,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        centerTitle: false,
-        titleSpacing: 20,
-        title: const Text(
-          'Pengaturan',
-          style: TextStyle(
-            fontSize: 22,
-            fontWeight: FontWeight.w700,
-            letterSpacing: -0.4,
-            color: AppColors.inkPrimary,
+    final masterMenuList = ListView(
+      key: const Key('settings_screen_list'),
+      padding: const EdgeInsets.only(top: 4, bottom: 20),
+      children: [
+        // Compact Top Account & Active Store Header
+        InkWell(
+          key: const Key('settings_account_header'),
+          onTap: () => _openSettingsDestination(
+            context,
+            paneId: 'user_profile',
+            pageBuilder: (_) => const UserProfileScreen(),
           ),
-        ),
-      ),
-      body: ListView(
-        key: const Key('settings_screen_list'),
-        padding: const EdgeInsets.only(top: 4, bottom: 20),
-        children: [
-          // Compact Top Account & Active Store Header
-          InkWell(
-            key: const Key('settings_account_header'),
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const UserProfileScreen()),
-              );
-            },
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+          child: Container(
+            color: isSplit && _selectedSplitPane == 'user_profile'
+                ? AppColors.surface
+                : Colors.transparent,
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
               child: Row(
                 children: [
                   Container(
@@ -426,28 +484,42 @@ class StoreSettingsScreen extends ConsumerWidget {
             title: 'Profil Usaha & Cabang',
             subtitle: activeBranchLabel.isNotEmpty ? activeBranchLabel : null,
             rightCaption: isOwnerOrAdmin ? null : 'Lihat saja',
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const StoreProfileScreen()),
-              );
-            },
+            selected: isSplit && _selectedSplitPane == 'store_profile',
+            onTap: () => _openSettingsDestination(
+              context,
+              paneId: 'store_profile',
+              pageBuilder: (_) => const StoreProfileScreen(),
+            ),
+          ),
+          _buildRowDivider(),
+          _buildMenuRow(
+            key: const Key('menu_web_catalog'),
+            icon: Icons.public_outlined,
+            title: 'Katalog Web',
+            subtitle: catalogSubtitle,
+            rightCaption: canEditCatalog ? null : 'Lihat saja',
+            selected: isSplit && _selectedSplitPane == 'web_catalog',
+            onTap: () => _openSettingsDestination(
+              context,
+              paneId: 'web_catalog',
+              pageBuilder: (_) => const WebCatalogSettingsScreen(),
+            ),
           ),
           if (isOwnerOrAdmin) ...[
             _buildRowDivider(),
             _buildMenuRow(
               icon: Icons.group_outlined,
               title: 'Kelola Tim & Staf',
+              selected: isSplit && _selectedSplitPane == 'manage_org',
               onTap: () {
                 final bizId = bState.activeBusinessId;
                 if (bizId != null) {
-                  Navigator.push(
+                  _openSettingsDestination(
                     context,
-                    MaterialPageRoute(
-                      builder: (_) => ManageOrganizationScreen(
-                        businessId: bizId,
-                        businessName: activeBusinessDisplayName,
-                      ),
+                    paneId: 'manage_org',
+                    pageBuilder: (_) => ManageOrganizationScreen(
+                      businessId: bizId,
+                      businessName: activeBusinessDisplayName,
                     ),
                   );
                 } else {
@@ -467,25 +539,23 @@ class StoreSettingsScreen extends ConsumerWidget {
             title: 'Metode Pembayaran',
             subtitle: 'QRIS, Tunai, Bank & E-Wallet',
             rightCaption: isOwnerOrAdmin ? null : 'Lihat saja',
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => const PaymentMethodSettingsScreen(),
-                ),
-              );
-            },
+            selected: isSplit && _selectedSplitPane == 'payment_methods',
+            onTap: () => _openSettingsDestination(
+              context,
+              paneId: 'payment_methods',
+              pageBuilder: (_) => const PaymentMethodSettingsScreen(),
+            ),
           ),
           _buildRowDivider(),
           _buildMenuRow(
             icon: Icons.schedule_rounded,
             title: 'Jam Operasional Shift',
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const ShiftScheduleScreen()),
-              );
-            },
+            selected: isSplit && _selectedSplitPane == 'shift_schedule',
+            onTap: () => _openSettingsDestination(
+              context,
+              paneId: 'shift_schedule',
+              pageBuilder: (_) => const ShiftScheduleScreen(),
+            ),
           ),
           _buildRowDivider(),
           _buildMenuRow(
@@ -493,6 +563,7 @@ class StoreSettingsScreen extends ConsumerWidget {
             icon: Icons.event_busy_outlined,
             title: 'Kebijakan Booking & No-Show',
             rightCaption: isOwnerOrAdmin ? null : 'Lihat saja',
+            selected: isSplit && _selectedSplitPane == 'booking_rules',
             onTap: () {
               final bizId = bState.activeBusinessId;
               if (bizId != null) {
@@ -503,11 +574,10 @@ class StoreSettingsScreen extends ConsumerWidget {
                   isOwnerOrAdmin: isOwnerOrAdmin,
                 );
               } else {
-                Navigator.push(
+                _openSettingsDestination(
                   context,
-                  MaterialPageRoute(
-                    builder: (_) => const BookingRulesSettingsScreen(),
-                  ),
+                  paneId: 'booking_rules',
+                  pageBuilder: (_) => const BookingRulesSettingsScreen(),
                 );
               }
             },
@@ -546,26 +616,24 @@ class StoreSettingsScreen extends ConsumerWidget {
                 ? 'Aktif • ${bState.activeCollateralTypes.length} tipe'
                 : 'Nonaktif',
             rightCaption: isOwnerOrAdmin ? null : 'Lihat saja',
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) =>
-                      CollateralSettingsScreen(isReadOnly: !isOwnerOrAdmin),
-                ),
-              );
-            },
+            selected: isSplit && _selectedSplitPane == 'collateral',
+            onTap: () => _openSettingsDestination(
+              context,
+              paneId: 'collateral',
+              pageBuilder: (_) =>
+                  CollateralSettingsScreen(isReadOnly: !isOwnerOrAdmin),
+            ),
           ),
           _buildRowDivider(),
           _buildMenuRow(
             icon: Icons.confirmation_number_outlined,
             title: 'Voucher & Promo',
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const VoucherScreen()),
-              );
-            },
+            selected: isSplit && _selectedSplitPane == 'vouchers',
+            onTap: () => _openSettingsDestination(
+              context,
+              paneId: 'vouchers',
+              pageBuilder: (_) => const VoucherScreen(),
+            ),
           ),
           _buildSectionDivider(),
 
@@ -575,38 +643,34 @@ class StoreSettingsScreen extends ConsumerWidget {
             icon: Icons.print_outlined,
             title: 'Printer Thermal',
             subtitle: printerSubtitle,
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => const PrinterSettingsScreen(),
-                ),
-              );
-            },
+            selected: isSplit && _selectedSplitPane == 'printer',
+            onTap: () => _openSettingsDestination(
+              context,
+              paneId: 'printer',
+              pageBuilder: (_) => const PrinterSettingsScreen(),
+            ),
           ),
           _buildRowDivider(),
           _buildMenuRow(
             icon: Icons.people_alt_outlined,
             title: 'Direktori Pelanggan & Blacklist',
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => const CustomerDirectoryScreen(),
-                ),
-              );
-            },
+            selected: isSplit && _selectedSplitPane == 'customers',
+            onTap: () => _openSettingsDestination(
+              context,
+              paneId: 'customers',
+              pageBuilder: (_) => const CustomerDirectoryScreen(),
+            ),
           ),
           _buildRowDivider(),
           _buildMenuRow(
             icon: Icons.swap_horiz_rounded,
             title: 'Mutasi Unit',
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const TransfersScreen()),
-              );
-            },
+            selected: isSplit && _selectedSplitPane == 'transfers',
+            onTap: () => _openSettingsDestination(
+              context,
+              paneId: 'transfers',
+              pageBuilder: (_) => const TransfersScreen(),
+            ),
           ),
           if (isOwnerOrAdmin) ...[
             _buildRowDivider(),
@@ -615,12 +679,12 @@ class StoreSettingsScreen extends ConsumerWidget {
               icon: Icons.restore_from_trash_outlined,
               title: 'Sampah & Pemulihan',
               subtitle: 'Pulihkan unit, model, kategori & voucher yang dihapus',
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const TrashScreen()),
-                );
-              },
+              selected: isSplit && _selectedSplitPane == 'trash',
+              onTap: () => _openSettingsDestination(
+                context,
+                paneId: 'trash',
+                pageBuilder: (_) => const TrashScreen(),
+              ),
             ),
           ],
           _buildSectionDivider(),
@@ -632,14 +696,12 @@ class StoreSettingsScreen extends ConsumerWidget {
             icon: Icons.support_agent_rounded,
             title: 'Bantuan & Panduan',
             subtitle: 'FAQ operasional, diagnosa perangkat & kontak bantuan',
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => const HelpSupportScreen(),
-                ),
-              );
-            },
+            selected: isSplit && _selectedSplitPane == 'help_support',
+            onTap: () => _openSettingsDestination(
+              context,
+              paneId: 'help_support',
+              pageBuilder: (_) => const HelpSupportScreen(),
+            ),
           ),
           _buildRowDivider(),
           _buildMenuRow(
@@ -703,7 +765,51 @@ class StoreSettingsScreen extends ConsumerWidget {
             ),
           ),
         ],
+      );
+
+    return Scaffold(
+      backgroundColor: AppColors.canvas,
+      appBar: AppBar(
+        backgroundColor: AppColors.canvas,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        centerTitle: false,
+        titleSpacing: 20,
+        title: const Text(
+          'Pengaturan',
+          style: TextStyle(
+            fontSize: 22,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.4,
+            color: AppColors.inkPrimary,
+          ),
+        ),
       ),
+      body: isSplit
+          ? Row(
+              key: const Key('settings_tablet_split_view'),
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(width: 350, child: masterMenuList),
+                const VerticalDivider(
+                  width: 1,
+                  thickness: 1,
+                  color: AppColors.hairlineBorder,
+                ),
+                Expanded(
+                  child: KeyedSubtree(
+                    key: ValueKey('settings_detail_$_selectedSplitPane'),
+                    child: _buildSplitDetailPane(
+                      bState: bState,
+                      isOwnerOrAdmin: isOwnerOrAdmin,
+                      activeBusinessDisplayName: activeBusinessDisplayName,
+                    ),
+                  ),
+                ),
+              ],
+            )
+          : masterMenuList,
     );
   }
 
@@ -732,11 +838,13 @@ class StoreSettingsScreen extends ConsumerWidget {
     Color? iconColor,
     Color? titleColor,
     bool showChevron = true,
+    bool selected = false,
   }) {
     return InkWell(
       key: key,
       onTap: onTap,
-      child: Padding(
+      child: Container(
+        color: selected ? AppColors.surface : Colors.transparent,
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
         child: Row(
           children: [

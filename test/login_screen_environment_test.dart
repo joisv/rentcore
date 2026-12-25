@@ -172,6 +172,11 @@ void main() {
         expect(passwordField.controller?.text, isEmpty);
 
         // Crisp Airy Minimalist branding, form labels, CTAs & onboarding footer exist
+        expect(find.text('Masuk ke SewaKasir'), findsOneWidget);
+        expect(
+          find.text('Kelola sewa, unit, dan transaksi dengan mudah.'),
+          findsOneWidget,
+        );
         expect(find.text('SEWAKASIR'), findsNothing);
         expect(find.byKey(const Key('app_brand_logo')), findsNothing);
         expect(
@@ -184,6 +189,7 @@ void main() {
           find.byKey(const Key('login_forgot_password_button')),
           findsOneWidget,
         );
+        expect(find.text('Lupa Kata Sandi?'), findsOneWidget);
         expect(find.text('Masuk'), findsOneWidget);
         expect(find.byKey(const Key('login_google_button')), findsOneWidget);
         expect(find.text('Masuk dengan Google'), findsOneWidget);
@@ -206,7 +212,7 @@ void main() {
         await tester.tap(find.text('Nanti Saja'));
         await tester.pumpAndSettle();
 
-        // Tapping Lupa sandi? navigates to ForgotPasswordScreen cleanly
+        // Tapping Lupa Kata Sandi? navigates to ForgotPasswordScreen cleanly
         await tester.ensureVisible(
           find.byKey(const Key('login_forgot_password_button')),
         );
@@ -214,7 +220,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Lupa Sandi'), findsOneWidget);
         expect(find.byKey(const Key('forgot_email_field')), findsOneWidget);
-        await tester.pageBack();
+        await tester.tap(find.byKey(const Key('forgot_back_button')));
         await tester.pumpAndSettle();
 
         FlutterError.onError = prevOnError;
@@ -222,6 +228,46 @@ void main() {
             .where((e) => e.toString().contains('overflowed'))
             .toList();
         expect(overflowErrors, isEmpty);
+      },
+    );
+
+    testWidgets(
+      'LoginScreen renders without overflow across 360x800, 390x844, and 768x1024',
+      (tester) async {
+        const viewports = [Size(360, 800), Size(390, 844), Size(768, 1024)];
+        AppConfig.debugEnvironmentOverride = AppEnvironment.production;
+        final fakeRepo = _IdleFakeAuthRepository();
+
+        for (final size in viewports) {
+          tester.view.physicalSize = size;
+          tester.view.devicePixelRatio = 1.0;
+
+          final errors = <FlutterErrorDetails>[];
+          final prevOnError = FlutterError.onError;
+          FlutterError.onError = (details) => errors.add(details);
+
+          await tester.pumpWidget(
+            KeyedSubtree(
+              key: ValueKey(size),
+              child: buildLoginSubject(
+                environment: AppEnvironment.production,
+                authRepo: fakeRepo,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(find.text('Masuk ke SewaKasir'), findsOneWidget);
+          expect(find.byKey(const Key('login_submit_button')), findsOneWidget);
+
+          FlutterError.onError = prevOnError;
+          final overflows = errors
+              .where((e) => e.toString().contains('overflowed'))
+              .toList();
+          expect(overflows, isEmpty, reason: 'Overflow on viewport $size');
+        }
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
       },
     );
 

@@ -298,7 +298,11 @@ void main() {
       expect(find.byKey(const Key('booking_multiplier_value')), findsOneWidget);
       expect(find.text('1x'), findsOneWidget);
       expect(find.text('24 Jam'), findsOneWidget);
-      expect(find.text('Rp 280.000'), findsOneWidget);
+      expect(
+        tester.widget<Text>(find.byKey(const Key('booking_duration_live_subtotal'))).data,
+        'Rp 280.000',
+      );
+      expect(find.byKey(const Key('booking_sticky_total_bar')), findsOneWidget);
 
       // 2. Increment multiplier twice -> 3x => 72 Jam & Rp 840.000
       final incBtn = find.byKey(const Key('booking_multiplier_increment'));
@@ -307,13 +311,19 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('2x'), findsOneWidget);
       expect(find.text('48 Jam'), findsOneWidget);
-      expect(find.text('Rp 560.000'), findsOneWidget);
+      expect(
+        tester.widget<Text>(find.byKey(const Key('booking_duration_live_subtotal'))).data,
+        'Rp 560.000',
+      );
 
       await tester.tap(incBtn);
       await tester.pumpAndSettle();
       expect(find.text('3x'), findsOneWidget);
       expect(find.text('72 Jam'), findsOneWidget);
-      expect(find.text('Rp 840.000'), findsOneWidget);
+      expect(
+        tester.widget<Text>(find.byKey(const Key('booking_duration_live_subtotal'))).data,
+        'Rp 840.000',
+      );
 
       // 3. Switching rate package to 12 Jam resets multiplier back to 1x
       final chip12h = find.text('12 Jam');
@@ -321,7 +331,10 @@ void main() {
       await tester.tap(chip12h);
       await tester.pumpAndSettle();
       expect(find.text('1x'), findsOneWidget);
-      expect(find.text('Rp 150.000'), findsOneWidget);
+      expect(
+        tester.widget<Text>(find.byKey(const Key('booking_duration_live_subtotal'))).data,
+        'Rp 150.000',
+      );
 
       // Switch back to 1 Hari (24 Jam) and step to 2x => 48 Jam & Rp 560.000
       final chip24h = find.text('1 Hari (24 Jam)');
@@ -331,7 +344,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('2x'), findsOneWidget);
       expect(find.text('48 Jam'), findsOneWidget);
-      expect(find.text('Rp 560.000'), findsOneWidget);
+      expect(
+        tester.widget<Text>(find.byKey(const Key('booking_duration_live_subtotal'))).data,
+        'Rp 560.000',
+      );
 
       // Advance to Step 2
       final step1Cta = find.widgetWithText(ElevatedButton, 'Lanjut');

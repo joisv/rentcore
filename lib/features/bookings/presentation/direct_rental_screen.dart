@@ -11,6 +11,7 @@ import '../../../core/utils/date_formatter.dart';
 import '../../../core/utils/debounced_search_controller.dart';
 import '../../../core/utils/idempotency_helper.dart';
 import '../../../shared/widgets/rentcore_app_bar.dart';
+import '../../../shared/widgets/responsive_layout.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../auth/providers/business_provider.dart';
 import '../../cashier/providers/cashier_provider.dart';
@@ -1734,6 +1735,36 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
     }
   }
 
+  /// Validates both unit/schedule and customer inputs together on tablet 2-col view.
+  Future<void> _submitWideTabletBooking() async {
+    if (!_validateScheduleBeforeSubmit()) return;
+    final bizState = ref.read(businessProvider);
+    final isReady = _isPrimarySelectionReady(bizState);
+    final isUnavailable = isReady && _isSelectedUnavailableForSchedule(bizState);
+    if (!isReady || isUnavailable || _selectedDuration == null) {
+      _onNextToCustomerStep();
+      return;
+    }
+    if (!(_formKey.currentState?.validate() ?? false)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Lengkapi formulir data penyewa yang bertanda merah.'),
+          backgroundColor: AppColors.danger,
+        ),
+      );
+      return;
+    }
+    if (_foundCustomer != null && _foundCustomer!['is_blacklisted'] == true) {
+      _onNextToSummaryStep();
+      return;
+    }
+    if (_payLaterScheduled) {
+      await _submitScheduledWithoutPayment();
+    } else {
+      await _navigateToUnifiedPaymentPage();
+    }
+  }
+
   double _effectiveDpAmount(double totalPayable) {
     final raw = CurrencyFormatter.parse(_dpAmountController.text);
     if (raw > 0 && raw < totalPayable) return raw;
@@ -2300,37 +2331,147 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
                 ],
               )
             : null,
-        body: Column(
-          children: [
-            if (!widget.showAppBar)
-              _buildModalHeader(
-                branchName: targetBranch.branchName,
-                showSwitchBranch: targetBranch.isConsolidatedFallback,
-                availableBranches: targetBranch.availableBranches,
-                currentBranchId: targetBranch.branchId,
-              ),
-            _buildStepperHeader(),
-            Expanded(
-              child: SingleChildScrollView(
-                controller: widget.scrollController,
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // STEP BODY
-                    if (_currentStep == 0)
-                      _buildStep1UnitAndDuration(readyAssetsAsync, categoriesAsync, isUnitSelected)
-                    else if (_currentStep == 1)
-                      _buildStep2CustomerAndCollateral()
-                    else
-                      _buildStep3SummaryAndPayment(totalPayable, isUnitSelected),
-                  ],
+        body: Builder(
+          builder: (context) {
+            final isWide = context.isWide;
+            final isTablet = context.isTablet;
+            return Column(
+              children: [
+                if (!widget.showAppBar)
+                  _buildModalHeader(
+                    branchName: targetBranch.branchName,
+                    showSwitchBranch: targetBranch.isConsolidatedFallback,
+                    availableBranches: targetBranch.availableBranches,
+                    currentBranchId: targetBranch.branchId,
+                  ),
+                if (!isWide) _buildStepperHeader(),
+                Expanded(
+                  child: SingleChildScrollView(
+                    controller: widget.scrollController,
+                    padding: EdgeInsets.fromLTRB(
+                      isTablet ? 28 : 20,
+                      isWide ? 20 : 12,
+                      isTablet ? 28 : 20,
+                      isWide ? 32 : 20,
+                    ),
+                    child: ResponsiveContentBox(
+                      maxWidth: 1120,
+                      child: isWide
+                          ? ResponsiveSplitView(
+                              breakpoint: AppBreakpoints.wide,
+                              leftFlex: 135,
+                              rightFlex: 100,
+                              gap: 20,
+                              left: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  _buildStep1UnitAndDuration(
+                                    readyAssetsAsync,
+                                    categoriesAsync,
+                                    isUnitSelected,
+                                  ),
+                                  const SizedBox(height: 18),
+                                  const Divider(
+                                    height: 1,
+                                    thickness: 1,
+                                    color: AppColors.borderSubtle,
+                                  ),
+                                  const SizedBox(height: 18),
+                                  _buildStep2CustomerAndCollateral(),
+                                ],
+                              ),
+                              right: Container(
+                                padding: const EdgeInsets.all(18),
+                                decoration: BoxDecoration(
+                                  color: AppColors.canvas,
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(
+                                    color: AppColors.hairlineBorder,
+                                  ),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    _buildStep3SummaryAndPayment(
+                                      totalPayable,
+                                      isUnitSelected,
+                                    ),
+                                    const SizedBox(height: 16),
+                                    SizedBox(
+                                      height: 48,
+                                      child: ElevatedButton(
+                                        key: const Key(
+                                          'direct_rental_tablet_submit_button',
+                                        ),
+                                        onPressed: (_isNavigatingToPayment ||
+                                                _isSubmittingScheduled)
+                                            ? null
+                                            : _submitWideTabletBooking,
+                                        style: ElevatedButton.styleFrom(
+                                          backgroundColor: AppColors.accent,
+                                          foregroundColor: Colors.white,
+                                          elevation: 0,
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius:
+                                                BorderRadius.circular(12),
+                                          ),
+                                        ),
+                                        child: (_isNavigatingToPayment ||
+                                                _isSubmittingScheduled)
+                                            ? const SizedBox(
+                                                width: 20,
+                                                height: 20,
+                                                child:
+                                                    CircularProgressIndicator(
+                                                  strokeWidth: 2,
+                                                  color: Colors.white,
+                                                ),
+                                              )
+                                            : Text(
+                                                _payLaterScheduled
+                                                    ? 'Simpan Booking Terjadwal'
+                                                    : 'Lanjut ke Pembayaran',
+                                                style: const TextStyle(
+                                                  fontSize: 14.5,
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                              ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            )
+                          : Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                // STEP BODY
+                                if (_currentStep == 0)
+                                  _buildStep1UnitAndDuration(
+                                    readyAssetsAsync,
+                                    categoriesAsync,
+                                    isUnitSelected,
+                                  )
+                                else if (_currentStep == 1)
+                                  _buildStep2CustomerAndCollateral()
+                                else
+                                  _buildStep3SummaryAndPayment(
+                                    totalPayable,
+                                    isUnitSelected,
+                                  ),
+                              ],
+                            ),
+                    ),
+                  ),
                 ),
-              ),
-            ),
-          ],
+              ],
+            );
+          },
         ),
-        bottomNavigationBar: _buildStickyBottomNavigation(totalPayable, isUnitSelected),
+        bottomNavigationBar: context.isWide
+            ? null
+            : _buildStickyBottomNavigation(totalPayable, isUnitSelected),
       ),
     );
   }
@@ -2667,6 +2808,9 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
       isBusy: _isNavigatingToPayment || _isSubmittingScheduled,
       isScheduledBooking: _isScheduledBooking,
       payLaterScheduled: _payLaterScheduled,
+      estimatedTotal: totalPayable,
+      estimatedHours: _selectedDuration,
+      selectedAddonsCount: _selectedAddons.length,
       onNextToCustomerStep: _onNextToCustomerStep,
       onNextToSummaryStep: _onNextToSummaryStep,
       onBackStep: _onBackStep,

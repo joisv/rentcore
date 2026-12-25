@@ -1,9 +1,30 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../../core/constants/app_colors.dart';
+import '../../../core/utils/catalog_helper.dart';
 import '../../../shared/widgets/airy_settings_widgets.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../auth/providers/business_provider.dart';
+
+class _NichePresetOption {
+  final String id;
+  final String backendPreset;
+  final String label;
+  final String description;
+  final IconData icon;
+
+  const _NichePresetOption({
+    required this.id,
+    required this.backendPreset,
+    required this.label,
+    required this.description,
+    required this.icon,
+  });
+}
 
 class BusinessSetupWizardScreen extends ConsumerStatefulWidget {
   const BusinessSetupWizardScreen({super.key});
@@ -15,130 +36,89 @@ class BusinessSetupWizardScreen extends ConsumerStatefulWidget {
 
 class _BusinessSetupWizardScreenState
     extends ConsumerState<BusinessSetupWizardScreen> {
-  int _currentStep = 0; // 0: Nama Bisnis, 1: Cabang Utama, 2: Preset Rental
+  // 0: Profil Toko, 1: Jenis Bisnis Rental
+  int _currentStep = 0;
 
   final _nameController = TextEditingController();
-  final _nameFocusNode = FocusNode();
-  final _branchNameController = TextEditingController();
+  final _slugController = TextEditingController();
+  final _whatsappController = TextEditingController();
   final _cityController = TextEditingController();
   final _scrollController = ScrollController();
-  bool _branchNameEditedManually = false;
 
-  // Step 2: Branch Structure
-  // Options: 'single_location', 'multi_branch', 'single_scalable'
-  String _branchStructure = 'single_location';
+  String _selectedPresetId = 'camera';
+  bool _slugEditedManually = false;
+  bool _isCatalogEnabled = true;
 
-  // Step 3: Niche Preset (and synced category tag)
-  String? _selectedPreset;
-  final Set<String> _selectedCategories = {};
+  Timer? _slugDebounce;
+  int _slugCheckRequestId = 0;
+  bool _isCheckingSlug = false;
+  CatalogSlugCheckResult? _slugCheckResult;
+  String? _slugCheckHint;
+  String? _slugFieldError;
+  String? _whatsappFieldError;
 
   bool _isSubmitting = false;
   int? _pendingBusinessId;
   String? _errorMessage;
   String? _boundUserId;
 
-  static const List<Map<String, dynamic>> _nichePresets = [
-    {
-      'id': 'vehicle',
-      'category_tag': 'vehicle',
-      'label': 'Kendaraan & Transportasi',
-      'desc': 'Motor, Mobil, Sepeda Listrik, Helm',
-      'starter_categories': [
-        'Motor',
-        'Mobil',
-        'Sepeda Listrik',
-        'Perlengkapan & Helm',
-      ],
-      'icon': Icons.directions_car_outlined,
-    },
-    {
-      'id': 'camera_multimedia',
-      'category_tag': 'camera_multimedia',
-      'label': 'Kamera & Multimedia',
-      'desc': 'Kamera, Lensa, Drone & Gimbal, Audio',
-      'starter_categories': [
-        'Kamera',
-        'Lensa',
-        'Drone & Gimbal',
-        'Lighting & Audio',
-        'Aksesoris',
-      ],
-      'icon': Icons.photo_camera_outlined,
-    },
-    {
-      'id': 'electronics_console',
-      'category_tag': 'electronics_console',
-      'label': 'Elektronik & Konsol',
-      'desc': 'Smartphone, PS5/Konsol, Laptop, TV',
-      'starter_categories': [
-        'Smartphone & Tablet',
-        'Konsol Game',
-        'Laptop',
-        'Proyektor & TV',
-        'Aksesoris',
-      ],
-      'icon': Icons.sports_esports_outlined,
-    },
-    {
-      'id': 'outdoor_camping',
-      'category_tag': 'outdoor_camping',
-      'label': 'Outdoor & Camping',
-      'desc': 'Tenda Camping, Carrier, Sleeping Gear',
-      'starter_categories': [
-        'Tenda Camping',
-        'Tas Carrier',
-        'Sleeping Gear',
-        'Alat Masak & Lampu',
-      ],
-      'icon': Icons.terrain_outlined,
-    },
-    {
-      'id': 'event_party',
-      'category_tag': 'event_party',
-      'label': 'Alat Pesta & Event',
-      'desc': 'Sound System, Tenda, Meja Kursi, Genset',
-      'starter_categories': [
-        'Sound System & Mic',
-        'Tenda & Dekorasi',
-        'Meja & Kursi',
-        'Lighting & Genset',
-      ],
-      'icon': Icons.celebration_outlined,
-    },
-    {
-      'id': 'fashion_costume',
-      'category_tag': 'fashion_costume',
-      'label': 'Pakaian & Kostum',
-      'desc': 'Kebaya, Gaun, Jas Formal, Baju Adat',
-      'starter_categories': [
-        'Kebaya & Gaun',
-        'Jas & Formal',
-        'Baju Adat & Kostum',
-        'Aksesoris',
-      ],
-      'icon': Icons.checkroom_outlined,
-    },
-    {
-      'id': 'baby_general',
-      'category_tag': 'baby_general',
-      'label': 'Perlengkapan Bayi & Umum',
-      'desc': 'Stroller, Car Seat, Box Bayi, Mainan',
-      'starter_categories': [
-        'Stroller & Car Seat',
-        'Box & Kasur Bayi',
-        'Mainan Edukasi',
-        'Umum',
-      ],
-      'icon': Icons.child_friendly_outlined,
-    },
-    {
-      'id': 'blank',
-      'category_tag': 'blank',
-      'label': 'Mulai Kosongan',
-      'desc': 'Kategori Umum tanpa sampel aset',
-      'starter_categories': ['Umum'],
-      'icon': Icons.tune_rounded,
-    },
+  static const List<_NichePresetOption> _nichePresets = [
+    _NichePresetOption(
+      id: 'iphone',
+      backendPreset: 'electronics_console',
+      label: 'iPhone & Smartphone',
+      description: 'iPhone, Android, Powerbank • Tarif 12/24 Jam, KTP + WA',
+      icon: Icons.smartphone_rounded,
+    ),
+    _NichePresetOption(
+      id: 'console',
+      backendPreset: 'electronics_console',
+      label: 'Konsol Game (PS / Playbox)',
+      description: 'PS5 & PS4, Playbox, Stick, TV • Tarif Jam/Harian, KTP',
+      icon: Icons.sports_esports_outlined,
+    ),
+    _NichePresetOption(
+      id: 'camera',
+      backendPreset: 'camera_multimedia',
+      label: 'Kamera & Multimedia',
+      description: 'Body Kamera, Lensa, Drone, Audio • Harian, KTP + SIM',
+      icon: Icons.photo_camera_outlined,
+    ),
+    _NichePresetOption(
+      id: 'vehicle',
+      backendPreset: 'vehicle',
+      label: 'Kendaraan & Motor',
+      description: 'Motor Matic, Mobil MPV, Helm • 12/24 Jam, KTP + SIM',
+      icon: Icons.directions_car_outlined,
+    ),
+    _NichePresetOption(
+      id: 'outdoor',
+      backendPreset: 'outdoor_camping',
+      label: 'Outdoor & Camping',
+      description: 'Tenda, Carrier, Sleeping Bag • Per Malam, KTP',
+      icon: Icons.terrain_outlined,
+    ),
+    _NichePresetOption(
+      id: 'event',
+      backendPreset: 'event_party',
+      label: 'Alat Pesta & Event',
+      description: 'Tenda, Kursi, Sound System • Per Event, KTP + DP',
+      icon: Icons.celebration_outlined,
+    ),
+    _NichePresetOption(
+      id: 'costume',
+      backendPreset: 'fashion_costume',
+      label: 'Pakaian & Kostum',
+      description: 'Jas, Kebaya, Kostum Adat • Paket 3 Hari, KTP',
+      icon: Icons.checkroom_outlined,
+    ),
+    _NichePresetOption(
+      id: 'empty',
+      backendPreset: 'blank',
+      label: 'Mulai Kosongan',
+      description: 'Atur kategori & tarif sendiri nanti di Inventaris',
+      icon: Icons.add_box_outlined,
+    ),
   ];
 
   @override
@@ -149,23 +129,31 @@ class _BusinessSetupWizardScreenState
 
   @override
   void dispose() {
+    _slugDebounce?.cancel();
     _nameController.dispose();
-    _nameFocusNode.dispose();
-    _branchNameController.dispose();
+    _slugController.dispose();
+    _whatsappController.dispose();
     _cityController.dispose();
     _scrollController.dispose();
     super.dispose();
   }
 
   void _resetFormState() {
+    _slugDebounce?.cancel();
+    _slugCheckRequestId++;
     _nameController.clear();
-    _branchNameController.clear();
+    _slugController.clear();
+    _whatsappController.clear();
     _cityController.clear();
-    _branchNameEditedManually = false;
     _currentStep = 0;
-    _branchStructure = 'single_location';
-    _selectedPreset = null;
-    _selectedCategories.clear();
+    _selectedPresetId = 'camera';
+    _slugEditedManually = false;
+    _isCatalogEnabled = true;
+    _isCheckingSlug = false;
+    _slugCheckResult = null;
+    _slugCheckHint = null;
+    _slugFieldError = null;
+    _whatsappFieldError = null;
     _pendingBusinessId = null;
     _errorMessage = null;
   }
@@ -184,22 +172,21 @@ class _BusinessSetupWizardScreenState
     if (!mounted) return;
 
     setState(() {
-      _currentStep = (draft['step'] as int? ?? 0).clamp(0, 2);
+      _currentStep = (draft['step'] as int? ?? 0).clamp(0, 1);
       final draftName = draft['name'] as String? ?? '';
       _nameController.text = draftName;
-      if (!_branchNameEditedManually &&
-          draftName.trim().isNotEmpty &&
-          _branchNameController.text.isEmpty) {
-        _branchNameController.text = '${draftName.trim()} Pusat';
-      }
-      final draftStructure = draft['branch_structure'] as String?;
-      _branchStructure = (draftStructure != null && draftStructure.isNotEmpty)
-          ? draftStructure
-          : 'single_location';
-      _selectedCategories.clear();
+      _slugController.text = CatalogHelper.formatSlug(draftName);
+      _whatsappController.text = draft['phone'] as String? ?? '';
+      _cityController.text = draft['city'] as String? ?? '';
       final draftCats = draft['categories'] as List<dynamic>?;
       if (draftCats != null && draftCats.isNotEmpty) {
-        _selectedCategories.addAll(draftCats.cast<String>());
+        final saved = draftCats.first.toString();
+        final match = _nichePresets
+            .where((p) => p.id == saved || p.backendPreset == saved)
+            .firstOrNull;
+        if (match != null) {
+          _selectedPresetId = match.id;
+        }
       }
       _pendingBusinessId = draft['pending_biz_id'] as int?;
     });
@@ -214,49 +201,170 @@ class _BusinessSetupWizardScreenState
       userId: currentUserId,
       step: _currentStep,
       name: _nameController.text.trim(),
-      branchStructure: _branchStructure,
-      categories: _selectedCategories.toList(),
+      phone: _whatsappController.text.trim(),
+      city: _cityController.text.trim(),
+      branchStructure: 'single_location',
+      categories: [_selectedPresetId],
       pendingBusinessId: _pendingBusinessId,
     );
   }
 
-  bool get _isStep1Valid => _nameController.text.trim().length >= 3;
+  String get _effectiveSlug {
+    final raw = _slugController.text.trim();
+    if (raw.isNotEmpty) return CatalogHelper.formatSlug(raw);
+    return CatalogHelper.formatSlug(_nameController.text);
+  }
 
-  void _syncDefaultBranchName() {
-    if (!_branchNameEditedManually && _nameController.text.trim().isNotEmpty) {
-      _branchNameController.text = '${_nameController.text.trim()} Pusat';
+  String get _displayPreviewUrl {
+    final slug = _effectiveSlug.isEmpty ? 'toko-rental' : _effectiveSlug;
+    final fromServer = _slugCheckResult?.available == true &&
+            _slugCheckResult?.slug == slug
+        ? _slugCheckResult?.previewUrl
+        : null;
+    final resolved = CatalogHelper.resolveCatalogUrl(fromServer, slug: slug)!;
+    return CatalogHelper.displayUrlWithoutScheme(resolved);
+  }
+
+  void _scheduleSlugCheck(String rawSlug, {bool immediate = false}) {
+    _slugDebounce?.cancel();
+    final slug = CatalogHelper.formatSlug(rawSlug);
+    if (slug.isEmpty) {
+      _slugCheckRequestId++;
+      setState(() {
+        _isCheckingSlug = false;
+        _slugCheckResult = null;
+        _slugCheckHint = null;
+      });
+      return;
+    }
+    if (!CatalogHelper.isValidSlugFormat(slug)) {
+      _slugCheckRequestId++;
+      setState(() {
+        _isCheckingSlug = false;
+        _slugCheckResult = CatalogSlugCheckResult(
+          available: false,
+          slug: slug,
+          reason:
+              'Slug minimal 3 karakter (huruf kecil, angka, dan tanda hubung).',
+        );
+        _slugCheckHint = null;
+      });
+      return;
+    }
+
+    if (immediate) {
+      _runSlugCheck(slug);
+    } else {
+      _slugDebounce = Timer(
+        const Duration(milliseconds: 400),
+        () => _runSlugCheck(slug),
+      );
     }
   }
 
+  Future<void> _runSlugCheck(String slug) async {
+    final requestId = ++_slugCheckRequestId;
+    if (!mounted) return;
+    setState(() {
+      _isCheckingSlug = true;
+      _slugCheckHint = null;
+    });
+
+    try {
+      final result = await ref
+          .read(authRepositoryProvider)
+          .checkCatalogSlug(slug);
+      if (!mounted || requestId != _slugCheckRequestId) return;
+      setState(() {
+        _isCheckingSlug = false;
+        _slugCheckResult = result;
+        _slugCheckHint = null;
+      });
+    } catch (_) {
+      if (!mounted || requestId != _slugCheckRequestId) return;
+      setState(() {
+        _isCheckingSlug = false;
+        _slugCheckResult = null;
+        _slugCheckHint =
+            'Belum dapat memeriksa ketersediaan tautan saat ini. Anda tetap bisa melanjutkan.';
+      });
+    }
+  }
+
+  void _applySuggestedSlug(String suggestion) {
+    final formatted = CatalogHelper.formatSlug(suggestion);
+    setState(() {
+      _slugEditedManually = true;
+      _slugController.text = formatted;
+      _slugController.selection = TextSelection.collapsed(
+        offset: formatted.length,
+      );
+      _slugFieldError = null;
+      _errorMessage = null;
+    });
+    _scheduleSlugCheck(formatted, immediate: true);
+  }
+
+  bool get _isNameValid => _nameController.text.trim().length >= 3;
+
+  bool get _isWhatsappValid =>
+      CatalogHelper.validateWhatsApp(_whatsappController.text, required: true) ==
+      null;
+
+  bool get _isStep1Valid => _isNameValid && _isWhatsappValid;
+
+  _NichePresetOption get _selectedOption => _nichePresets.firstWhere(
+    (p) => p.id == _selectedPresetId,
+    orElse: () => _nichePresets[2],
+  );
+
   void _nextStep() {
-    setState(() => _errorMessage = null);
+    setState(() {
+      _errorMessage = null;
+      _slugFieldError = null;
+      _whatsappFieldError = null;
+    });
 
     if (_currentStep == 0) {
-      if (!_isStep1Valid) {
+      if (!_isNameValid) {
         setState(() {
           _errorMessage =
-              'Nama bisnis / toko wajib diisi (minimal 3 karakter).';
+              'Nama toko / usaha wajib diisi (minimal 3 karakter).';
         });
         return;
       }
-      _syncDefaultBranchName();
-    }
-
-    if (_currentStep < 2) {
-      setState(() => _currentStep++);
+      final waError = CatalogHelper.validateWhatsApp(
+        _whatsappController.text,
+        required: true,
+      );
+      if (waError != null) {
+        setState(() => _whatsappFieldError = waError);
+        return;
+      }
+      final slug = _effectiveSlug;
+      if (slug.isNotEmpty && !CatalogHelper.isValidSlugFormat(slug)) {
+        setState(() {
+          _slugFieldError =
+              'Slug harus 3–40 karakter (huruf kecil, angka, tanda hubung).';
+        });
+        return;
+      }
+      setState(() => _currentStep = 1);
       if (_scrollController.hasClients) {
         _scrollController.jumpTo(0);
       }
       _saveDraft();
-    } else {
-      _submitSetup();
+      return;
     }
+
+    _submitSetup();
   }
 
   void _prevStep() {
+    if (_isSubmitting) return;
     setState(() => _errorMessage = null);
     if (_currentStep > 0) {
-      setState(() => _currentStep--);
+      setState(() => _currentStep = 0);
       if (_scrollController.hasClients) {
         _scrollController.jumpTo(0);
       }
@@ -265,34 +373,28 @@ class _BusinessSetupWizardScreenState
   }
 
   void _skipPresetAndFinish() {
-    _selectedPreset = 'blank';
-    _selectedCategories.clear();
-    _submitSetup();
+    _submitSetup(overridePreset: 'blank', includeCategories: false);
   }
 
-  void _selectPreset(Map<String, dynamic> preset) {
-    final presetId = preset['id'] as String;
-    final catTag = preset['category_tag'] as String;
-    setState(() {
-      if (_selectedPreset == presetId) {
-        _selectedPreset = null;
-        _selectedCategories.clear();
-      } else {
-        _selectedPreset = presetId;
-        _selectedCategories
-          ..clear()
-          ..add(catTag);
-      }
-    });
-    _saveDraft();
-  }
-
-  Future<void> _submitSetup() async {
+  Future<void> _submitSetup({
+    String? overridePreset,
+    bool includeCategories = true,
+  }) async {
+    if (_isSubmitting) return;
     final storeName = _nameController.text.trim();
+    final phone = _whatsappController.text.trim();
     if (storeName.length < 3) {
       setState(() {
         _currentStep = 0;
-        _errorMessage = 'Nama usaha wajib diisi minimal 3 karakter.';
+        _errorMessage = 'Nama toko / usaha wajib diisi minimal 3 karakter.';
+      });
+      return;
+    }
+    final waError = CatalogHelper.validateWhatsApp(phone, required: true);
+    if (waError != null) {
+      setState(() {
+        _currentStep = 0;
+        _whatsappFieldError = waError;
       });
       return;
     }
@@ -300,23 +402,32 @@ class _BusinessSetupWizardScreenState
     setState(() {
       _isSubmitting = true;
       _errorMessage = null;
+      _slugFieldError = null;
+      _whatsappFieldError = null;
     });
 
-    final branchName = _branchNameController.text.trim();
     final city = _cityController.text.trim();
+    final slug = _effectiveSlug;
+    final normalizedWa = CatalogHelper.normalizeWhatsApp(phone) ?? phone;
+    final backendPreset = overridePreset ?? _selectedOption.backendPreset;
+    final categories =
+        includeCategories && backendPreset != 'blank' ? [backendPreset] : null;
 
-    final success =
-        await ref.read(businessProvider.notifier).registerNewBusiness(
-              name: storeName,
-              city: city.isNotEmpty ? city : null,
-              nichePreset: _selectedPreset,
-              branchStructure: _branchStructure,
-              initialBranchName: branchName.isNotEmpty ? branchName : null,
-              businessCategories: _selectedCategories.isNotEmpty
-                  ? _selectedCategories.toList()
-                  : null,
-              pendingBusinessId: _pendingBusinessId,
-            );
+    final success = await ref
+        .read(businessProvider.notifier)
+        .registerNewBusiness(
+          name: storeName,
+          slug: slug.isNotEmpty ? slug : null,
+          phone: phone,
+          whatsappNumber: normalizedWa,
+          isCatalogEnabled: _isCatalogEnabled,
+          city: city.isNotEmpty ? city : null,
+          nichePreset: backendPreset,
+          branchStructure: 'single_location',
+          initialBranchName: '$storeName Pusat',
+          businessCategories: categories,
+          pendingBusinessId: _pendingBusinessId,
+        );
 
     if (!mounted) return;
 
@@ -333,20 +444,884 @@ class _BusinessSetupWizardScreenState
         Navigator.of(context).pop(true);
       }
     } else {
-      final err =
-          ref.read(businessProvider).error ?? 'Gagal mendaftarkan bisnis usaha.';
+      final bizState = ref.read(businessProvider);
+      final fieldErrors = bizState.validationErrors;
+      final slugErr = CatalogHelper.extractFieldErrorFromMap(
+        fieldErrors,
+        'slug',
+      );
+      final waErr = CatalogHelper.extractFieldErrorFromMap(
+        fieldErrors,
+        'whatsapp_number',
+      );
+      final err = bizState.error ?? 'Gagal mendaftarkan bisnis usaha.';
       setState(() {
         _isSubmitting = false;
-        _errorMessage = err;
+        _slugFieldError = slugErr;
+        _whatsappFieldError = waErr;
+        if (slugErr != null || waErr != null) {
+          _currentStep = 0;
+          _errorMessage = null;
+        } else {
+          _errorMessage = err;
+        }
       });
     }
   }
 
+  Widget _buildTopHeader(bool canPop) {
+    final progress = _currentStep == 0 ? 0.5 : 1.0;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
+      child: Column(
+        children: [
+          SizedBox(
+            height: 34,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                if (canPop && _currentStep == 0)
+                  IconButton(
+                    key: const Key('wizard_close_button'),
+                    onPressed: _isSubmitting
+                        ? null
+                        : () => Navigator.of(context).pop(),
+                    icon: const Icon(
+                      Icons.close_rounded,
+                      size: 20,
+                      color: AppColors.inkMuted,
+                    ),
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 34,
+                      minHeight: 34,
+                    ),
+                    tooltip: 'Tutup',
+                  )
+                else
+                  const SizedBox(width: 34),
+                if (_currentStep == 0 && !canPop)
+                  IconButton(
+                    key: const Key('wizard_logout_button'),
+                    onPressed: _isSubmitting
+                        ? null
+                        : () => ref.read(authProvider.notifier).logout(),
+                    icon: const Icon(
+                      Icons.logout_rounded,
+                      size: 20,
+                      color: AppColors.inkMuted,
+                    ),
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 34,
+                      minHeight: 34,
+                    ),
+                    tooltip: 'Keluar Akun',
+                  )
+                else if (_currentStep == 1)
+                  TextButton(
+                    key: const Key('wizard_skip_button'),
+                    onPressed: _isSubmitting ? null : _skipPresetAndFinish,
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.inkMuted,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 4,
+                      ),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    child: const Text(
+                      'Lewati',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  )
+                else
+                  const SizedBox(width: 34),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: Container(
+              height: 4,
+              width: double.infinity,
+              color: AppColors.borderSubtle,
+              child: LayoutBuilder(
+                builder: (context, constraints) => Align(
+                  alignment: Alignment.centerLeft,
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 250),
+                    curve: Curves.easeOutCubic,
+                    width: constraints.maxWidth * progress,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppColors.accent,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFieldLabel(
+    String label, {
+    bool required = false,
+    bool optional = false,
+  }) {
+    return Text.rich(
+      TextSpan(
+        text: label,
+        style: const TextStyle(
+          fontSize: 12.5,
+          fontWeight: FontWeight.w600,
+          color: AppColors.inkMuted,
+        ),
+        children: [
+          if (required)
+            const TextSpan(
+              text: ' *',
+              style: TextStyle(
+                color: Color(0xFFB91C1C),
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          if (optional)
+            const TextSpan(
+              text: ' (Opsional)',
+              style: TextStyle(
+                color: AppColors.inkMuted,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSlugStatusWidget() {
+    if (_isCheckingSlug) {
+      return const Padding(
+        padding: EdgeInsets.only(top: 6),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 12,
+              height: 12,
+              child: CircularProgressIndicator(
+                strokeWidth: 1.8,
+                color: AppColors.accent,
+              ),
+            ),
+            SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                'Memeriksa ketersediaan tautan...',
+                style: TextStyle(fontSize: 11.5, color: AppColors.inkMuted),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (_slugCheckHint != null) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Padding(
+              padding: EdgeInsets.only(top: 1),
+              child: Icon(
+                Icons.info_outline_rounded,
+                size: 14,
+                color: AppColors.inkMuted,
+              ),
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                _slugCheckHint!,
+                key: const Key('wizard_slug_status_hint'),
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  height: 1.35,
+                  color: AppColors.inkMuted,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final result = _slugCheckResult;
+    if (result == null) return const SizedBox.shrink();
+
+    if (result.available) {
+      return const Padding(
+        padding: EdgeInsets.only(top: 6),
+        child: Row(
+          children: [
+            Icon(
+              Icons.check_circle_outline_rounded,
+              size: 14,
+              color: AppColors.success,
+            ),
+            SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                'Tautan tersedia',
+                key: Key('wizard_slug_status_available'),
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.success,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Padding(
+                padding: EdgeInsets.only(top: 1),
+                child: Icon(
+                  Icons.warning_amber_rounded,
+                  size: 14,
+                  color: AppColors.warning,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  result.reason ?? 'Tautan tidak tersedia.',
+                  key: const Key('wizard_slug_status_unavailable'),
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    height: 1.35,
+                    fontWeight: FontWeight.w500,
+                    color: AppColors.warning,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (result.suggestion != null) ...[
+            const SizedBox(height: 6),
+            InkWell(
+              key: const Key('wizard_slug_suggestion_chip'),
+              onTap: _isSubmitting
+                  ? null
+                  : () => _applySuggestedSlug(result.suggestion!),
+              borderRadius: BorderRadius.circular(999),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.accentSoft,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: AppColors.accentBorder),
+                ),
+                child: Text(
+                  'Pakai: ${result.suggestion}',
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.accent,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStep1StoreProfile() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text(
+          'Ceritakan tentang toko rental Anda.',
+          style: TextStyle(
+            fontSize: 28,
+            fontWeight: FontWeight.w800,
+            height: 1.18,
+            letterSpacing: -0.75,
+            color: AppColors.inkPrimary,
+          ),
+        ),
+        const SizedBox(height: 8),
+        const Text(
+          'Info ini dipakai untuk header aplikasi, struk WhatsApp, dan tautan katalog sewa Anda.',
+          style: TextStyle(
+            fontSize: 15.5,
+            height: 1.48,
+            color: AppColors.inkMuted,
+          ),
+        ),
+        const SizedBox(height: 20),
+        _buildFieldLabel('Nama Toko / Usaha', required: true),
+        const SizedBox(height: 6),
+        TextField(
+          key: const Key('wizard_business_name_input'),
+          controller: _nameController,
+          enabled: !_isSubmitting,
+          textInputAction: TextInputAction.next,
+          style: const TextStyle(
+            fontSize: 14.5,
+            fontWeight: FontWeight.w500,
+            color: AppColors.inkPrimary,
+          ),
+          decoration: airyInputDecoration(
+            hintText: 'Contoh: Lensa Nusantara Jember',
+            enabled: !_isSubmitting,
+            prefixIcon: const Icon(
+              Icons.storefront_outlined,
+              size: 20,
+              color: AppColors.inkMuted,
+            ),
+          ),
+          onChanged: (value) {
+            setState(() {
+              if (_errorMessage != null) _errorMessage = null;
+              if (!_slugEditedManually) {
+                final formatted = CatalogHelper.formatSlug(value);
+                _slugController.text = formatted;
+                _slugFieldError = null;
+              }
+            });
+            if (!_slugEditedManually) {
+              _scheduleSlugCheck(_slugController.text);
+            }
+            _saveDraft();
+          },
+        ),
+        const SizedBox(height: 6),
+        Text.rich(
+          key: const Key('wizard_catalog_slug_preview'),
+          TextSpan(
+            text: 'Katalog: ',
+            style: const TextStyle(
+              fontSize: 12,
+              color: AppColors.inkMuted,
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
+            children: [
+              TextSpan(
+                text: _displayPreviewUrl,
+                style: const TextStyle(
+                  color: AppColors.accent,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        _buildFieldLabel('Tautan Katalog Toko', optional: true),
+        const SizedBox(height: 6),
+        TextField(
+          key: const Key('wizard_slug_input'),
+          controller: _slugController,
+          enabled: !_isSubmitting,
+          textInputAction: TextInputAction.next,
+          style: const TextStyle(
+            fontSize: 13.5,
+            fontWeight: FontWeight.w500,
+            color: AppColors.inkPrimary,
+          ),
+          decoration: airyInputDecoration(
+            hintText: 'nama-toko-anda',
+            errorText: _slugFieldError,
+            enabled: !_isSubmitting,
+            prefixIcon: const Icon(
+              Icons.link_rounded,
+              size: 19,
+              color: AppColors.inkMuted,
+            ),
+          ),
+          onChanged: (value) {
+            setState(() {
+              _slugEditedManually = value.trim().isNotEmpty;
+              _slugFieldError = null;
+              if (_errorMessage != null) _errorMessage = null;
+            });
+            _scheduleSlugCheck(value);
+          },
+        ),
+        _buildSlugStatusWidget(),
+        const SizedBox(height: 14),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: AppColors.hairlineBorder),
+          ),
+          child: Row(
+            children: [
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Aktifkan Katalog Web Publik sekarang',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.inkPrimary,
+                      ),
+                    ),
+                    SizedBox(height: 2),
+                    Text(
+                      'Pelanggan bisa melihat daftar unit & pesan lewat WhatsApp; bisa dimatikan kapan saja.',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        height: 1.35,
+                        color: AppColors.inkMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              airySwitch(
+                key: const Key('wizard_catalog_enabled_switch'),
+                value: _isCatalogEnabled,
+                onChanged: _isSubmitting
+                    ? null
+                    : (val) => setState(() => _isCatalogEnabled = val),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 18),
+        _buildFieldLabel('Nomor WhatsApp Toko', required: true),
+        const SizedBox(height: 6),
+        TextField(
+          key: const Key('wizard_whatsapp_input'),
+          controller: _whatsappController,
+          enabled: !_isSubmitting,
+          keyboardType: TextInputType.phone,
+          textInputAction: TextInputAction.next,
+          style: const TextStyle(
+            fontSize: 14.5,
+            fontWeight: FontWeight.w500,
+            color: AppColors.inkPrimary,
+          ),
+          decoration: airyInputDecoration(
+            hintText: 'Contoh: 0812-3456-7890',
+            errorText: _whatsappFieldError,
+            enabled: !_isSubmitting,
+            prefixIcon: const Icon(
+              Icons.chat_outlined,
+              size: 20,
+              color: AppColors.inkMuted,
+            ),
+          ),
+          onChanged: (_) {
+            setState(() {
+              _whatsappFieldError = null;
+              if (_errorMessage != null) _errorMessage = null;
+            });
+            _saveDraft();
+          },
+        ),
+        const SizedBox(height: 6),
+        const Text(
+          'Langsung terpasang di struk digital WA & tujuan booking katalog.',
+          style: TextStyle(
+            fontSize: 12,
+            height: 1.4,
+            color: AppColors.inkMuted,
+          ),
+        ),
+        const SizedBox(height: 18),
+        _buildFieldLabel('Kota / Area', optional: true),
+        const SizedBox(height: 6),
+        TextField(
+          key: const Key('wizard_city_input'),
+          controller: _cityController,
+          enabled: !_isSubmitting,
+          textInputAction: TextInputAction.done,
+          style: const TextStyle(
+            fontSize: 14.5,
+            fontWeight: FontWeight.w500,
+            color: AppColors.inkPrimary,
+          ),
+          decoration: airyInputDecoration(
+            hintText: 'Contoh: Jember, Jawa Timur',
+            enabled: !_isSubmitting,
+            prefixIcon: const Icon(
+              Icons.location_on_outlined,
+              size: 20,
+              color: AppColors.inkMuted,
+            ),
+          ),
+          onChanged: (_) => _saveDraft(),
+          onSubmitted: (_) {
+            if (_isStep1Valid) _nextStep();
+          },
+        ),
+        const SizedBox(height: 6),
+        const Text(
+          'Info lokasi singkat di struk & halaman katalog.',
+          style: TextStyle(
+            fontSize: 12,
+            height: 1.4,
+            color: AppColors.inkMuted,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildNicheCard(_NichePresetOption preset) {
+    final isSelected = _selectedPresetId == preset.id;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        key: Key('wizard_preset_${preset.id}'),
+        borderRadius: BorderRadius.circular(16),
+        onTap: _isSubmitting
+            ? null
+            : () {
+                setState(() => _selectedPresetId = preset.id);
+                _saveDraft();
+              },
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+          decoration: BoxDecoration(
+            color: isSelected ? AppColors.accentSoft : AppColors.canvas,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: isSelected ? AppColors.accent : AppColors.hairlineBorder,
+              width: isSelected ? 1.5 : 1,
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: isSelected
+                      ? const Color(0xFFDBEAFE)
+                      : AppColors.surface,
+                ),
+                child: Icon(
+                  preset.icon,
+                  size: 20,
+                  color: isSelected ? AppColors.accent : AppColors.inkSecondary,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      preset.label,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        height: 1.3,
+                        color: AppColors.inkPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      preset.description,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        height: 1.35,
+                        color: AppColors.inkMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              Container(
+                width: 22,
+                height: 22,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: isSelected ? AppColors.accent : AppColors.canvas,
+                  border: Border.all(
+                    color: isSelected
+                        ? AppColors.accent
+                        : AppColors.hairlineBorder,
+                    width: 1.5,
+                  ),
+                ),
+                child: isSelected
+                    ? const Icon(
+                        Icons.check_rounded,
+                        size: 14,
+                        color: AppColors.canvas,
+                      )
+                    : null,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAutoSetupBullet(String text) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          '•',
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: AppColors.accent,
+            height: 1.4,
+          ),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            text,
+            style: const TextStyle(
+              fontSize: 12,
+              height: 1.4,
+              color: AppColors.inkSecondary,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildStep2NichePreset() {
+    final storeName = _nameController.text.trim().isEmpty
+        ? 'Nama Toko Rental'
+        : _nameController.text.trim();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text(
+          'Jenis bisnis rental apa yang Anda jalankan?',
+          style: TextStyle(
+            fontSize: 28,
+            fontWeight: FontWeight.w800,
+            height: 1.18,
+            letterSpacing: -0.75,
+            color: AppColors.inkPrimary,
+          ),
+        ),
+        const SizedBox(height: 8),
+        const Text(
+          'Pilih satu niche untuk menyiapkan kategori awal, default durasi, dan jaminan. Bisa diubah nanti.',
+          style: TextStyle(
+            fontSize: 15,
+            height: 1.48,
+            color: AppColors.inkMuted,
+          ),
+        ),
+        const SizedBox(height: 18),
+        for (int i = 0; i < _nichePresets.length; i++) ...[
+          if (i > 0) const SizedBox(height: 10),
+          _buildNicheCard(_nichePresets[i]),
+        ],
+        const SizedBox(height: 18),
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: AppColors.hairlineBorder),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Row(
+                children: [
+                  Icon(
+                    Icons.verified_outlined,
+                    size: 16,
+                    color: Color(0xFF047857),
+                  ),
+                  SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'Otomatis disiapkan saat klik Selesai',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.inkPrimary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              _buildAutoSetupBullet(
+                'Cabang utama "$storeName Pusat" (WA & Kota terpasang)',
+              ),
+              const SizedBox(height: 4),
+              _buildAutoSetupBullet(
+                'Kategori awal & default durasi sesuai niche terpilih',
+              ),
+              const SizedBox(height: 4),
+              _buildAutoSetupBullet(
+                'Aturan aman: Jaminan KTP, denda standar, Tunai & Transfer aktif',
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildBottomDock() {
+    final isStep1 = _currentStep == 0;
+    final canProceed = !_isSubmitting && (!isStep1 || _isStep1Valid);
+
+    return Container(
+      decoration: const BoxDecoration(
+        color: AppColors.canvas,
+        border: Border(
+          top: BorderSide(color: AppColors.borderSubtle, width: 1),
+        ),
+      ),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 430),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+            child: Row(
+              children: [
+                if (!isStep1) ...[
+                  SizedBox(
+                    height: 48,
+                    child: OutlinedButton(
+                      key: const Key('wizard_back_button'),
+                      onPressed: _isSubmitting ? null : _prevStep,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.inkPrimary,
+                        backgroundColor: AppColors.canvas,
+                        side: const BorderSide(color: AppColors.hairlineBorder),
+                        minimumSize: const Size(0, 48),
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.chevron_left_rounded, size: 18),
+                          SizedBox(width: 4),
+                          Text(
+                            'Kembali',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                ],
+                Expanded(
+                  child: SizedBox(
+                    height: 48,
+                    child: ElevatedButton(
+                      key: Key(
+                        isStep1 ? 'wizard_next_button' : 'wizard_finish_button',
+                      ),
+                      onPressed: canProceed ? _nextStep : null,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.inkPrimary,
+                        foregroundColor: AppColors.canvas,
+                        disabledBackgroundColor: AppColors.hairlineBorder,
+                        disabledForegroundColor: AppColors.inkSecondary,
+                        elevation: 0,
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      child: _isSubmitting
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: AppColors.canvas,
+                              ),
+                            )
+                          : Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    isStep1 ? 'Lanjut' : 'Selesai',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 14.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Icon(
+                                  isStep1
+                                      ? Icons.chevron_right_rounded
+                                      : Icons.check_rounded,
+                                  size: 18,
+                                ),
+                              ],
+                            ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final user = ref.watch(authProvider).user;
-    final userName = user?['name']?.toString() ?? 'Pemilik Rental';
-
     ref.listen<AuthState>(authProvider, (previous, next) {
       final prevId = previous?.user?['id']?.toString();
       final nextId = next.user?['id']?.toString();
@@ -356,708 +1331,89 @@ class _BusinessSetupWizardScreenState
       }
     });
 
-    return Scaffold(
-      backgroundColor: AirySettingsColors.canvas,
-      appBar: AppBar(
-        backgroundColor: AirySettingsColors.canvas,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        leading: _currentStep > 0
-            ? IconButton(
-                icon: const Icon(
-                  Icons.arrow_back_rounded,
-                  color: AirySettingsColors.obsidian,
+    final canPop = Navigator.of(context).canPop();
+
+    return PopScope(
+      canPop: _currentStep == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _currentStep > 0) {
+          _prevStep();
+        }
+      },
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.dark,
+        child: Scaffold(
+          backgroundColor: AppColors.canvas,
+          body: SafeArea(
+            child: Column(
+              children: [
+                Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 430),
+                    child: _buildTopHeader(canPop),
+                  ),
                 ),
-                onPressed: _prevStep,
-                tooltip: 'Kembali',
-              )
-            : null,
-        title: const Text(
-          'Inisialisasi Bisnis Rental',
-          style: TextStyle(
-            fontSize: 16.5,
-            fontWeight: FontWeight.w700,
-            color: AirySettingsColors.obsidian,
-          ),
-        ),
-        centerTitle: true,
-        actions: [
-          if (_currentStep == 2)
-            TextButton(
-              onPressed: _isSubmitting ? null : _skipPresetAndFinish,
-              style: TextButton.styleFrom(
-                foregroundColor: AirySettingsColors.inkSecondary,
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-              ),
-              child: const Text(
-                'Lewati',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            )
-          else
-            IconButton(
-              icon: const Icon(
-                Icons.logout_rounded,
-                color: AirySettingsColors.inkSecondary,
-                size: 20,
-              ),
-              tooltip: 'Keluar Akun',
-              onPressed: () => ref.read(authProvider.notifier).logout(),
-            ),
-        ],
-      ),
-      body: SafeArea(
-        child: Column(
-          children: [
-            _buildStepIndicator(),
-            Expanded(
-              child: SingleChildScrollView(
-                controller: _scrollController,
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (_errorMessage != null) ...[
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 14, vertical: 10),
-                        margin: const EdgeInsets.only(bottom: 16),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFFEF2F2),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: const Color(0xFFFECACA)),
-                        ),
-                        child: Row(
+                Expanded(
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 430),
+                      child: SingleChildScrollView(
+                        controller: _scrollController,
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            const Icon(Icons.error_outline_rounded,
-                                color: AppColors.danger, size: 18),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                _errorMessage!,
-                                style: const TextStyle(
-                                  color: AppColors.danger,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
+                            if (_errorMessage != null)
+                              Container(
+                                key: const Key('wizard_error_banner'),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 10,
+                                ),
+                                margin: const EdgeInsets.only(bottom: 16),
+                                decoration: BoxDecoration(
+                                  color: AppColors.dangerLight,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: const Color(0xFFFECACA),
+                                  ),
+                                ),
+                                child: Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.error_outline_rounded,
+                                      color: AppColors.danger,
+                                      size: 18,
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Text(
+                                        _errorMessage!,
+                                        style: const TextStyle(
+                                          color: AppColors.danger,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
-                            ),
+                            if (_currentStep == 0)
+                              _buildStep1StoreProfile()
+                            else
+                              _buildStep2NichePreset(),
                           ],
                         ),
                       ),
-                    ],
-                    if (_currentStep == 0)
-                      _buildStep1BusinessName(userName)
-                    else if (_currentStep == 1)
-                      _buildStep2BranchSetup()
-                    else
-                      _buildStep3NichePreset(),
-                  ],
-                ),
-              ),
-            ),
-            _buildBottomActionBar(),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildStepIndicator() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-      decoration: const BoxDecoration(
-        color: AirySettingsColors.canvas,
-        border: Border(
-          bottom: BorderSide(color: AirySettingsColors.divider, width: 1),
-        ),
-      ),
-      child: Row(
-        children: [
-          _buildStepDot(0, 'Usaha'),
-          _buildStepDivider(0),
-          _buildStepDot(1, 'Cabang'),
-          _buildStepDivider(1),
-          _buildStepDot(2, 'Preset'),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildStepDot(int stepIndex, String title) {
-    final isActive = _currentStep == stepIndex;
-    final isDone = _currentStep > stepIndex;
-
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 24,
-          height: 24,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: (isDone || isActive)
-                ? AirySettingsColors.obsidian
-                : AirySettingsColors.border,
-          ),
-          child: Center(
-            child: isDone
-                ? const Icon(Icons.check_rounded, color: Colors.white, size: 13)
-                : Text(
-                    '${stepIndex + 1}',
-                    style: TextStyle(
-                      color: isActive
-                          ? Colors.white
-                          : AirySettingsColors.inkSecondary,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
                     ),
                   ),
-          ),
-        ),
-        const SizedBox(width: 6),
-        Text(
-          title,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: isActive || isDone ? FontWeight.w700 : FontWeight.w500,
-            color: isActive || isDone
-                ? AirySettingsColors.obsidian
-                : AirySettingsColors.inkSecondary,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildStepDivider(int fromStep) {
-    final isDone = _currentStep > fromStep;
-    return Expanded(
-      child: Container(
-        height: 1.5,
-        margin: const EdgeInsets.symmetric(horizontal: 8),
-        color: isDone ? AirySettingsColors.obsidian : AirySettingsColors.border,
-      ),
-    );
-  }
-
-  // --- Step 1: Welcome + Nama Bisnis ---
-  Widget _buildStep1BusinessName(String userName) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'Halo, $userName 👋',
-          style: const TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: AirySettingsColors.inkSecondary,
-          ),
-        ),
-        const SizedBox(height: 6),
-        const Text(
-          'Apa nama usaha rental Anda?',
-          style: TextStyle(
-            fontSize: 22,
-            fontWeight: FontWeight.w800,
-            color: AirySettingsColors.obsidian,
-            letterSpacing: -0.5,
-          ),
-        ),
-        const SizedBox(height: 8),
-        const Text(
-          'Nama ini akan muncul pada nota sewa pelanggan, laporan kasir, serta identitas toko Anda.',
-          style: TextStyle(
-            fontSize: 13,
-            color: AirySettingsColors.inkSecondary,
-            height: 1.45,
-          ),
-        ),
-        const SizedBox(height: 24),
-        Container(
-          decoration: BoxDecoration(
-            color: AirySettingsColors.surfaceSubtle,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: AirySettingsColors.border),
-          ),
-          child: TextField(
-            controller: _nameController,
-            focusNode: _nameFocusNode,
-            autofocus: true,
-            style: const TextStyle(
-              fontSize: 15.5,
-              fontWeight: FontWeight.w700,
-              color: AirySettingsColors.obsidian,
-            ),
-            decoration: const InputDecoration(
-              border: InputBorder.none,
-              contentPadding:
-                  EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              hintText: 'Contoh: Lensa Nusantara Jember',
-              hintStyle: TextStyle(
-                fontSize: 14,
-                color: Color(0xFF94A3B8),
-                fontWeight: FontWeight.w400,
-              ),
-              labelText: 'Nama Bisnis / Toko',
-              labelStyle: TextStyle(
-                fontSize: 12,
-                color: AirySettingsColors.inkMuted,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            onChanged: (_) {
-              setState(() {});
-              _saveDraft();
-            },
-            onSubmitted: (_) {
-              if (_isStep1Valid) _nextStep();
-            },
-          ),
-        ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Icon(
-              _isStep1Valid
-                  ? Icons.check_circle_rounded
-                  : Icons.info_outline_rounded,
-              size: 14,
-              color: _isStep1Valid
-                  ? AppColors.success
-                  : AirySettingsColors.inkSecondary,
-            ),
-            const SizedBox(width: 6),
-            Expanded(
-              child: Text(
-                'Minimal 3 karakter. Tersimpan otomatis ke profil toko Anda.',
-                style: TextStyle(
-                  fontSize: 11.5,
-                  color: _isStep1Valid
-                      ? AppColors.success
-                      : AirySettingsColors.inkSecondary,
-                  fontWeight: FontWeight.w500,
                 ),
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  // --- Step 2: Cabang Utama & Struktur ---
-  Widget _buildStep2BranchSetup() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text(
-          'Struktur Operasional Toko',
-          style: TextStyle(
-            fontSize: 22,
-            fontWeight: FontWeight.w800,
-            color: AirySettingsColors.obsidian,
-            letterSpacing: -0.5,
-          ),
-        ),
-        const SizedBox(height: 8),
-        const Text(
-          'Pilih model lokasi dan beri nama cabang utama Anda agar siap dipakai di kasir.',
-          style: TextStyle(
-            fontSize: 13,
-            color: AirySettingsColors.inkSecondary,
-            height: 1.45,
-          ),
-        ),
-        const SizedBox(height: 20),
-        _buildBranchOptionCard(
-          id: 'single_location',
-          title: 'Satu lokasi / toko utama',
-          subtitle:
-              'Operasional terpusat pada satu gerai utama. Simpel dan cepat untuk kasir harian.',
-          badge: 'Rekomendasi',
-        ),
-        const SizedBox(height: 10),
-        _buildBranchOptionCard(
-          id: 'multi_branch',
-          title: 'Sudah memiliki beberapa cabang',
-          subtitle:
-              'Dukungan multi-outlet dengan stok terpisah, mutasi antar cabang, dan hak akses kasir.',
-          badge: 'Multi-Outlet',
-        ),
-        const SizedBox(height: 10),
-        _buildBranchOptionCard(
-          id: 'single_scalable',
-          title: 'Satu lokasi, berencana ekspansi',
-          subtitle:
-              'Mulai dari satu toko dengan infrastruktur siap membuka cabang baru sewaktu-waktu.',
-          badge: 'Skalabilitas',
-        ),
-        const SizedBox(height: 20),
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: AirySettingsColors.surfaceSubtle,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: AirySettingsColors.border),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Detail Cabang Utama (Opsional)',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: AirySettingsColors.obsidian,
-                ),
-              ),
-              const SizedBox(height: 12),
-              airyFieldLabel('Nama Cabang Utama'),
-              const SizedBox(height: 6),
-              TextField(
-                key: const Key('wizard_branch_name_input'),
-                controller: _branchNameController,
-                onChanged: (_) => _branchNameEditedManually = true,
-                decoration: airyInputDecoration(
-                  hintText: 'Contoh: Pusat Malang',
-                ),
-              ),
-              const SizedBox(height: 10),
-              airyFieldLabel('Kota / Lokasi'),
-              const SizedBox(height: 6),
-              TextField(
-                key: const Key('wizard_city_input'),
-                controller: _cityController,
-                decoration: airyInputDecoration(
-                  hintText: 'Contoh: Malang',
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildBranchOptionCard({
-    required String id,
-    required String title,
-    required String subtitle,
-    required String badge,
-  }) {
-    final isSelected = _branchStructure == id;
-
-    return InkWell(
-      onTap: () {
-        setState(() => _branchStructure = id);
-        _saveDraft();
-      },
-      borderRadius: BorderRadius.circular(14),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: AirySettingsColors.canvas,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: isSelected
-                ? AirySettingsColors.obsidian
-                : AirySettingsColors.border,
-            width: isSelected ? 1.8 : 1,
-          ),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              width: 20,
-              height: 20,
-              margin: const EdgeInsets.only(top: 2),
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: isSelected
-                      ? AirySettingsColors.obsidian
-                      : AirySettingsColors.border,
-                  width: isSelected ? 6 : 1.5,
-                ),
-                color: Colors.white,
-              ),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          title,
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                            color: AirySettingsColors.obsidian,
-                          ),
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: isSelected
-                              ? AirySettingsColors.obsidian
-                              : AirySettingsColors.pillSurface,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text(
-                          badge,
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w700,
-                            color: isSelected
-                                ? Colors.white
-                                : AirySettingsColors.inkSecondary,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    subtitle,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: AirySettingsColors.inkSecondary,
-                      height: 1.35,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // --- Step 3: Universal Rental Industry Presets ---
-  Widget _buildStep3NichePreset() {
-    final selectedMap = _nichePresets
-        .where((p) => p['id'] == _selectedPreset)
-        .firstOrNull;
-    final starterCategories =
-        (selectedMap?['starter_categories'] as List<String>?) ?? const [];
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text(
-          'Pilih Bidang Usaha Rental',
-          style: TextStyle(
-            fontSize: 22,
-            fontWeight: FontWeight.w800,
-            color: AirySettingsColors.obsidian,
-            letterSpacing: -0.5,
-          ),
-        ),
-        const SizedBox(height: 8),
-        const Text(
-          'Kategori awal akan disesuaikan otomatis. Anda tetap bisa mengubah atau menambah kategori kapan saja.',
-          style: TextStyle(
-            fontSize: 13,
-            color: AirySettingsColors.inkSecondary,
-            height: 1.45,
-          ),
-        ),
-        const SizedBox(height: 20),
-        GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: _nichePresets.length,
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
-            mainAxisSpacing: 10,
-            crossAxisSpacing: 10,
-            mainAxisExtent: 108,
-          ),
-          itemBuilder: (context, index) {
-            final preset = _nichePresets[index];
-            final presetId = preset['id'] as String;
-            final isSelected = _selectedPreset == presetId;
-
-            return InkWell(
-              key: Key('wizard_preset_$presetId'),
-              onTap: () => _selectPreset(preset),
-              borderRadius: BorderRadius.circular(14),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: isSelected
-                      ? const Color(0xFFF8FAFC)
-                      : const Color(0xFFFFFFFF),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: isSelected
-                        ? const Color(0xFF0F172A)
-                        : const Color(0xFFE2E8F0),
-                    width: isSelected ? 1.5 : 1.0,
-                  ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Icon(
-                          preset['icon'] as IconData,
-                          size: 20,
-                          color: const Color(0xFF0F172A),
-                        ),
-                        if (isSelected)
-                          const Icon(
-                            Icons.check_circle_rounded,
-                            size: 16,
-                            color: Color(0xFF0F172A),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      preset['label'] as String,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFF0F172A),
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      preset['desc'] as String,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 11,
-                        height: 1.25,
-                        color: Color(0xFF64748B),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        ),
-        if (starterCategories.isNotEmpty) ...[
-          const SizedBox(height: 16),
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: AirySettingsColors.surfaceSubtle,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AirySettingsColors.border),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Kategori Awal yang Akan Dibuat Otomatis:',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: AirySettingsColors.inkMuted,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  children: starterCategories.map((cat) {
-                    return Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AirySettingsColors.canvas,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: AirySettingsColors.border),
-                      ),
-                      child: Text(
-                        cat,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: AirySettingsColors.obsidian,
-                        ),
-                      ),
-                    );
-                  }).toList(),
-                ),
+                _buildBottomDock(),
               ],
             ),
           ),
-        ],
-      ],
-    );
-  }
-
-  // --- Bottom Action Bar ---
-  Widget _buildBottomActionBar() {
-    final isStep1 = _currentStep == 0;
-    final isStep3 = _currentStep == 2;
-    final isButtonEnabled = !_isSubmitting && (!isStep1 || _isStep1Valid);
-
-    return Container(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-      decoration: const BoxDecoration(
-        color: AirySettingsColors.canvas,
-        border: Border(
-          top: BorderSide(color: AirySettingsColors.divider, width: 1),
-        ),
-      ),
-      child: SizedBox(
-        width: double.infinity,
-        height: 48,
-        child: ElevatedButton(
-          onPressed: isButtonEnabled ? _nextStep : null,
-          style: ElevatedButton.styleFrom(
-            backgroundColor: AirySettingsColors.obsidian,
-            foregroundColor: Colors.white,
-            disabledBackgroundColor: AirySettingsColors.border,
-            disabledForegroundColor: AirySettingsColors.inkSecondary,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-            elevation: 0,
-          ),
-          child: _isSubmitting
-              ? const SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: Colors.white,
-                  ),
-                )
-              : Text(
-                  isStep3 ? 'Selesai & Buka Dashboard' : 'Lanjut',
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
         ),
       ),
     );
