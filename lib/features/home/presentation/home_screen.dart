@@ -532,14 +532,22 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       activeBranchLabel = null;
     }
 
+    final isTablet = context.isTablet;
     return Container(
-      color: Colors.white,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        border: isTablet
+            ? const Border(
+                bottom: BorderSide(color: AppColors.borderSubtle, width: 1),
+              )
+            : null,
+      ),
       child: SafeArea(
         bottom: false,
         child: SizedBox(
-          height: 56,
+          height: isTablet ? 60 : 56,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: EdgeInsets.symmetric(horizontal: isTablet ? 24 : 16),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
@@ -759,7 +767,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           onNavigateTab: widget.onNavigateTab,
           onScrollToQueue: _scrollToQueue,
         ),
-        const SizedBox(height: 20),
+        SizedBox(height: context.isTablet ? 24 : 20),
         HomeActiveQueueSection(
           sectionKey: _queueSectionKey,
           searchController: _searchController,

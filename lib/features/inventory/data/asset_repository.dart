@@ -47,6 +47,14 @@ class AssetRepository {
 
   List<Map<String, dynamic>> extractList(dynamic rawData) => _extractList(rawData);
 
+  List<Map<String, dynamic>> _dedupeById(List<Map<String, dynamic>> items) {
+    final seenIds = <dynamic>{};
+    return items.where((item) {
+      final id = item['id'];
+      return id == null || seenIds.add(id);
+    }).toList();
+  }
+
   Future<List<Map<String, dynamic>>> fetchAssets({
     String? status,
     String? search,
@@ -79,19 +87,10 @@ class AssetRepository {
       if (data is Map && data.containsKey('data')) {
         final extracted = _extractList(data['data']);
         if (extracted.isNotEmpty || data['data'] is List || (data['data'] is Map && (data['data'] as Map)['data'] is List)) {
-          final seenIds = <dynamic>{};
-          return extracted.where((item) {
-            final id = item['id'];
-            return id == null || seenIds.add(id);
-          }).toList();
+          return _dedupeById(extracted);
         }
       }
-      final extractedFallback = _extractList(data);
-      final fallbackSeen = <dynamic>{};
-      return extractedFallback.where((item) {
-        final id = item['id'];
-        return id == null || fallbackSeen.add(id);
-      }).toList();
+      return _dedupeById(_extractList(data));
     } catch (_) {
       rethrow;
     }
@@ -125,11 +124,7 @@ class AssetRepository {
     final items = _extractList(
       data is Map && data.containsKey('data') ? data['data'] : data,
     );
-    final seenIds = <dynamic>{};
-    return items.where((item) {
-      final id = item['id'];
-      return id == null || seenIds.add(id);
-    }).toList();
+    return _dedupeById(items);
   }
 
   Future<PaginatedResult<Map<String, dynamic>>> fetchAssetsPaginated({
@@ -170,12 +165,7 @@ class AssetRepository {
       if (data is Map && data.containsKey('data')) {
         final inner = data['data'];
         if (inner is Map) {
-          final items = _extractList(inner['data']);
-          final seenIds = <dynamic>{};
-          final uniqueItems = items.where((item) {
-            final id = item['id'];
-            return id == null || seenIds.add(id);
-          }).toList();
+          final uniqueItems = _dedupeById(_extractList(inner['data']));
           final currentPage = (inner['current_page'] as num?)?.toInt() ?? page;
           final lastPage = (inner['last_page'] as num?)?.toInt() ?? 1;
           final total = (inner['total'] as num?)?.toInt() ?? uniqueItems.length;
@@ -189,12 +179,7 @@ class AssetRepository {
             hasMore: currentPage < lastPage,
           );
         }
-        final items = _extractList(inner);
-        final seenIds = <dynamic>{};
-        final uniqueItems = items.where((item) {
-          final id = item['id'];
-          return id == null || seenIds.add(id);
-        }).toList();
+        final uniqueItems = _dedupeById(_extractList(inner));
         return PaginatedResult(
           items: uniqueItems,
           currentPage: 1,
@@ -204,12 +189,7 @@ class AssetRepository {
           hasMore: false,
         );
       }
-      final items = _extractList(data);
-      final seenIds = <dynamic>{};
-      final uniqueItems = items.where((item) {
-        final id = item['id'];
-        return id == null || seenIds.add(id);
-      }).toList();
+      final uniqueItems = _dedupeById(_extractList(data));
       return PaginatedResult(
         items: uniqueItems,
         currentPage: 1,
@@ -311,21 +291,6 @@ class AssetRepository {
     final response = await _dio.post(
       ApiConstants.calculatePrice,
       data: payload,
-    );
-    return response.data['data'];
-  }
-
-  Future<Map<String, dynamic>> checkAssetAvailability({
-    required int assetId,
-    required String startAt,
-    required String endAt,
-  }) async {
-    final response = await _dio.get(
-      ApiConstants.assetAvailability(assetId),
-      queryParameters: {
-        'start_at': startAt,
-        'end_at': endAt,
-      },
     );
     return response.data['data'];
   }
@@ -447,17 +412,6 @@ class AssetRepository {
       ApiConstants.updateProduct(id),
       data: payload,
       options: _branchOverrideOptions(branchId: branchId),
-    );
-    return response.data['data'];
-  }
-
-  Future<Map<String, dynamic>> updateProductRates(
-    int productId,
-    List<Map<String, dynamic>> rates,
-  ) async {
-    final response = await _dio.put(
-      ApiConstants.productRates(productId),
-      data: {'rates': rates},
     );
     return response.data['data'];
   }

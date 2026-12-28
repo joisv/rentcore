@@ -28,18 +28,6 @@ class BulkImportTier {
         'duration_hours': durationHours,
         'price': price,
       };
-
-  factory BulkImportTier.fromJson(Map<String, dynamic> json) {
-    final hours =
-        int.tryParse('${json['duration_hours'] ?? json['hours'] ?? 24}') ?? 24;
-    final rawLabel = json['label']?.toString().trim() ?? '';
-    final price = double.tryParse('${json['price'] ?? 0}') ?? 0.0;
-    return BulkImportTier(
-      label: rawLabel.isNotEmpty ? rawLabel : '$hours Jam',
-      durationHours: hours,
-      price: price,
-    );
-  }
 }
 
 class BulkImportDraftItem {
@@ -167,59 +155,6 @@ class BulkImportDraftItem {
       if (cleanNotes != null && cleanNotes.isNotEmpty) 'notes': cleanNotes,
     };
   }
-
-  /// Expands a backend-extracted item map (`{model_name, quantity, tiers, image_url, ...}`)
-  /// into individual [BulkImportDraftItem] unit rows.
-  static List<BulkImportDraftItem> fromExtractedMap(Map<String, dynamic> map) {
-    final modelName =
-        (map['model_name'] ?? map['name'] ?? '').toString().trim();
-    if (modelName.isEmpty) return [];
-
-    final categoryName =
-        (map['category_name'] ?? map['category_hint'])?.toString().trim();
-    final description = map['description']?.toString().trim();
-    final imageUrl = map['image_url']?.toString().trim();
-    final isAddon = map['is_addon'] == true ||
-        map['is_addon'] == 1 ||
-        map['is_addon']?.toString().toLowerCase() == 'true';
-    final quantity =
-        (int.tryParse('${map['quantity'] ?? 1}') ?? 1).clamp(1, 200);
-
-    final tiers = <BulkImportTier>[];
-    final rawTiers = map['tiers'];
-    if (rawTiers is List) {
-      for (final t in rawTiers.whereType<Map>()) {
-        tiers.add(BulkImportTier.fromJson(Map<String, dynamic>.from(t)));
-      }
-    }
-
-    double dailyRate = double.tryParse('${map['daily_rate'] ?? ''}') ?? 0.0;
-    if (dailyRate <= 0 && tiers.isNotEmpty) {
-      final tier24 = tiers.where((t) => t.durationHours == 24).firstOrNull;
-      dailyRate = (tier24 ?? tiers.first).price;
-    }
-    if (tiers.isEmpty) {
-      tiers.add(
-        BulkImportTier(label: '24 Jam', durationHours: 24, price: dailyRate),
-      );
-    }
-
-    return List<BulkImportDraftItem>.generate(
-      quantity,
-      (_) => BulkImportDraftItem(
-        id: InventoryTextParser.nextDraftId(),
-        modelName: modelName,
-        categoryName:
-            (categoryName != null && categoryName.isNotEmpty) ? categoryName : null,
-        description:
-            (description != null && description.isNotEmpty) ? description : null,
-        dailyRate: dailyRate,
-        isAddon: isAddon,
-        imageUrl: (imageUrl != null && imageUrl.isNotEmpty) ? imageUrl : null,
-        tiers: List<BulkImportTier>.from(tiers),
-      ),
-    );
-  }
 }
 
 /// Smart parser that turns pasted WhatsApp / Notes inventory lists (single-line,
@@ -234,13 +169,38 @@ class InventoryTextParser {
     return 'draft_${DateTime.now().microsecondsSinceEpoch}_$_idCounter';
   }
 
+  static final RegExp _emojiRegex = RegExp(
+    r'[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2300}-\u{23FF}\u{2B00}-\u{2BFF}\u{200D}\u{FE0E}\u{FE0F}\u{20E3}]',
+    unicode: true,
+  );
+  static final RegExp _phoneNumberRegex = RegExp(r'^(?:\+62|62|0)8\d[\d\-\s]{6,}$');
+  static final RegExp _priceLabelPrefixRegex = RegExp(
+    r'^(?:harga(?:\s+sewa)?|tarif(?:\s+sewa)?|sewa|rate)\s*[:=\-]?\s*',
+    caseSensitive: false,
+  );
+  static final RegExp _currencyPrefixRegex = RegExp(
+    r'^(rp\.?\s*|idr\s*)',
+    caseSensitive: false,
+  );
+  static final RegExp _durationSuffixRegex = RegExp(
+    r'\s*(?:/|per\b)\s*(?:\d+\s*)?(?:hari|hr|day|jam|hour|minggu|bulan)s?\b.*$',
+    caseSensitive: false,
+  );
+  static final RegExp _jtRegex = RegExp(
+    r'^(\d+(?:[.,]\d+)?)\s*(jt|juta)$',
+    caseSensitive: false,
+  );
+  static final RegExp _rbRegex = RegExp(
+    r'^(\d+(?:[.,]\d+)?)\s*(rb|ribu|k)$',
+    caseSensitive: false,
+  );
+  static final RegExp _dotThousandsRegex = RegExp(r'^\d{1,3}(\.\d{3})+(,\d{1,2})?$');
+  static final RegExp _commaThousandsRegex = RegExp(r'^\d{1,3}(,\d{3})+(\.\d{1,2})?$');
+  static final RegExp _plainNumberRegex = RegExp(r'^\d+([.,]\d+)?$');
+
   /// Strips emojis, variation selectors, zero-width joiners, and decorative symbols.
   static String stripEmojisAndDecorations(String input) {
-    final emojiRegex = RegExp(
-      r'[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2300}-\u{23FF}\u{2B00}-\u{2BFF}\u{200D}\u{FE0E}\u{FE0F}\u{20E3}]',
-      unicode: true,
-    );
-    return input.replaceAll(emojiRegex, ' ');
+    return input.replaceAll(_emojiRegex, ' ');
   }
 
   /// Parses a currency shorthand token such as `150.000`, `150,000`, `150000`,
@@ -250,38 +210,23 @@ class InventoryTextParser {
     if (s.isEmpty) return null;
 
     // Reject Indonesian phone numbers (e.g. 0812-3456-7890, +628123456789)
-    if (RegExp(r'^(?:\+62|62|0)8\d[\d\-\s]{6,}$').hasMatch(s)) {
+    if (_phoneNumberRegex.hasMatch(s)) {
       return null;
     }
 
     // Strip optional label prefixes ("harga:", "tarif:", "sewa:", "rate:")
-    s = s.replaceFirst(
-      RegExp(
-        r'^(?:harga(?:\s+sewa)?|tarif(?:\s+sewa)?|sewa|rate)\s*[:=\-]?\s*',
-        caseSensitive: false,
-      ),
-      '',
-    );
+    s = s.replaceFirst(_priceLabelPrefixRegex, '');
 
     // Strip leading currency prefix and trailing duration suffixes ("/ 24 jam", "/ hari", "per 24 jam")
     s = s
-        .replaceAll(RegExp(r'^(rp\.?\s*|idr\s*)', caseSensitive: false), '')
-        .replaceAll(
-          RegExp(
-            r'\s*(?:/|per\b)\s*(?:\d+\s*)?(?:hari|hr|day|jam|hour|minggu|bulan)s?\b.*$',
-            caseSensitive: false,
-          ),
-          '',
-        )
+        .replaceAll(_currencyPrefixRegex, '')
+        .replaceAll(_durationSuffixRegex, '')
         .trim();
 
     if (s.isEmpty) return null;
 
     // Handle juta (jt / juta)
-    final jtMatch = RegExp(
-      r'^(\d+(?:[.,]\d+)?)\s*(jt|juta)$',
-      caseSensitive: false,
-    ).firstMatch(s);
+    final jtMatch = _jtRegex.firstMatch(s);
     if (jtMatch != null) {
       final numStr = jtMatch.group(1)!.replaceAll(',', '.');
       final val = double.tryParse(numStr);
@@ -289,10 +234,7 @@ class InventoryTextParser {
     }
 
     // Handle ribu (rb / ribu / k)
-    final rbMatch = RegExp(
-      r'^(\d+(?:[.,]\d+)?)\s*(rb|ribu|k)$',
-      caseSensitive: false,
-    ).firstMatch(s);
+    final rbMatch = _rbRegex.firstMatch(s);
     if (rbMatch != null) {
       final numStr = rbMatch.group(1)!.replaceAll(',', '.');
       final val = double.tryParse(numStr);
@@ -300,9 +242,9 @@ class InventoryTextParser {
     }
 
     // Handle formatted thousands / decimals (Indonesian & English) via CurrencyFormatter.parse
-    if (RegExp(r'^\d{1,3}(\.\d{3})+(,\d{1,2})?$').hasMatch(s) ||
-        RegExp(r'^\d{1,3}(,\d{3})+(\.\d{1,2})?$').hasMatch(s) ||
-        RegExp(r'^\d+([.,]\d+)?$').hasMatch(s)) {
+    if (_dotThousandsRegex.hasMatch(s) ||
+        _commaThousandsRegex.hasMatch(s) ||
+        _plainNumberRegex.hasMatch(s)) {
       return CurrencyFormatter.parse(s);
     }
 
@@ -682,16 +624,19 @@ class InventoryTextParser {
     }
 
     final modelCandidateSegments = <String>[];
-    for (final seg in unclassifiedSegments) {
-      final singleCode = _extractSingleUnitCodeSegment(seg);
-      final hasOtherDescriptiveSegment = unclassifiedSegments.any(
-        (other) => other != seg && _extractSingleUnitCodeSegment(other) == null,
-      );
+    final singleCodeByIndex = <String?>[
+      for (final seg in unclassifiedSegments) _extractSingleUnitCodeSegment(seg),
+    ];
+    final descriptiveCount = singleCodeByIndex.where((c) => c == null).length;
+    for (var i = 0; i < unclassifiedSegments.length; i++) {
+      final singleCode = singleCodeByIndex[i];
+      final hasOtherDescriptiveSegment =
+          singleCode != null ? descriptiveCount > 0 : descriptiveCount > 1;
       if (singleCode != null &&
           (hasOtherDescriptiveSegment || segments.length == 1)) {
         explicitCodes.add(singleCode);
       } else {
-        modelCandidateSegments.add(seg);
+        modelCandidateSegments.add(unclassifiedSegments[i]);
       }
     }
 
@@ -1026,7 +971,15 @@ class _PendingItemBlock {
       explicitCodes.addAll(other.explicitCodes);
     }
     if (other.tiers.isNotEmpty) {
-      tiers.addAll(other.tiers);
+      final byHours = <int, BulkImportTier>{
+        for (final t in tiers) t.durationHours: t,
+      };
+      for (final t in other.tiers) {
+        byHours[t.durationHours] = t;
+      }
+      tiers
+        ..clear()
+        ..addAll(byHours.values);
       dailyRate = InventoryTextParser.resolvePrimaryDailyRate(tiers);
     }
     if (other.isAddon) {

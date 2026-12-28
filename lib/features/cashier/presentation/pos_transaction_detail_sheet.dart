@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/constants/app_colors.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/utils/collateral_helper.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/date_formatter.dart';
 import '../../../core/utils/string_formatter.dart';
 import '../../../core/widgets/skeleton_loading.dart';
+import '../../../shared/widgets/rentcore_app_bar.dart';
 import '../../../shared/widgets/responsive_layout.dart';
 import '../../auth/providers/business_provider.dart';
 import '../../bookings/domain/return_late_fee_calculator.dart';
@@ -23,12 +25,43 @@ import 'widgets/pos_void_transaction_dialog.dart';
 class PosTransactionDetailSheet extends ConsumerWidget {
   final Map<String, dynamic> booking;
   final ValueChanged<Map<String, dynamic>>? onPaymentRequested;
+  final bool isFullPage;
 
   const PosTransactionDetailSheet({
     super.key,
     required this.booking,
     this.onPaymentRequested,
+    this.isFullPage = false,
   });
+
+  /// Opens Rincian Transaksi as a standalone page on tablet and a modal bottom
+  /// sheet on mobile.
+  static Future<void> show(
+    BuildContext context, {
+    required Map<String, dynamic> booking,
+    ValueChanged<Map<String, dynamic>>? onPaymentRequested,
+  }) {
+    if (context.isTablet) {
+      return Navigator.of(context, rootNavigator: true).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => PosTransactionDetailSheet(
+            booking: booking,
+            onPaymentRequested: onPaymentRequested,
+            isFullPage: true,
+          ),
+        ),
+      );
+    }
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => PosTransactionDetailSheet(
+        booking: booking,
+        onPaymentRequested: onPaymentRequested,
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -47,6 +80,44 @@ class PosTransactionDetailSheet extends ConsumerWidget {
             )),
           )
         : ref.watch(bookingDetailProvider(bookingId));
+
+    final detailBody = detailAsync.when(
+      loading: () => booking.isEmpty
+          ? const DetailViewSkeleton()
+          : _buildContent(context, ref, booking, isLoadingDeep: true),
+      error: (err, _) => _buildErrorState(
+        err,
+        onRetry: () {
+          if (useBranchScopedProvider) {
+            ref.invalidate(
+              bookingDetailByBranchProvider((
+                bookingId: bookingId,
+                branchId: bookingBranchId,
+              )),
+            );
+          } else {
+            ref.invalidate(bookingDetailProvider(bookingId));
+          }
+        },
+      ),
+      data: (deepData) => _buildContent(
+        context,
+        ref,
+        deepData.isNotEmpty ? deepData : booking,
+      ),
+    );
+
+    if (isFullPage) {
+      return Scaffold(
+        backgroundColor: AppColors.canvas,
+        appBar: const RentCoreAppBar(
+          title: 'Rincian Transaksi',
+          backgroundColor: AppColors.canvas,
+          showBottomBorder: true,
+        ),
+        body: detailBody,
+      );
+    }
 
     return Container(
       decoration: const BoxDecoration(
@@ -114,33 +185,7 @@ class PosTransactionDetailSheet extends ConsumerWidget {
           const Divider(height: 1, color: Color(0xFFF1F5F9)),
 
           // Body
-          Expanded(
-            child: detailAsync.when(
-              loading: () => booking.isEmpty
-                  ? const DetailViewSkeleton()
-                  : _buildContent(context, ref, booking, isLoadingDeep: true),
-              error: (err, _) => _buildErrorState(
-                err,
-                onRetry: () {
-                  if (useBranchScopedProvider) {
-                    ref.invalidate(
-                      bookingDetailByBranchProvider((
-                        bookingId: bookingId,
-                        branchId: bookingBranchId,
-                      )),
-                    );
-                  } else {
-                    ref.invalidate(bookingDetailProvider(bookingId));
-                  }
-                },
-              ),
-              data: (deepData) => _buildContent(
-                context,
-                ref,
-                deepData.isNotEmpty ? deepData : booking,
-              ),
-            ),
-          ),
+          Expanded(child: detailBody),
         ],
       ),
     );
@@ -356,138 +401,271 @@ class PosTransactionDetailSheet extends ConsumerWidget {
             ? 'Terlambat Ambil (+${latePickupMinutes}m)'
             : 'Terlambat Ambil');
 
+    final isWide = context.isWide;
+    final copyCodeButton = InkWell(
+      onTap: () {
+        Clipboard.setData(ClipboardData(text: bookingCode));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Kode booking disalin ke clipboard'),
+          ),
+        );
+      },
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        width: 28,
+        height: 28,
+        decoration: isWide
+            ? BoxDecoration(
+                color: AppColors.canvas,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: AppColors.hairlineBorder),
+              )
+            : null,
+        alignment: Alignment.center,
+        child: const Icon(
+          Icons.copy_rounded,
+          size: 15,
+          color: Color(0xFF64748B),
+        ),
+      ),
+    );
+
+    final statusBadges = <Widget>[
+      buildPosStatusChip(paymentStatus, status),
+      if (isOverduePickup || status == 'no_show' || status == 'expired')
+        Container(
+          key: const Key('detail_late_pickup_badge'),
+          padding: const EdgeInsets.symmetric(
+            horizontal: 10,
+            vertical: 4,
+          ),
+          decoration: BoxDecoration(
+            color: (status == 'no_show' ||
+                    status == 'expired' ||
+                    latePickupMinutes >= 60)
+                ? const Color(0xFFFEF2F2)
+                : const Color(0xFFFFFBEB),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.schedule_outlined,
+                size: 13,
+                color: (status == 'no_show' ||
+                        status == 'expired' ||
+                        latePickupMinutes >= 60)
+                    ? const Color(0xFFDC2626)
+                    : const Color(0xFFB45309),
+              ),
+              const SizedBox(width: 4),
+              Text(
+                status == 'no_show'
+                    ? 'NO-SHOW'
+                    : (status == 'expired' ? 'KEDALUWARSA' : latePickupLabel),
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: (status == 'no_show' ||
+                          status == 'expired' ||
+                          latePickupMinutes >= 60)
+                      ? const Color(0xFFDC2626)
+                      : const Color(0xFFB45309),
+                ),
+              ),
+            ],
+          ),
+        ),
+      if (isWide)
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: AppColors.hairlineBorder),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.storefront_outlined,
+                size: 14,
+                color: AppColors.inkSecondary,
+              ),
+              const SizedBox(width: 5),
+              Text(
+                branchMetaLabel,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w600,
+                  fontSize: 12,
+                  color: AppColors.inkSecondary,
+                ),
+              ),
+            ],
+          ),
+        ),
+    ];
+
     final headerSummaryWidgets = <Widget>[
       if (isLoadingDeep) ...[
         const LinearProgressIndicator(minHeight: 2),
         const SizedBox(height: 12),
       ],
-
-      // 1. Open Transaction Code, Status Pills & Clean Branch Metadata
-      Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Flexible(
-            child: Text(
-              bookingCode,
-              style: const TextStyle(
-                fontWeight: FontWeight.w700,
-                fontSize: 17,
-                fontFamily: 'monospace',
-                fontFeatures: [FontFeature.tabularFigures()],
-                color: Color(0xFF0F172A),
+      if (isWide) ...[
+        Row(
+          key: const Key('pos_detail_tablet_top_bar'),
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  bookingCode,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 17,
+                    fontFamily: 'monospace',
+                    fontFeatures: [FontFeature.tabularFigures()],
+                    color: AppColors.inkPrimary,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                copyCodeButton,
+              ],
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: statusBadges,
+                ),
               ),
             ),
-          ),
-          const SizedBox(width: 6),
-          IconButton(
-            icon: const Icon(
-              Icons.copy_rounded,
-              size: 16,
+          ],
+        ),
+        const Divider(
+          height: 28,
+          thickness: 1,
+          color: AppColors.borderSubtle,
+        ),
+      ] else ...[
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Flexible(
+              child: Text(
+                bookingCode,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 17,
+                  fontFamily: 'monospace',
+                  fontFeatures: [FontFeature.tabularFigures()],
+                  color: Color(0xFF0F172A),
+                ),
+              ),
+            ),
+            const SizedBox(width: 6),
+            copyCodeButton,
+          ],
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: statusBadges,
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            const Icon(
+              Icons.storefront_outlined,
+              size: 15,
               color: Color(0xFF64748B),
             ),
-            tooltip: 'Salin Kode Booking',
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(),
-            onPressed: () {
-              Clipboard.setData(ClipboardData(text: bookingCode));
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Kode booking disalin ke clipboard'),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                branchMetaLabel,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w500,
+                  fontSize: 13,
+                  color: Color(0xFF64748B),
                 ),
-              );
-            },
-          ),
-        ],
-      ),
-      const SizedBox(height: 8),
-      Wrap(
-        spacing: 6,
-        runSpacing: 6,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          buildPosStatusChip(paymentStatus, status),
-          if (isOverduePickup || status == 'no_show' || status == 'expired')
-            Container(
-              key: const Key('detail_late_pickup_badge'),
-              padding: const EdgeInsets.symmetric(
-                horizontal: 10,
-                vertical: 4,
-              ),
-              decoration: BoxDecoration(
-                color: (status == 'no_show' ||
-                        status == 'expired' ||
-                        latePickupMinutes >= 60)
-                    ? const Color(0xFFFEF2F2)
-                    : const Color(0xFFFFFBEB),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.schedule_outlined,
-                    size: 13,
-                    color: (status == 'no_show' ||
-                            status == 'expired' ||
-                            latePickupMinutes >= 60)
-                        ? const Color(0xFFDC2626)
-                        : const Color(0xFFB45309),
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    status == 'no_show'
-                        ? 'NO-SHOW'
-                        : (status == 'expired'
-                            ? 'KEDALUWARSA'
-                            : latePickupLabel),
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      color: (status == 'no_show' ||
-                              status == 'expired' ||
-                              latePickupMinutes >= 60)
-                          ? const Color(0xFFDC2626)
-                          : const Color(0xFFB45309),
-                    ),
-                  ),
-                ],
+                overflow: TextOverflow.ellipsis,
               ),
             ),
-        ],
-      ),
-      const SizedBox(height: 8),
-      Row(
-        children: [
-          const Icon(
-            Icons.storefront_outlined,
-            size: 15,
-            color: Color(0xFF64748B),
-          ),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Text(
-              branchMetaLabel,
-              style: const TextStyle(
-                fontWeight: FontWeight.w500,
-                fontSize: 13,
-                color: Color(0xFF64748B),
-              ),
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-        ],
-      ),
-      const Divider(
-        height: 28,
-        thickness: 1,
-        color: Color(0xFFF1F5F9),
-      ),
+          ],
+        ),
+        const Divider(
+          height: 28,
+          thickness: 1,
+          color: Color(0xFFF1F5F9),
+        ),
+      ],
     ];
 
-    final isWide = context.isWide;
+    final showCollateralRow =
+        ref.watch(businessProvider).isCollateralEnabled ||
+            hasCollateralRecord(b);
+    final formattedStartAt = startAt != null
+        ? DateFormatter.formatFull(startAt)
+        : (b['start_at']?.toString() ?? '-');
+    final formattedEndAt = bookingEndAt != null
+        ? DateFormatter.formatFull(bookingEndAt)
+        : (b['end_at']?.toString() ?? '-');
 
-    final leftDetailChildren = <Widget>[
-      // 2. Customer & Staff Info (Clean borderless key-value rows)
+    Widget buildTabletCard(Widget child) {
+      return Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: AppColors.canvas,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: AppColors.hairlineBorder),
+        ),
+        child: child,
+      );
+    }
+
+    Widget buildPeriodCell(String label, String value, {bool isDanger = false}) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              label,
+              style: const TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: AppColors.inkMuted,
+              ),
+            ),
+            const SizedBox(height: 3),
+            Text(
+              value,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: isDanger ? AppColors.danger : AppColors.inkPrimary,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final partySectionWidgets = <Widget>[
       const Text(
         'PIHAK TERKAIT',
         style: TextStyle(
@@ -498,554 +676,739 @@ class PosTransactionDetailSheet extends ConsumerWidget {
         ),
       ),
       const SizedBox(height: 10),
-      buildPosDetailKvRow(
-        'Pelanggan',
-        customer['name']?.toString() ?? 'Pelanggan Walk-In',
-      ),
-      if (customer['phone'] != null) ...[
-        const SizedBox(height: 6),
-        buildPosDetailKvRow('Telepon', customer['phone'].toString()),
-      ],
-      if (ref.watch(businessProvider).isCollateralEnabled ||
-          hasCollateralRecord(b)) ...[
-        const SizedBox(height: 6),
-        buildPosDetailKvRow(
-          'Jaminan',
-          formatCollateralSummary(b),
-        ),
-      ],
-      const SizedBox(height: 6),
-      Text(
-        'Petugas/Kasir: ${creator['name'] ?? 'Kasir'}',
-        style: const TextStyle(
-          fontSize: 13.5,
-                    color: Color(0xFF64748B),
-                  ),
+      if (isWide)
+        Row(
+          key: const Key('pos_detail_tablet_party_grid'),
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: AppColors.borderSubtle),
                 ),
-
-                const Divider(
-                  height: 28,
-                  thickness: 1,
-                  color: Color(0xFFF1F5F9),
-                ),
-
-                // 3. Rented Assets & Identifiers (Subtle #F8FAFC strip)
-                const Text(
-                  'UNIT / BARANG DISEWA',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.5,
-                    color: Color(0xFF94A3B8),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                if (items.isEmpty)
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF8FAFC),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
-                    ),
-                    child: Text(
-                      b['items_summary']?.toString() ?? 'Unit Sewa',
-                      style: const TextStyle(
-                        fontSize: 13.5,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Penyewa',
+                      style: TextStyle(
+                        fontSize: 11,
                         fontWeight: FontWeight.w600,
-                        color: Color(0xFF0F172A),
+                        color: AppColors.inkMuted,
                       ),
                     ),
-                  )
-                else
-                  ...items.map((item) {
-                    final asset = item['asset'] as Map? ?? {};
-                    final model = asset['model'] as Map? ?? {};
-                    final modelName = model['name'] ?? 'Unit Sewa';
-                    final storage = model['storage_capacity'] ?? '';
-                    final color = model['color'] ?? '';
-                    final sn = asset['serial_number'] ?? '-';
-                    final imei = asset['imei_1'] ?? '-';
-
-                    return Container(
-                      margin: const EdgeInsets.only(bottom: 8),
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF8FAFC),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                    const SizedBox(height: 4),
+                    Text(
+                      customer['name']?.toString() ?? 'Pelanggan Walk-In',
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.inkPrimary,
                       ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              const Icon(
-                                Icons.inventory_2_outlined,
-                                size: 20,
-                                color: Color(0xFF0F172A),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  '$modelName $storage $color'.trim(),
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 14,
-                                    color: Color(0xFF0F172A),
-                                  ),
-                                ),
-                              ),
-                              if (b['status'] == 'rented' &&
-                                  item['status'] != 'exchanged')
-                                OutlinedButton.icon(
-                                  style: OutlinedButton.styleFrom(
-                                    visualDensity: VisualDensity.compact,
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 0,
-                                    ),
-                                    side: const BorderSide(
-                                      color: Color(0xFFCBD5E1),
-                                    ),
-                                    foregroundColor: const Color(0xFF0F172A),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                  ),
-                                  icon: const Icon(
-                                    Icons.swap_horiz_rounded,
-                                    size: 14,
-                                  ),
-                                  label: const Text(
-                                    'Tukar Unit',
-                                    style: TextStyle(fontSize: 11.5),
-                                  ),
-                                  onPressed: () async {
-                                    final nav = Navigator.of(context);
-                                    final container = ProviderScope.containerOf(
-                                      context,
-                                      listen: false,
-                                    );
-                                    nav.pop();
-                                    final res = await nav.push(
-                                      MaterialPageRoute(
-                                        builder: (_) =>
-                                            ExchangeWizardScreen(booking: b),
-                                      ),
-                                    );
-                                    if (res != null) {
-                                      RentalQueueActions
-                                          .invalidatePostTransactionProvidersWithContainer(
-                                            container,
-                                          );
-                                    }
-                                  },
-                                )
-                              else if (item['status'] == 'exchanged')
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 3,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFFFFFBEB),
-                                    borderRadius: BorderRadius.circular(6),
-                                  ),
-                                  child: const Text(
-                                    'DITUKAR',
-                                    style: TextStyle(
-                                      fontSize: 10.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: Color(0xFFB45309),
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(
-                                'SN: $sn',
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  fontFamily: 'monospace',
-                                  color: Color(0xFF64748B),
-                                ),
-                              ),
-                              Text(
-                                'IMEI: $imei',
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  fontFamily: 'monospace',
-                                  color: Color(0xFF64748B),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    );
-                  }),
-
-                // 3b. Exchange History Summary & Direct Access
-                if (exchanges.isNotEmpty) ...[
-                  const Divider(
-                    height: 28,
-                    thickness: 1,
-                    color: Color(0xFFF1F5F9),
-                  ),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text(
-                        'RIWAYAT PERTUKARAN UNIT',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.5,
-                          color: Color(0xFF94A3B8),
-                        ),
-                      ),
-                      TextButton.icon(
-                        style: TextButton.styleFrom(
-                          visualDensity: VisualDensity.compact,
-                          padding: EdgeInsets.zero,
-                          foregroundColor: const Color(0xFF0F172A),
-                        ),
-                        icon: const Icon(Icons.open_in_new_rounded, size: 14),
-                        label: const Text(
-                          'Detail Lengkap',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        onPressed: () => ExchangeHistorySheet.show(context, b),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  ...exchanges.asMap().entries.map((entry) {
-                    final idx = entry.key + 1;
-                    final exc = entry.value as Map;
-                    final oldAsset =
-                        exc['old_asset'] as Map? ??
-                        exc['oldAsset'] as Map? ??
-                        {};
-                    final newAsset =
-                        exc['new_asset'] as Map? ??
-                        exc['newAsset'] as Map? ??
-                        {};
-                    final oldModel = oldAsset['model'] as Map? ?? {};
-                    final newModel = newAsset['model'] as Map? ?? {};
-                    final diff = CurrencyFormatter.parse(
-                      exc['price_differential'],
-                    );
-                    final waived = exc['fee_waived'] == true;
-                    final timeElapsed = exc['time_elapsed_hours'];
-                    final category = exc['reported_issue_category'] ?? 'other';
-
-                    return Container(
-                      margin: const EdgeInsets.only(bottom: 8),
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF8FAFC),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: const Color(0xFFE2E8F0)),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(
-                                'Pertukaran #$idx  •  ${exc['exchange_reference'] ?? 'EXC-${exc['id']}'}',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 11.5,
-                                  color: Color(0xFF0F172A),
-                                ),
-                              ),
-                              if (timeElapsed != null)
-                                Text(
-                                  '+${timeElapsed}j dari awal sewa',
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    color: Color(0xFF64748B),
-                                  ),
-                                ),
-                            ],
-                          ),
-                          const SizedBox(height: 6),
-                          Row(
-                            children: [
-                              const Icon(
-                                Icons.phonelink_erase_rounded,
-                                size: 14,
-                                color: Color(0xFFDC2626),
-                              ),
-                              const SizedBox(width: 4),
-                              Expanded(
-                                child: Text(
-                                  'Lama: ${oldModel['name'] ?? 'Unit Lama'} (${oldAsset['asset_code'] ?? '-'})',
-                                  style: const TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w500,
-                                    color: Color(0xFF475569),
-                                  ),
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 2),
-                          Row(
-                            children: [
-                              const Icon(
-                                Icons.arrow_forward_rounded,
-                                size: 14,
-                                color: Color(0xFF0F172A),
-                              ),
-                              const SizedBox(width: 4),
-                              Expanded(
-                                child: Text(
-                                  'Ganti: ${newModel['name'] ?? 'Unit Baru'} (${newAsset['asset_code'] ?? '-'})',
-                                  style: const TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w600,
-                                    color: Color(0xFF0F172A),
-                                  ),
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            'Keluhan: "${exc['customer_complaint'] ?? category}"',
-                            style: const TextStyle(
-                              fontSize: 11.5,
-                              fontStyle: FontStyle.italic,
-                              color: Color(0xFF64748B),
-                            ),
-                          ),
-                          const Divider(height: 14, color: Color(0xFFE2E8F0)),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(
-                                waived
-                                    ? 'Selisih: Bebas Biaya (Waived)'
-                                    : (diff > 0
-                                          ? 'Selisih: +${CurrencyFormatter.format(diff)}'
-                                          : 'Selisih: Setara (Rp 0)'),
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: waived
-                                      ? const Color(0xFFB45309)
-                                      : (diff > 0
-                                            ? const Color(0xFF047857)
-                                            : const Color(0xFF475569)),
-                                ),
-                              ),
-                              Text(
-                                'Staff: ${exc['handler']?['name'] ?? 'Staff'}',
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  color: Color(0xFF64748B),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    );
-                  }),
-                ],
-
-                const Divider(
-                  height: 28,
-                  thickness: 1,
-                  color: Color(0xFFF1F5F9),
-                ),
-
-                // 4. Rental Timeline (Clean borderless key-value rows)
-                const Text(
-                  'PERIODE & DURASI RENTAL',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.5,
-                    color: Color(0xFF94A3B8),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                buildPosTimelineRow('Mulai Rental', b['start_at']),
-                const SizedBox(height: 8),
-                buildPosTimelineRow('Jadwal Kembali', b['end_at']),
-                if (returnInspection['returned_at'] != null) ...[
-                  const SizedBox(height: 8),
-                  buildPosTimelineRow(
-                    'Waktu Pengembalian',
-                    returnInspection['returned_at'],
-                  ),
-                ],
-                const SizedBox(height: 8),
-                buildPosDetailKvRow(
-                  'Total Durasi',
-                  '${b['duration_hours'] ?? 24} Jam',
-                ),
-
-                // 4b. Audit Keterlambatan Pengembalian (Overdue & Late Fee Audit)
-                if (returnInspection.isNotEmpty &&
-                    (lateMinutes > 0 || lateFee > 0)) ...[
-                  const Divider(
-                    height: 28,
-                    thickness: 1,
-                    color: Color(0xFFF1F5F9),
-                  ),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text(
-                        'AUDIT KETERLAMBATAN & DENDA',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.5,
-                          color: Color(0xFF94A3B8),
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: lateFee > 0
-                              ? (remainingPenaltyDue <= 0
-                                    ? const Color(0xFFECFDF5)
-                                    : const Color(0xFFFFFBEB))
-                              : const Color(0xFFF1F5F9),
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text(
-                          lateFee > 0
-                              ? (remainingPenaltyDue <= 0
-                                    ? 'LUNAS'
-                                    : 'BELUM LUNAS')
-                              : 'GRACE PERIOD',
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w700,
-                            color: lateFee > 0
-                                ? (remainingPenaltyDue <= 0
-                                      ? const Color(0xFF047857)
-                                      : const Color(0xFFB45309))
-                                : const Color(0xFF475569),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  buildPosTimelineRow('Jadwal Kembali', b['end_at']),
-                  const SizedBox(height: 8),
-                  buildPosTimelineRow(
-                    'Waktu Pengembalian',
-                    returnInspection['returned_at'],
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text(
-                        'Durasi Keterlambatan',
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          color: Color(0xFF64748B),
-                        ),
-                      ),
+                    ),
+                    if (customer['phone'] != null) ...[
+                      const SizedBox(height: 3),
                       Text(
-                        overdueDurationText,
-                        style: TextStyle(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 13.5,
-                          color: lateFee > 0
-                              ? const Color(0xFFDC2626)
-                              : const Color(0xFF0F172A),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  buildPosDetailKvRow(
-                    'Toleransi Bebas Denda',
-                    '$gracePeriodMinutes Menit (Grace Period)',
-                  ),
-                  const SizedBox(height: 8),
-                  buildPosDetailKvRow(
-                    'Tarif Denda per Jam',
-                    '${CurrencyFormatter.format(hourlyRate)} / Jam',
-                  ),
-                  const SizedBox(height: 8),
-                  buildPosDetailKvRow(
-                    'Jam Keterlambatan Dihitung',
-                    billableHoursLabel,
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text(
-                        'Total Denda Keterlambatan',
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w600,
-                          color: Color(0xFF0F172A),
-                        ),
-                      ),
-                      Text(
-                        CurrencyFormatter.format(lateFee),
+                        customer['phone'].toString(),
                         style: const TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13.5,
-                          color: Color(0xFFDC2626),
+                          fontSize: 12.5,
+                          color: AppColors.inkSecondary,
                           fontFeatures: [FontFeature.tabularFigures()],
                         ),
                       ),
                     ],
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text(
-                        'Status Pembayaran Denda',
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          color: Color(0xFF64748B),
-                        ),
-                      ),
+                    if (showCollateralRow) ...[
+                      const SizedBox(height: 3),
                       Text(
-                        penaltyPaymentStatusText,
-                        style: TextStyle(
-                          fontWeight: FontWeight.w600,
+                        'Jaminan: ${formatCollateralSummary(b)}',
+                        style: const TextStyle(
                           fontSize: 12.5,
-                          color: remainingPenaltyDue <= 0
-                              ? const Color(0xFF047857)
-                              : const Color(0xFFB45309),
+                          color: AppColors.inkSecondary,
                         ),
                       ),
                     ],
-                  ),
-                ],
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: AppColors.borderSubtle),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Kasir / Petugas',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.inkMuted,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      creator['name']?.toString() ?? 'Kasir',
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.inkPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      branchMetaLabel,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: AppColors.inkSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        )
+      else ...[
+        buildPosDetailKvRow(
+          'Pelanggan',
+          customer['name']?.toString() ?? 'Pelanggan Walk-In',
+        ),
+        if (customer['phone'] != null) ...[
+          const SizedBox(height: 6),
+          buildPosDetailKvRow('Telepon', customer['phone'].toString()),
+        ],
+        if (showCollateralRow) ...[
+          const SizedBox(height: 6),
+          buildPosDetailKvRow(
+            'Jaminan',
+            formatCollateralSummary(b),
+          ),
+        ],
+        const SizedBox(height: 6),
+        Text(
+          'Petugas/Kasir: ${creator['name'] ?? 'Kasir'}',
+          style: const TextStyle(
+            fontSize: 13.5,
+            color: Color(0xFF64748B),
+          ),
+        ),
+      ],
+    ];
 
+    final unitSectionWidgets = <Widget>[
+      const Text(
+        'UNIT / BARANG DISEWA',
+        style: TextStyle(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.5,
+          color: Color(0xFF94A3B8),
+        ),
+      ),
+      const SizedBox(height: 10),
+      if (items.isEmpty)
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: const Color(0xFFF8FAFC),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
+          ),
+          child: Text(
+            b['items_summary']?.toString() ?? 'Unit Sewa',
+            style: const TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w600,
+              color: Color(0xFF0F172A),
+            ),
+          ),
+        )
+      else
+        ...items.map((item) {
+          final asset = item['asset'] as Map? ?? {};
+          final model = asset['model'] as Map? ?? {};
+          final modelName = model['name'] ?? 'Unit Sewa';
+          final storage = model['storage_capacity'] ?? '';
+          final color = model['color'] ?? '';
+          final sn = asset['serial_number'] ?? '-';
+          final imei = asset['imei_1'] ?? '-';
+
+          final swapOrBadge = (b['status'] == 'rented' &&
+                  item['status'] != 'exchanged')
+              ? OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 0,
+                    ),
+                    backgroundColor: isWide ? AppColors.accentSoft : null,
+                    side: BorderSide(
+                      color: isWide
+                          ? AppColors.accentBorder
+                          : const Color(0xFFCBD5E1),
+                    ),
+                    foregroundColor: isWide
+                        ? AppColors.accentPressed
+                        : const Color(0xFF0F172A),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                  icon: const Icon(
+                    Icons.swap_horiz_rounded,
+                    size: 14,
+                  ),
+                  label: const Text(
+                    'Tukar Unit',
+                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
+                  ),
+                  onPressed: () async {
+                    final nav = Navigator.of(context);
+                    final container = ProviderScope.containerOf(
+                      context,
+                      listen: false,
+                    );
+                    nav.pop();
+                    final res = await nav.push(
+                      MaterialPageRoute(
+                        builder: (_) => ExchangeWizardScreen(booking: b),
+                      ),
+                    );
+                    if (res != null) {
+                      RentalQueueActions
+                          .invalidatePostTransactionProvidersWithContainer(
+                            container,
+                          );
+                    }
+                  },
+                )
+              : (item['status'] == 'exchanged'
+                  ? Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFFBEB),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: const Text(
+                        'DITUKAR',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFFB45309),
+                        ),
+                      ),
+                    )
+                  : null);
+
+          if (isWide) {
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AppColors.hairlineBorder),
+                    ),
+                    alignment: Alignment.center,
+                    child: const Icon(
+                      Icons.inventory_2_outlined,
+                      size: 22,
+                      color: AppColors.inkSecondary,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '$modelName $storage $color'.trim(),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 15,
+                            color: AppColors.inkPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          'SN: $sn • IMEI: $imei',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontFamily: 'monospace',
+                            color: AppColors.inkSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (swapOrBadge != null) ...[
+                    const SizedBox(width: 8),
+                    swapOrBadge,
+                  ],
+                ],
+              ),
+            );
+          }
+
+          return Container(
+            margin: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF8FAFC),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.inventory_2_outlined,
+                      size: 20,
+                      color: Color(0xFF0F172A),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        '$modelName $storage $color'.trim(),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 14,
+                          color: Color(0xFF0F172A),
+                        ),
+                      ),
+                    ),
+                    ?swapOrBadge,
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'SN: $sn',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontFamily: 'monospace',
+                        color: Color(0xFF64748B),
+                      ),
+                    ),
+                    Text(
+                      'IMEI: $imei',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontFamily: 'monospace',
+                        color: Color(0xFF64748B),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          );
+        }),
+    ];
+
+    final exchangeSectionWidgets = exchanges.isEmpty
+        ? const <Widget>[]
+        : <Widget>[
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'RIWAYAT PERTUKARAN UNIT',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.5,
+                    color: Color(0xFF94A3B8),
+                  ),
+                ),
+                TextButton.icon(
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    foregroundColor: const Color(0xFF0F172A),
+                  ),
+                  icon: const Icon(Icons.open_in_new_rounded, size: 14),
+                  label: const Text(
+                    'Detail Lengkap',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  onPressed: () => ExchangeHistorySheet.show(context, b),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            ...exchanges.asMap().entries.map((entry) {
+              final idx = entry.key + 1;
+              final exc = entry.value as Map;
+              final oldAsset =
+                  exc['old_asset'] as Map? ?? exc['oldAsset'] as Map? ?? {};
+              final newAsset =
+                  exc['new_asset'] as Map? ?? exc['newAsset'] as Map? ?? {};
+              final oldModel = oldAsset['model'] as Map? ?? {};
+              final newModel = newAsset['model'] as Map? ?? {};
+              final diff = CurrencyFormatter.parse(exc['price_differential']);
+              final waived = exc['fee_waived'] == true;
+              final timeElapsed = exc['time_elapsed_hours'];
+              final category = exc['reported_issue_category'] ?? 'other';
+
+              return Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Pertukaran #$idx  •  ${exc['exchange_reference'] ?? 'EXC-${exc['id']}'}',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 11.5,
+                            color: Color(0xFF0F172A),
+                          ),
+                        ),
+                        if (timeElapsed != null)
+                          Text(
+                            '+${timeElapsed}j dari awal sewa',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: Color(0xFF64748B),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.phonelink_erase_rounded,
+                          size: 14,
+                          color: Color(0xFFDC2626),
+                        ),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            'Lama: ${oldModel['name'] ?? 'Unit Lama'} (${oldAsset['asset_code'] ?? '-'})',
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w500,
+                              color: Color(0xFF475569),
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.arrow_forward_rounded,
+                          size: 14,
+                          color: Color(0xFF0F172A),
+                        ),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            'Ganti: ${newModel['name'] ?? 'Unit Baru'} (${newAsset['asset_code'] ?? '-'})',
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF0F172A),
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Keluhan: "${exc['customer_complaint'] ?? category}"',
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        fontStyle: FontStyle.italic,
+                        color: Color(0xFF64748B),
+                      ),
+                    ),
+                    const Divider(height: 14, color: Color(0xFFE2E8F0)),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          waived
+                              ? 'Selisih: Bebas Biaya (Waived)'
+                              : (diff > 0
+                                    ? 'Selisih: +${CurrencyFormatter.format(diff)}'
+                                    : 'Selisih: Setara (Rp 0)'),
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: waived
+                                ? const Color(0xFFB45309)
+                                : (diff > 0
+                                      ? const Color(0xFF047857)
+                                      : const Color(0xFF475569)),
+                          ),
+                        ),
+                        Text(
+                          'Staff: ${exc['handler']?['name'] ?? 'Staff'}',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: Color(0xFF64748B),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              );
+            }),
+          ];
+
+    final periodSectionWidgets = <Widget>[
+      const Text(
+        'PERIODE & DURASI RENTAL',
+        style: TextStyle(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.5,
+          color: Color(0xFF94A3B8),
+        ),
+      ),
+      const SizedBox(height: 10),
+      if (isWide) ...[
+        Row(
+          children: [
+            Expanded(child: buildPeriodCell('Mulai Sewa', formattedStartAt)),
+            const SizedBox(width: 10),
+            Expanded(child: buildPeriodCell('Jadwal Kembali', formattedEndAt)),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: buildPeriodCell(
+                'Durasi Sewa',
+                '${b['duration_hours'] ?? 24} Jam',
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: returnInspection['returned_at'] != null
+                  ? buildPeriodCell(
+                      'Waktu Pengembalian',
+                      DateFormatter.formatFull(returnInspection['returned_at']),
+                    )
+                  : buildPeriodCell(
+                      'Keterlambatan',
+                      lateMinutes > 0 ? overdueDurationText : 'Tepat Waktu',
+                      isDanger: lateMinutes > 0,
+                    ),
+            ),
+          ],
+        ),
+      ] else ...[
+        buildPosTimelineRow('Mulai Rental', b['start_at']),
+        const SizedBox(height: 8),
+        buildPosTimelineRow('Jadwal Kembali', b['end_at']),
+        if (returnInspection['returned_at'] != null) ...[
+          const SizedBox(height: 8),
+          buildPosTimelineRow(
+            'Waktu Pengembalian',
+            returnInspection['returned_at'],
+          ),
+        ],
+        const SizedBox(height: 8),
+        buildPosDetailKvRow(
+          'Total Durasi',
+          '${b['duration_hours'] ?? 24} Jam',
+        ),
+      ],
+      if (returnInspection.isNotEmpty &&
+          (lateMinutes > 0 || lateFee > 0)) ...[
+        const Divider(
+          height: 24,
+          thickness: 1,
+          color: Color(0xFFF1F5F9),
+        ),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Text(
+              'AUDIT KETERLAMBATAN & DENDA',
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.5,
+                color: Color(0xFF94A3B8),
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 8,
+                vertical: 3,
+              ),
+              decoration: BoxDecoration(
+                color: lateFee > 0
+                    ? (remainingPenaltyDue <= 0
+                          ? const Color(0xFFECFDF5)
+                          : const Color(0xFFFFFBEB))
+                    : const Color(0xFFF1F5F9),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Text(
+                lateFee > 0
+                    ? (remainingPenaltyDue <= 0 ? 'LUNAS' : 'BELUM LUNAS')
+                    : 'GRACE PERIOD',
+                style: TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w700,
+                  color: lateFee > 0
+                      ? (remainingPenaltyDue <= 0
+                            ? const Color(0xFF047857)
+                            : const Color(0xFFB45309))
+                      : const Color(0xFF475569),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        buildPosTimelineRow('Jadwal Kembali', b['end_at']),
+        const SizedBox(height: 8),
+        buildPosTimelineRow(
+          'Waktu Pengembalian',
+          returnInspection['returned_at'],
+        ),
+        const SizedBox(height: 8),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Text(
+              'Durasi Keterlambatan',
+              style: TextStyle(
+                fontSize: 13.5,
+                color: Color(0xFF64748B),
+              ),
+            ),
+            Text(
+              overdueDurationText,
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                fontSize: 13.5,
+                color: lateFee > 0
+                    ? const Color(0xFFDC2626)
+                    : const Color(0xFF0F172A),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        buildPosDetailKvRow(
+          'Toleransi Bebas Denda',
+          '$gracePeriodMinutes Menit (Grace Period)',
+        ),
+        const SizedBox(height: 8),
+        buildPosDetailKvRow(
+          'Tarif Denda per Jam',
+          '${CurrencyFormatter.format(hourlyRate)} / Jam',
+        ),
+        const SizedBox(height: 8),
+        buildPosDetailKvRow(
+          'Jam Keterlambatan Dihitung',
+          billableHoursLabel,
+        ),
+        const SizedBox(height: 8),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Text(
+              'Total Denda Keterlambatan',
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
+                color: Color(0xFF0F172A),
+              ),
+            ),
+            Text(
+              CurrencyFormatter.format(lateFee),
+              style: const TextStyle(
+                fontWeight: FontWeight.w700,
+                fontSize: 13.5,
+                color: Color(0xFFDC2626),
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Text(
+              'Status Pembayaran Denda',
+              style: TextStyle(
+                fontSize: 13.5,
+                color: Color(0xFF64748B),
+              ),
+            ),
+            Text(
+              penaltyPaymentStatusText,
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                fontSize: 12.5,
+                color: remainingPenaltyDue <= 0
+                    ? const Color(0xFF047857)
+                    : const Color(0xFFB45309),
+              ),
+            ),
+          ],
+        ),
+      ],
+    ];
+
+    final leftDetailChildren = <Widget>[
+      ...partySectionWidgets,
+      const Divider(height: 28, thickness: 1, color: Color(0xFFF1F5F9)),
+      ...unitSectionWidgets,
+      if (exchangeSectionWidgets.isNotEmpty) ...[
+        const Divider(height: 28, thickness: 1, color: Color(0xFFF1F5F9)),
+        ...exchangeSectionWidgets,
+      ],
+      const Divider(height: 28, thickness: 1, color: Color(0xFFF1F5F9)),
+      ...periodSectionWidgets,
     ];
 
     final rightDetailChildren = <Widget>[
@@ -1140,28 +1503,53 @@ class PosTransactionDetailSheet extends ConsumerWidget {
         totalPaid + penaltyPaid,
         color: const Color(0xFF047857),
       ),
-      const SizedBox(height: 6),
-      buildPosPriceRow(
-        'Sisa Tagihan',
-        remainingDue,
-        isBold: true,
-        color: remainingDue > 0
-            ? const Color(0xFFDC2626)
-            : const Color(0xFF047857),
-        fontSize: 14.5,
-      ),
-
-      // 6. Payment Transaction History Logs
-      PosDetailPaymentHistorySection(
-        payments: payments,
-        booking: b,
-        onVoidPressed: (p, bookingId, branchId) => _showVoidDialog(
-          context,
-          p,
-          bookingId,
-          branchId: branchId,
+      const SizedBox(height: 8),
+      if (isWide)
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: remainingDue > 0
+                ? const Color(0xFFFFFBEB)
+                : AppColors.successLight,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: remainingDue > 0
+                  ? const Color(0xFFFDE68A)
+                  : const Color(0xFFA7F3D0),
+            ),
+          ),
+          child: buildPosPriceRow(
+            'Sisa Tagihan',
+            remainingDue,
+            isBold: true,
+            color: remainingDue > 0
+                ? const Color(0xFFB45309)
+                : AppColors.success,
+            fontSize: 13.5,
+          ),
+        )
+      else
+        buildPosPriceRow(
+          'Sisa Tagihan',
+          remainingDue,
+          isBold: true,
+          color: remainingDue > 0
+              ? const Color(0xFFDC2626)
+              : const Color(0xFF047857),
+          fontSize: 14.5,
         ),
-      ),
+
+      if (!isWide)
+        PosDetailPaymentHistorySection(
+          payments: payments,
+          booking: b,
+          onVoidPressed: (p, bookingId, branchId) => _showVoidDialog(
+            context,
+            p,
+            bookingId,
+            branchId: branchId,
+          ),
+        ),
     ];
 
     return Column(
@@ -1170,56 +1558,104 @@ class PosTransactionDetailSheet extends ConsumerWidget {
           child: SingleChildScrollView(
             padding: EdgeInsets.fromLTRB(
               isWide ? 24 : 20,
-              16,
+              isWide ? 18 : 16,
               isWide ? 24 : 20,
-              20,
+              24,
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                ...headerSummaryWidgets,
-                if (isWide)
-                  ResponsiveSplitView(
-                    breakpoint: AppBreakpoints.wide,
-                    leftFlex: 115,
-                    rightFlex: 85,
-                    gap: 20,
-                    left: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: leftDetailChildren,
-                    ),
-                    right: Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF8FAFC),
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: const Color(0xFFE2E8F0)),
-                      ),
-                      child: Column(
+            child: ResponsiveContentBox(
+              maxWidth: isWide ? 1024 : double.infinity,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ...headerSummaryWidgets,
+                  if (isWide)
+                    ResponsiveSplitView(
+                      breakpoint: AppBreakpoints.wide,
+                      leftFlex: 115,
+                      rightFlex: 85,
+                      gap: 18,
+                      left: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: rightDetailChildren,
+                        children: [
+                          buildTabletCard(
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: partySectionWidgets,
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          buildTabletCard(
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: unitSectionWidgets,
+                            ),
+                          ),
+                          if (exchangeSectionWidgets.isNotEmpty) ...[
+                            const SizedBox(height: 14),
+                            buildTabletCard(
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: exchangeSectionWidgets,
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 14),
+                          buildTabletCard(
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: periodSectionWidgets,
+                            ),
+                          ),
+                        ],
                       ),
+                      right: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          buildTabletCard(
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: rightDetailChildren,
+                            ),
+                          ),
+                          if (payments.isNotEmpty) ...[
+                            const SizedBox(height: 14),
+                            PosDetailPaymentHistorySection(
+                              payments: payments,
+                              booking: b,
+                              asCard: true,
+                              onVoidPressed: (p, bookingId, branchId) =>
+                                  _showVoidDialog(
+                                    context,
+                                    p,
+                                    bookingId,
+                                    branchId: branchId,
+                                  ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    )
+                  else ...[
+                    ...leftDetailChildren,
+                    const Divider(
+                      height: 28,
+                      thickness: 1,
+                      color: Color(0xFFF1F5F9),
                     ),
-                  )
-                else ...[
-                  ...leftDetailChildren,
-                  const Divider(
-                    height: 28,
-                    thickness: 1,
-                    color: Color(0xFFF1F5F9),
-                  ),
-                  ...rightDetailChildren,
+                    ...rightDetailChildren,
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),
-        const Divider(height: 1, thickness: 1, color: Color(0xFFF1F5F9)),
+        const Divider(height: 1, thickness: 1, color: Color(0xFFE2E8F0)),
         PosDetailStickyFooter(
           booking: b,
           isAwaitingHandover: isAwaitingHandover,
           isOverduePickup: isOverduePickup,
           remainingDue: remainingDue,
+          totalAmount: totalBill + totalPenaltyDue,
           onPaymentRequested: onPaymentRequested,
         ),
       ],

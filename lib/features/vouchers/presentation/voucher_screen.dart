@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/network/api_client.dart';
 import '../../../core/services/thermal_printer_service.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/skeleton_loading.dart';
@@ -29,6 +30,7 @@ class _VoucherScreenState extends ConsumerState<VoucherScreen> {
   final TextEditingController _searchController = TextEditingController();
   bool _isSearchExpanded = false;
   Timer? _debounceTimer;
+  final Set<int> _togglingVoucherIds = {};
 
   @override
   void dispose() {
@@ -485,17 +487,38 @@ class _VoucherScreenState extends ConsumerState<VoucherScreen> {
                                         value: isActive,
                                         activeTrackColor: AppColors.obsidian,
                                         materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                        onChanged: (val) async {
-                                          try {
-                                            await ref.read(voucherProvider.notifier).toggleStatus(id);
-                                          } catch (e) {
-                                            if (context.mounted) {
-                                              ScaffoldMessenger.of(context).showSnackBar(
-                                                SnackBar(content: Text('Gagal: $e'), backgroundColor: AppColors.danger),
-                                              );
-                                            }
-                                          }
-                                        },
+                                        onChanged: _togglingVoucherIds.contains(id)
+                                            ? null
+                                            : (val) async {
+                                                setState(
+                                                  () => _togglingVoucherIds.add(id),
+                                                );
+                                                try {
+                                                  await ref
+                                                      .read(voucherProvider.notifier)
+                                                      .toggleStatus(id);
+                                                } catch (e) {
+                                                  if (context.mounted) {
+                                                    ScaffoldMessenger.of(context)
+                                                        .showSnackBar(
+                                                      SnackBar(
+                                                        content: Text(
+                                                          'Gagal: ${ApiClient.extractErrorMessage(e)}',
+                                                        ),
+                                                        backgroundColor:
+                                                            AppColors.danger,
+                                                      ),
+                                                    );
+                                                  }
+                                                } finally {
+                                                  if (mounted) {
+                                                    setState(
+                                                      () => _togglingVoucherIds
+                                                          .remove(id),
+                                                    );
+                                                  }
+                                                }
+                                              },
                                       ),
                                       const SizedBox(width: 4),
                                       IconButton(

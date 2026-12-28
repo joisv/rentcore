@@ -1,12 +1,12 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 
 import '../constants/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../theme/app_theme.dart';
+import 'spotlight_tour_overlay.dart';
 
 /// Lightweight, one-shot native [OverlayEntry] spotlight coach mark that dims
 /// the screen around a target [GlobalKey] and positions an Airy Minimalist
@@ -25,6 +25,9 @@ class SpotlightGuideOverlay {
     final entry = _activeEntry;
     _activeEntry = null;
     _activeTargetKey = null;
+    if (ScreenTourManager.onDismissAuxiliaryOverlay == dismissActive) {
+      ScreenTourManager.onDismissAuxiliaryOverlay = null;
+    }
     if (entry == null) return;
     if (SchedulerBinding.instance.schedulerPhase ==
         SchedulerPhase.persistentCallbacks) {
@@ -40,6 +43,7 @@ class SpotlightGuideOverlay {
   static void dismissForTarget(GlobalKey targetKey) {
     if (_activeTargetKey == targetKey) {
       dismissActive();
+    ScreenTourManager.onDismissAuxiliaryOverlay = dismissActive;
     }
   }
 
@@ -50,39 +54,10 @@ class SpotlightGuideOverlay {
     GlobalKey targetKey, {
     BuildContext? hostContext,
   }) {
-    final ctx = targetKey.currentContext;
-    if (ctx == null || !ctx.mounted) return null;
-    if (!TickerMode.valuesOf(ctx).enabled) return null;
-
-    bool hasOffstageAncestor = false;
-    ctx.visitAncestorElements((ancestor) {
-      final widget = ancestor.widget;
-      if (widget is Offstage && widget.offstage) {
-        hasOffstageAncestor = true;
-        return false;
-      }
-      return true;
-    });
-    if (hasOffstageAncestor) return null;
-
-    final renderObj = ctx.findRenderObject();
-    if (renderObj is! RenderBox || !renderObj.attached || !renderObj.hasSize) {
-      return null;
-    }
-    if (!_isVisibleInAncestors(renderObj)) return null;
-
-    final size = renderObj.size;
-    if (size.width <= 0 || size.height <= 0) return null;
-
-    final Offset topLeft;
-    try {
-      topLeft = renderObj.localToGlobal(Offset.zero);
-    } catch (_) {
-      return null;
-    }
-    if (!topLeft.dx.isFinite || !topLeft.dy.isFinite) return null;
-
-    final rect = topLeft & size;
+    final rect = SpotlightTourStep.measureAttachedTargetRect(targetKey);
+    if (rect == null) return null;
+    final ctx = targetKey.currentContext!;
+    final size = rect.size;
     final mq =
         MediaQuery.maybeOf(hostContext ?? ctx) ?? MediaQuery.maybeOf(ctx);
     if (mq != null && mq.size.width > 0 && mq.size.height > 0) {
@@ -121,31 +96,6 @@ class SpotlightGuideOverlay {
     return rect;
   }
 
-  static bool _isVisibleInAncestors(RenderObject? renderObject) {
-    RenderObject? current = renderObject;
-    while (current != null) {
-      if (current is RenderOffstage && current.offstage) {
-        return false;
-      }
-      final parent = current.parent;
-      if (parent is RenderIndexedStack) {
-        final activeIndex = parent.index;
-        if (activeIndex == null) return false;
-        int childIndex = 0;
-        RenderBox? child = parent.firstChild;
-        while (child != null && child != current) {
-          child = parent.childAfter(child);
-          childIndex++;
-        }
-        if (child != current || childIndex != activeIndex) {
-          return false;
-        }
-      }
-      current = parent;
-    }
-    return true;
-  }
-
   /// Inserts a one-shot spotlight guide overlay around [targetKey].
   /// Returns `null` without inserting if [context] is not visible/current or
   /// [targetKey] is unmounted or off-screen.
@@ -174,6 +124,7 @@ class SpotlightGuideOverlay {
     if (overlayState == null) return null;
 
     dismissActive();
+    ScreenTourManager.onDismissAuxiliaryOverlay = dismissActive;
 
     late final OverlayEntry entry;
     bool handled = false;
@@ -308,7 +259,7 @@ class _SpotlightGuideOverlayView extends StatelessWidget {
               onTap: onDismiss,
               child: CustomPaint(
                 key: const Key('spotlight_guide_scrim_paint'),
-                painter: _SpotlightGuideScrimPainter(
+                painter: SpotlightScrimPainter(
                   spotlightRect: spotlightRect,
                   borderRadius: spotlightRadius,
                   scrimColor: AppColors.inkPrimary.withValues(alpha: 0.56),
@@ -481,65 +432,5 @@ class _SpotlightGuideOverlayView extends StatelessWidget {
         ],
       ),
     );
-  }
-}
-
-class _SpotlightGuideScrimPainter extends CustomPainter {
-  final Rect spotlightRect;
-  final double borderRadius;
-  final Color scrimColor;
-
-  const _SpotlightGuideScrimPainter({
-    required this.spotlightRect,
-    required this.borderRadius,
-    required this.scrimColor,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final fullScreenPath = Path()..addRect(Offset.zero & size);
-    final spotlightRRect = RRect.fromRectAndRadius(
-      spotlightRect,
-      Radius.circular(borderRadius),
-    );
-    final cutoutPath = Path()..addRRect(spotlightRRect);
-
-    final dimmedPath = Path.combine(
-      PathOperation.difference,
-      fullScreenPath,
-      cutoutPath,
-    );
-
-    canvas.drawPath(
-      dimmedPath,
-      Paint()
-        ..color = scrimColor
-        ..style = PaintingStyle.fill,
-    );
-
-    // Subtle Cobalt Blue spotlight ring highlighting the cutout target.
-    canvas.drawRRect(
-      spotlightRRect,
-      Paint()
-        ..color = AppColors.accent.withValues(alpha: 0.30)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 4.0
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3.0),
-    );
-
-    canvas.drawRRect(
-      spotlightRRect,
-      Paint()
-        ..color = AppColors.accent
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.75,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _SpotlightGuideScrimPainter oldDelegate) {
-    return oldDelegate.spotlightRect != spotlightRect ||
-        oldDelegate.borderRadius != borderRadius ||
-        oldDelegate.scrimColor != scrimColor;
   }
 }

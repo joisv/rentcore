@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/navigation_keys.dart';
 import '../../../../core/network/api_client.dart';
@@ -95,7 +96,7 @@ class AuthNotifier extends Notifier<AuthState> {
       }
 
       if (!ref.mounted) return;
-      if (ref.exists(voucherProvider)) {
+      if (ref.read(voucherProvider.exists)) {
         try {
           ref.read(voucherProvider.notifier).loadVouchers();
         } catch (e) {
@@ -137,6 +138,7 @@ class AuthNotifier extends Notifier<AuthState> {
     try {
       _invalidateTenantAndUserData();
       final data = await authenticate();
+      if (!ref.mounted) return false;
       final businesses = data['businesses'] ?? data['user']?['businesses'];
       try {
         await ref.read(businessProvider.notifier).loadInitialContext(
@@ -147,8 +149,9 @@ class AuthNotifier extends Notifier<AuthState> {
           debugPrint('[AuthProvider] signIn loadInitialContext error: $e');
         }
       }
+      if (!ref.mounted) return false;
 
-      if (ref.exists(voucherProvider)) {
+      if (ref.read(voucherProvider.exists)) {
         try {
           await ref.read(voucherProvider.notifier).loadVouchers();
         } catch (e) {
@@ -157,6 +160,7 @@ class AuthNotifier extends Notifier<AuthState> {
           }
         }
       }
+      if (!ref.mounted) return false;
 
       state = state.copyWith(
         isLoading: false,
@@ -165,6 +169,7 @@ class AuthNotifier extends Notifier<AuthState> {
       );
       return true;
     } catch (e) {
+      if (!ref.mounted) return false;
       state = state.copyWith(
         isLoading: false,
         errorMessage: ApiClient.extractErrorMessage(e),
@@ -277,6 +282,10 @@ class AuthNotifier extends Notifier<AuthState> {
     if (_isLoggingOut) return;
     _isLoggingOut = true;
     ApiClient.isLoggingOut = true;
+    ApiClient.bumpSessionEpoch();
+    try {
+      PaintingBinding.instance.imageCache.clear();
+    } catch (_) {}
 
     try {
       await _repository.logout();
@@ -324,13 +333,13 @@ class AuthNotifier extends Notifier<AuthState> {
 
   void _invalidateTenantAndUserData() {
     // 1. Business Profile & Tenant Context
-    if (ref.exists(businessProvider)) {
+    if (ref.read(businessProvider.exists)) {
       try { ref.read(businessProvider.notifier).reset(); } catch (_) {}
     }
     ref.invalidate(businessProvider);
 
     // 2. Store Checklist & Onboarding
-    if (ref.exists(onboardingProvider)) {
+    if (ref.read(onboardingProvider.exists)) {
       try { ref.read(onboardingProvider.notifier).reset(); } catch (_) {}
     }
     ref.invalidate(onboardingProvider);
@@ -342,21 +351,9 @@ class AuthNotifier extends Notifier<AuthState> {
     ref.invalidate(productsProvider);
     ref.invalidate(catalogModelsProvider);
     ref.invalidate(allCatalogModelsProvider);
-    if (ref.exists(selectedAssetStatusFilterProvider)) {
-      try { ref.read(selectedAssetStatusFilterProvider.notifier).setFilter(null); } catch (_) {}
-    }
     ref.invalidate(selectedAssetStatusFilterProvider);
-    if (ref.exists(selectedAssetCategoryFilterProvider)) {
-      try { ref.read(selectedAssetCategoryFilterProvider.notifier).setFilter(null); } catch (_) {}
-    }
     ref.invalidate(selectedAssetCategoryFilterProvider);
-    if (ref.exists(assetSearchQueryProvider)) {
-      try { ref.read(assetSearchQueryProvider.notifier).setSearch(''); } catch (_) {}
-    }
     ref.invalidate(assetSearchQueryProvider);
-    if (ref.exists(catalogSearchQueryProvider)) {
-      try { ref.read(catalogSearchQueryProvider.notifier).setSearch(''); } catch (_) {}
-    }
     ref.invalidate(catalogSearchQueryProvider);
 
     // 4. Dashboard Summary & KPI
@@ -373,22 +370,13 @@ class AuthNotifier extends Notifier<AuthState> {
     ref.invalidate(bookingDetailProvider);
     ref.invalidate(bookingDetailByBranchProvider);
     ref.invalidate(cashierExpensesProvider);
-    if (ref.exists(shiftHistoryDateRangeProvider)) {
-      try { ref.read(shiftHistoryDateRangeProvider.notifier).reset(); } catch (_) {}
-    }
     ref.invalidate(shiftHistoryDateRangeProvider);
     ref.invalidate(shiftHistoryProvider);
     ref.invalidate(shiftScheduleProvider);
     ref.invalidate(paymentMethodsProvider);
     ref.invalidate(paymentMethodsForBranchProvider);
     ref.invalidate(paymentSettingsProvider);
-    if (ref.exists(posFilterBranchIdProvider)) {
-      try { ref.read(posFilterBranchIdProvider.notifier).setBranchId(null); } catch (_) {}
-    }
     ref.invalidate(posFilterBranchIdProvider);
-    if (ref.exists(posDateRangeProvider)) {
-      try { ref.read(posDateRangeProvider.notifier).reset(); } catch (_) {}
-    }
     ref.invalidate(posDateRangeProvider);
 
     // 6. Bookings
@@ -398,31 +386,26 @@ class AuthNotifier extends Notifier<AuthState> {
     ref.invalidate(readyAssetsByBranchProvider);
     ref.invalidate(readyAssetsAllBranchesProvider);
     ref.invalidate(readyAddonAssetsProvider);
-    if (ref.exists(bookingFilterStatusProvider)) {
-      try { ref.read(bookingFilterStatusProvider.notifier).setFilter('rented'); } catch (_) {}
-    }
     ref.invalidate(bookingFilterStatusProvider);
-    if (ref.exists(bookingSearchQueryProvider)) {
-      try { ref.read(bookingSearchQueryProvider.notifier).setQuery(''); } catch (_) {}
-    }
     ref.invalidate(bookingSearchQueryProvider);
+    ref.invalidate(firstBookingMenuGuideProvider);
 
     // 7. Customers
     ref.invalidate(customerRepositoryProvider);
-    if (ref.exists(customerProvider)) {
+    if (ref.read(customerProvider.exists)) {
       try { ref.read(customerProvider.notifier).reset(); } catch (_) {}
     }
     ref.invalidate(customerProvider);
 
     // 8. Vouchers
     ref.invalidate(voucherRepositoryProvider);
-    if (ref.exists(voucherProvider)) {
+    if (ref.read(voucherProvider.exists)) {
       try { ref.read(voucherProvider.notifier).reset(); } catch (_) {}
     }
     ref.invalidate(voucherProvider);
 
     // 9. Organization
-    if (ref.exists(organizationProvider)) {
+    if (ref.read(organizationProvider.exists)) {
       try { ref.read(organizationProvider.notifier).reset(); } catch (_) {}
     }
     ref.invalidate(organizationProvider);
@@ -431,13 +414,7 @@ class AuthNotifier extends Notifier<AuthState> {
     ref.invalidate(transferRepositoryProvider);
     ref.invalidate(transfersListProvider);
     ref.invalidate(destinationAffiliatesProvider);
-    if (ref.exists(selectedTransferDirectionProvider)) {
-      try { ref.read(selectedTransferDirectionProvider.notifier).setDirection('all'); } catch (_) {}
-    }
     ref.invalidate(selectedTransferDirectionProvider);
-    if (ref.exists(selectedTransferStatusProvider)) {
-      try { ref.read(selectedTransferStatusProvider.notifier).setStatus(null); } catch (_) {}
-    }
     ref.invalidate(selectedTransferStatusProvider);
 
     // 11. Notifications

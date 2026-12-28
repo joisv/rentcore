@@ -312,8 +312,11 @@ class IdempotentGetRetryInterceptor extends Interceptor {
 
     await sleep(delay);
 
-    // Abort if request was cancelled while waiting for backoff
-    if (options.cancelToken?.isCancelled ?? false) {
+    // Abort if request was cancelled or session/tenant switched while sleeping.
+    final startEpoch = options.extra['_session_epoch'] as int?;
+    if ((options.cancelToken?.isCancelled ?? false) ||
+        ApiClient.isLoggingOut ||
+        (startEpoch != null && startEpoch != ApiClient.sessionEpoch)) {
       return handler.next(err);
     }
 
@@ -337,6 +340,14 @@ class ApiClient {
   SharedPreferences? _prefs;
 
   static bool isLoggingOut = false;
+  static int _sessionEpoch = 0;
+
+  static int get sessionEpoch => _sessionEpoch;
+
+  /// Invalidates in-flight GET retries and late 401 hooks from a prior session/tenant.
+  static void bumpSessionEpoch() {
+    _sessionEpoch++;
+  }
 
   Future<SharedPreferences> _getPrefs() async =>
       _prefs ??= await SharedPreferences.getInstance();
@@ -365,6 +376,7 @@ class ApiClient {
     dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {
+          options.extra['_session_epoch'] ??= _sessionEpoch;
           final token = await SecureTokenStorage().getToken();
           if (token != null && token.isNotEmpty) {
             options.headers['Authorization'] = 'Bearer $token';
@@ -437,8 +449,11 @@ class ApiClient {
             error.requestOptions.path.contains('/auth/logout');
         final isAuthCredentialRequest =
             _isAuthCredentialPath(error.requestOptions.path);
+        final requestEpoch = error.requestOptions.extra['_session_epoch'] as int?;
+        final isStaleSession =
+            requestEpoch != null && requestEpoch != _sessionEpoch;
         final suppressSessionHooks =
-            isLogoutRequest || isLoggingOut || alreadyHandledHooks;
+            isLogoutRequest || isLoggingOut || alreadyHandledHooks || isStaleSession;
 
         if (!alreadyHandledHooks) {
           error.requestOptions.extra[_errorHooksHandledKey] = true;

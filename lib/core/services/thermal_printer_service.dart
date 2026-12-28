@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
@@ -503,7 +504,35 @@ class ThermalPrinterService {
   // ==========================================
   // Print Job Transmission (Normal vs Echo)
   // ==========================================
-  Future<bool> sendPrintJob(Uint8List payload, [PrintMode mode = PrintMode.normal]) async {
+  Future<void>? _activePrintJob;
+
+  /// Serializes print jobs so concurrent taps never interleave bytes on one BT socket,
+  /// clearing the tail when idle so no stale Zone is retained across calls.
+  Future<bool> sendPrintJob(Uint8List payload, [PrintMode mode = PrintMode.normal]) {
+    final prev = _activePrintJob;
+    final done = Completer<void>();
+    _activePrintJob = done.future;
+
+    Future<bool> run() async {
+      if (prev != null) {
+        try {
+          await prev;
+        } catch (_) {}
+      }
+      try {
+        return await _sendPrintJobLocked(payload, mode);
+      } finally {
+        done.complete();
+        if (identical(_activePrintJob, done.future)) {
+          _activePrintJob = null;
+        }
+      }
+    }
+
+    return run();
+  }
+
+  Future<bool> _sendPrintJobLocked(Uint8List payload, PrintMode mode) async {
     if (mode == PrintMode.echo) {
       _lastEchoLog = 'ECHO OK: ${payload.length} bytes dispatched at ${DateTime.now().toIso8601String()}';
     }

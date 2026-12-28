@@ -35,13 +35,11 @@ class AppColors {
   static const Color background = canvas;
   static const Color surfaceMuted = surface;
   static const Color obsidian = inkPrimary;
-  static const Color obsidianLight = Color(0xFF1E293B);
   static const Color border = hairlineBorder;
   static const Color borderSubtle = Color(0xFFF1F5F9);
   static const Color textPrimary = inkPrimary;
   static const Color textSecondary = inkSecondary;
   static const Color textMuted = inkMuted;
-  static const Color textOnObsidian = Color(0xFFFFFFFF);
   static const Color info = accent;
   static const Color infoLight = accentSoft;
 }

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../../../core/constants/app_colors.dart';
 import '../add_product_sheet.dart';
 import 'inventory_sheet_helpers.dart';
 
@@ -34,14 +33,9 @@ class _ModelPickerBottomSheetState extends State<ModelPickerBottomSheet> {
   }
 
   Future<void> _openCreateModelSheet() async {
-    final created = await showModalBottomSheet<Map<String, dynamic>>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      useRootNavigator: true,
-      backgroundColor: AppColors.surface,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
-      builder: (ctx) => AddProductSheet(onSuccess: widget.onModelCreated),
+    final created = await AddProductSheet.show(
+      context,
+      onSuccess: widget.onModelCreated,
     );
     if (!mounted) return;
     final newId = (created?['id'] as num?)?.toInt();

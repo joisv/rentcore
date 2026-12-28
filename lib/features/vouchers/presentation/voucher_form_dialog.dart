@@ -2,8 +2,8 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/network/api_client.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/date_formatter.dart';
 import '../providers/voucher_provider.dart';
@@ -133,11 +133,17 @@ class _VoucherFormDialogState extends ConsumerState<VoucherFormDialog> {
   }
 
   Future<void> _pickDateRange() async {
+    final minDate = DateTime.now().subtract(const Duration(days: 365));
+    final maxDate = DateTime.now().add(const Duration(days: 730));
+    final firstDate = _startDate.isBefore(minDate) ? _startDate : minDate;
+    final lastDate = _endDate.isAfter(maxDate) ? _endDate : maxDate;
+    final safeStart = _startDate.isAfter(lastDate) ? lastDate : _startDate;
+    final safeEnd = _endDate.isBefore(safeStart) ? safeStart : _endDate;
     final picked = await showDateRangePicker(
       context: context,
-      firstDate: DateTime.now().subtract(const Duration(days: 365)),
-      lastDate: DateTime.now().add(const Duration(days: 730)),
-      initialDateRange: DateTimeRange(start: _startDate, end: _endDate),
+      firstDate: firstDate,
+      lastDate: lastDate,
+      initialDateRange: DateTimeRange(start: safeStart, end: safeEnd),
       builder: (context, child) {
         return Theme(
           data: Theme.of(context).copyWith(
@@ -153,6 +159,7 @@ class _VoucherFormDialogState extends ConsumerState<VoucherFormDialog> {
       },
     );
 
+    if (!mounted) return;
     if (picked != null) {
       setState(() {
         _startDate = picked.start;
@@ -192,6 +199,7 @@ class _VoucherFormDialogState extends ConsumerState<VoucherFormDialog> {
         payload['discount_percentage'] = CurrencyFormatter.parse(_discountPercentController.text);
       }
 
+      final messenger = ScaffoldMessenger.of(context);
       final notifier = ref.read(voucherProvider.notifier);
       if (isEditMode) {
         final id = widget.voucher!['id'] is int ? widget.voucher!['id'] : int.parse(widget.voucher!['id'].toString());
@@ -202,7 +210,7 @@ class _VoucherFormDialogState extends ConsumerState<VoucherFormDialog> {
 
       if (mounted) {
         Navigator.pop(context, true);
-        ScaffoldMessenger.of(context).showSnackBar(
+        messenger.showSnackBar(
           SnackBar(
             content: Text(isEditMode ? 'Voucher promo berhasil diperbarui!' : 'Voucher promo baru berhasil diterbitkan!'),
             backgroundColor: AppColors.success,
@@ -211,7 +219,7 @@ class _VoucherFormDialogState extends ConsumerState<VoucherFormDialog> {
       }
     } catch (e) {
       if (mounted) {
-        setState(() => _errorMessage = e.toString().replaceAll('Exception: ', ''));
+        setState(() => _errorMessage = ApiClient.extractErrorMessage(e));
       }
     } finally {
       if (mounted) {
@@ -222,8 +230,6 @@ class _VoucherFormDialogState extends ConsumerState<VoucherFormDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final dateFormat = DateFormat('dd MMM yyyy');
-
     return Container(
       decoration: const BoxDecoration(
         color: AppColors.surface,
@@ -477,7 +483,7 @@ class _VoucherFormDialogState extends ConsumerState<VoucherFormDialog> {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            '${dateFormat.format(_startDate)}  s/d  ${dateFormat.format(_endDate)}',
+                            '${DateFormatter.formatShort(_startDate)}  s/d  ${DateFormatter.formatShort(_endDate)}',
                             style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                           ),
                         ],

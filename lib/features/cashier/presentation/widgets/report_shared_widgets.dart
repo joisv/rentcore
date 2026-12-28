@@ -379,71 +379,6 @@ class ReportHairlineCard extends StatelessWidget {
   }
 }
 
-/// Sleek 34dp pill chip for date filters across Omset & Riwayat Shift.
-class ReportFilterPill extends StatelessWidget {
-  final String label;
-  final bool isSelected;
-  final VoidCallback onTap;
-  final IconData? leadingIcon;
-
-  const ReportFilterPill({
-    super.key,
-    required this.label,
-    required this.isSelected,
-    required this.onTap,
-    this.leadingIcon,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: isSelected ? AppColors.accentSoft : AppColors.canvas,
-      borderRadius: BorderRadius.circular(10),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(10),
-        child: Container(
-          height: 34,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color:
-                  isSelected ? AppColors.accentBorder : AppColors.hairlineBorder,
-              width: 1,
-            ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (leadingIcon != null) ...[
-                Icon(
-                  leadingIcon,
-                  size: 14,
-                  color: isSelected ? AppColors.accent : AppColors.inkMuted,
-                ),
-                const SizedBox(width: 5),
-              ],
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                  color:
-                      isSelected ? AppColors.accent : AppColors.inkSecondary,
-                ),
-                maxLines: 1,
-                softWrap: false,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// Understated section header matching the Airy Minimalist design tokens.
 class ReportSectionHeader extends StatelessWidget {
   final String title;
@@ -476,11 +411,13 @@ class ReportSectionHeader extends StatelessWidget {
 class ReportPaymentMethodList extends StatelessWidget {
   final Map<String, dynamic> breakdown;
   final bool isBlindClose;
+  final bool cardHeaderStyle;
 
   const ReportPaymentMethodList({
     super.key,
     required this.breakdown,
     this.isBlindClose = false,
+    this.cardHeaderStyle = false,
   });
 
   IconData _resolveMethodIcon(String kStr) {
@@ -501,125 +438,158 @@ class ReportPaymentMethodList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final content = breakdown.isEmpty
+        ? const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+            child: Text(
+              'Belum ada transaksi pembayaran di periode ini.',
+              style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
+            ),
+          )
+        : Column(
+            children: [
+              for (int i = 0; i < breakdown.entries.length; i++) ...[
+                if (i > 0)
+                  const Divider(
+                    height: 1,
+                    thickness: 1,
+                    indent: 16,
+                    endIndent: 16,
+                    color: Color(0xFFF1F5F9),
+                  ),
+                Builder(
+                  builder: (_) {
+                    final entry = breakdown.entries.elementAt(i);
+                    final val = entry.value is Map ? (entry.value as Map) : {};
+                    final total = CurrencyFormatter.parse(
+                      val['total'] ?? val['total_amount'],
+                    );
+                    final count = val['count'] ?? 0;
+                    final kStr = entry.key.toString().toLowerCase();
+                    final hiddenCash = isBlindClose &&
+                        (val['is_blind_close'] == true ||
+                            (val['total'] == null &&
+                                val['total_amount'] == null) ||
+                            kStr.contains('tunai') ||
+                            kStr == 'cash');
+
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 12,
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 36,
+                            height: 36,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF8FAFC),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: const Color(0xFFE2E8F0),
+                              ),
+                            ),
+                            child: Icon(
+                              _resolveMethodIcon(kStr),
+                              size: 18,
+                              color: const Color(0xFF475569),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  entry.key,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 13.5,
+                                    color: Color(0xFF0F172A),
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  '$count Transaksi',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: Color(0xFF64748B),
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Text(
+                            hiddenCash
+                                ? 'Disembunyikan'
+                                : CurrencyFormatter.format(total),
+                            style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              fontSize: hiddenCash ? 12 : 14,
+                              color: hiddenCash
+                                  ? const Color(0xFF94A3B8)
+                                  : const Color(0xFF0F172A),
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ],
+            ],
+          );
+
+    if (cardHeaderStyle) {
+      return ReportHairlineCard(
+        margin: EdgeInsets.zero,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(18, 16, 18, 12),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.credit_card_outlined,
+                    size: 18,
+                    color: AppColors.inkPrimary,
+                  ),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Rincian Metode Pembayaran',
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.inkPrimary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1, thickness: 1, color: AppColors.borderSubtle),
+            content,
+          ],
+        ),
+      );
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const ReportSectionHeader(title: 'Rincian Metode Pembayaran'),
-        ReportHairlineCard(
-          child: breakdown.isEmpty
-              ? const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 16, vertical: 18),
-                  child: Text(
-                    'Belum ada transaksi pembayaran di periode ini.',
-                    style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
-                  ),
-                )
-              : Column(
-                  children: [
-                    for (int i = 0; i < breakdown.entries.length; i++) ...[
-                      if (i > 0)
-                        const Divider(
-                          height: 1,
-                          thickness: 1,
-                          indent: 16,
-                          endIndent: 16,
-                          color: Color(0xFFF1F5F9),
-                        ),
-                      Builder(
-                        builder: (_) {
-                          final entry = breakdown.entries.elementAt(i);
-                          final val = entry.value is Map
-                              ? (entry.value as Map)
-                              : {};
-                          final total = CurrencyFormatter.parse(
-                            val['total'] ?? val['total_amount'],
-                          );
-                          final count = val['count'] ?? 0;
-                          final kStr = entry.key.toString().toLowerCase();
-                          final hiddenCash = isBlindClose &&
-                              (val['is_blind_close'] == true ||
-                                  (val['total'] == null &&
-                                      val['total_amount'] == null) ||
-                                  kStr.contains('tunai') ||
-                                  kStr == 'cash');
-
-                          return Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 12,
-                            ),
-                            child: Row(
-                              children: [
-                                Container(
-                                  width: 36,
-                                  height: 36,
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFFF8FAFC),
-                                    borderRadius: BorderRadius.circular(10),
-                                    border: Border.all(
-                                      color: const Color(0xFFE2E8F0),
-                                    ),
-                                  ),
-                                  child: Icon(
-                                    _resolveMethodIcon(kStr),
-                                    size: 18,
-                                    color: const Color(0xFF475569),
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        entry.key,
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w600,
-                                          fontSize: 13.5,
-                                          color: Color(0xFF0F172A),
-                                        ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        '$count Transaksi',
-                                        style: const TextStyle(
-                                          fontSize: 12,
-                                          color: Color(0xFF64748B),
-                                        ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                Text(
-                                  hiddenCash
-                                      ? 'Disembunyikan'
-                                      : CurrencyFormatter.format(total),
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: hiddenCash ? 12 : 14,
-                                    color: hiddenCash
-                                        ? const Color(0xFF94A3B8)
-                                        : const Color(0xFF0F172A),
-                                    fontFeatures: const [
-                                      FontFeature.tabularFigures(),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          );
-                        },
-                      ),
-                    ],
-                  ],
-                ),
-        ),
+        ReportHairlineCard(child: content),
       ],
     );
   }
@@ -629,74 +599,59 @@ class ReportPaymentMethodList extends StatelessWidget {
 class ReportRecentTransactionsList extends ConsumerWidget {
   final List transactions;
   final bool isConsolidated;
+  final bool cardHeaderStyle;
 
   const ReportRecentTransactionsList({
     super.key,
     required this.transactions,
     required this.isConsolidated,
+    this.cardHeaderStyle = false,
   });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 18, 16, 8),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Expanded(
-                child: Text(
-                  'Transaksi Terbaru',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: 0.3,
-                    color: Color(0xFF64748B),
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              const SizedBox(width: 8),
-              InkWell(
-                borderRadius: BorderRadius.circular(8),
-                onTap: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => const FinancialActivityLedgerScreen(),
-                    ),
-                  );
-                },
-                child: const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        'Buku Kas Lengkap',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.accent,
-                        ),
-                      ),
-                      SizedBox(width: 2),
-                      Icon(
-                        Icons.chevron_right_rounded,
-                        size: 16,
-                        color: AppColors.accent,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
+    final ledgerLink = InkWell(
+      borderRadius: BorderRadius.circular(8),
+      onTap: () {
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => const FinancialActivityLedgerScreen(),
           ),
+        );
+      },
+      child: const Padding(
+        padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'Buku Kas Lengkap',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: AppColors.accent,
+              ),
+            ),
+            SizedBox(width: 2),
+            Icon(
+              Icons.chevron_right_rounded,
+              size: 16,
+              color: AppColors.accent,
+            ),
+          ],
         ),
-        ReportHairlineCard(
-          child: Column(
+      ),
+    );
+
+    final listBody = transactions.isEmpty
+        ? const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 18, vertical: 24),
+            child: Text(
+              'Belum ada transaksi selesai pada periode ini.',
+              style: TextStyle(fontSize: 12.5, color: AppColors.inkMuted),
+            ),
+          )
+        : Column(
             children: [
               for (int i = 0; i < transactions.length; i++) ...[
                 if (i > 0)
@@ -759,20 +714,16 @@ class ReportRecentTransactionsList extends ConsumerWidget {
 
                     return InkWell(
                       onTap: () {
-                        showModalBottomSheet(
-                          context: context,
-                          isScrollControlled: true,
-                          backgroundColor: Colors.transparent,
-                          builder: (_) => PosTransactionDetailSheet(
-                            booking: Map<String, dynamic>.from(tx),
-                            onPaymentRequested: (activeBooking) {
-                              RentalQueueActions.openPosPaymentModal(
-                                context,
-                                ref,
-                                activeBooking,
-                              );
-                            },
-                          ),
+                        PosTransactionDetailSheet.show(
+                          context,
+                          booking: Map<String, dynamic>.from(tx),
+                          onPaymentRequested: (activeBooking) {
+                            RentalQueueActions.openPosPaymentModal(
+                              context,
+                              ref,
+                              activeBooking,
+                            );
+                          },
                         );
                       },
                       child: Padding(
@@ -888,8 +839,75 @@ class ReportRecentTransactionsList extends ConsumerWidget {
                 ),
               ],
             ],
+          );
+
+    if (cardHeaderStyle) {
+      return ReportHairlineCard(
+        margin: EdgeInsets.zero,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 16, 14, 12),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.receipt_long_outlined,
+                    size: 18,
+                    color: AppColors.inkPrimary,
+                  ),
+                  const SizedBox(width: 8),
+                  const Expanded(
+                    child: Text(
+                      'Transaksi Terbaru',
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.inkPrimary,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  ledgerLink,
+                ],
+              ),
+            ),
+            const Divider(height: 1, thickness: 1, color: AppColors.borderSubtle),
+            listBody,
+          ],
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 18, 16, 8),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Expanded(
+                child: Text(
+                  'Transaksi Terbaru',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0.3,
+                    color: Color(0xFF64748B),
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const SizedBox(width: 8),
+              ledgerLink,
+            ],
           ),
         ),
+        ReportHairlineCard(child: listBody),
       ],
     );
   }

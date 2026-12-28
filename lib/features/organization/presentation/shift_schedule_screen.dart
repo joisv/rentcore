@@ -277,8 +277,8 @@ class _ShiftScheduleScreenState extends ConsumerState<ShiftScheduleScreen> {
                     ),
                   ),
 
-                // Top Schedule Selector Strip
-                if (branches.isNotEmpty) ...[
+                // Top Schedule Selector Strip (only for multi-branch businesses)
+                if (branches.length > 1) ...[
                   Padding(
                     padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
                     child: Container(
@@ -360,8 +360,8 @@ class _ShiftScheduleScreenState extends ConsumerState<ShiftScheduleScreen> {
                 // General Shift Schedule Settings Open Section
                 _buildScheduleSettingsSection(isOwnerOrAdmin),
 
-                // Branch Override Open Section (Only when a specific branch is selected)
-                if (_selectedBranchId != null) ...[
+                // Branch Override Open Section (Only for multi-branch when a specific branch is selected)
+                if (branches.length > 1 && _selectedBranchId != null) ...[
                   airyHairlineDivider(),
                   _buildBranchOverrideSection(isOwnerOrAdmin),
                 ],

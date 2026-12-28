@@ -6,11 +6,11 @@ import '../../../../core/network/api_client.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/date_formatter.dart';
 import '../../../../core/widgets/skeleton_loading.dart';
+import '../../../../shared/widgets/airy_filter_pill.dart';
 import '../../../../shared/widgets/dock_aware_scaffold.dart';
 import '../../../../shared/widgets/responsive_layout.dart';
 import '../../../auth/providers/business_provider.dart';
 import '../../providers/cashier_provider.dart';
-import 'report_shared_widgets.dart';
 import 'shift_detail_modal.dart';
 
 /// Top-level Shift Audit History view (`Riwayat Shift` tab).
@@ -125,22 +125,20 @@ class _ShiftHistoryViewState extends ConsumerState<ShiftHistoryView> {
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: EdgeInsets.fromLTRB(
-            context.isTablet ? 12 : 0,
-            12,
-            context.isTablet ? 12 : 0,
+            context.isTablet ? 28 : 0,
+            context.isTablet ? 18 : 12,
+            context.isTablet ? 28 : 0,
             widget.embedded
                 ? (ResponsiveNavigationScope.hasBottomDockOf(context)
                     ? kDockHeight + 24
-                    : 28)
+                    : 36)
                 : 100,
           ),
-          child: ResponsiveContentBox(
-            maxWidth: 1120,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _buildShiftHistoryDateFilterChips(),
-                const SizedBox(height: 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _buildShiftHistoryDateFilterChips(),
+              SizedBox(height: context.isTablet ? 18 : 14),
               shiftHistoryAsync.when(
                 loading: () => const Padding(
                   padding: EdgeInsets.symmetric(horizontal: 16),
@@ -225,11 +223,13 @@ class _ShiftHistoryViewState extends ConsumerState<ShiftHistoryView> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        padding: EdgeInsets.symmetric(
+                          horizontal: context.isTablet ? 0 : 16,
+                        ),
                         child: ResponsiveWrapGrid(
                           columns: context.isWide ? 2 : 1,
-                          spacing: 12,
-                          runSpacing: 12,
+                          spacing: 16,
+                          runSpacing: 16,
                           children: [
                             for (final shift in allShifts)
                               _buildShiftHistoryCard(shift),
@@ -274,8 +274,7 @@ class _ShiftHistoryViewState extends ConsumerState<ShiftHistoryView> {
                   );
                 },
               ),
-              ],
-            ),
+            ],
           ),
         ),
       ),
@@ -576,10 +575,10 @@ class _ShiftHistoryViewState extends ConsumerState<ShiftHistoryView> {
       height: 34,
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        padding: EdgeInsets.symmetric(horizontal: context.isTablet ? 0 : 16),
         child: Row(
           children: [
-            ReportFilterPill(
+            AiryFilterPill(
               label: '7 Hari Terakhir',
               isSelected: activeLabel == '7 Hari Terakhir',
               onTap: () {
@@ -597,7 +596,7 @@ class _ShiftHistoryViewState extends ConsumerState<ShiftHistoryView> {
               },
             ),
             const SizedBox(width: 8),
-            ReportFilterPill(
+            AiryFilterPill(
               label: 'Hari Ini',
               isSelected: activeLabel == 'Hari Ini',
               onTap: () {
@@ -610,7 +609,7 @@ class _ShiftHistoryViewState extends ConsumerState<ShiftHistoryView> {
               },
             ),
             const SizedBox(width: 8),
-            ReportFilterPill(
+            AiryFilterPill(
               label: 'Kemarin',
               isSelected: activeLabel == 'Kemarin',
               onTap: () {
@@ -625,7 +624,7 @@ class _ShiftHistoryViewState extends ConsumerState<ShiftHistoryView> {
               },
             ),
             const SizedBox(width: 8),
-            ReportFilterPill(
+            AiryFilterPill(
               label: 'Bulan Ini',
               isSelected: activeLabel == 'Bulan Ini',
               onTap: () {
@@ -656,7 +655,7 @@ class _ShiftHistoryViewState extends ConsumerState<ShiftHistoryView> {
         activeLabel != 'Hari Ini' &&
         activeLabel != 'Kemarin' &&
         activeLabel != 'Bulan Ini';
-    return ReportFilterPill(
+    return AiryFilterPill(
       label: isCustom ? activeLabel : 'Kustom',
       isSelected: isCustom,
       leadingIcon: Icons.date_range_outlined,
@@ -679,18 +678,17 @@ class _ShiftHistoryViewState extends ConsumerState<ShiftHistoryView> {
             );
           },
         );
-        if (picked != null) {
-          final startStr = picked.start.toIso8601String().substring(0, 10);
-          final endStr = picked.end.toIso8601String().substring(0, 10);
-          ref.read(shiftHistoryDateRangeProvider.notifier).setDateRange(
-                label: DateFormatter.formatIndonesianRange(
-                  picked.start,
-                  picked.end,
-                ),
-                startDate: startStr,
-                endDate: endStr,
-              );
-        }
+        if (!mounted || picked == null) return;
+        final startStr = picked.start.toIso8601String().substring(0, 10);
+        final endStr = picked.end.toIso8601String().substring(0, 10);
+        ref.read(shiftHistoryDateRangeProvider.notifier).setDateRange(
+              label: DateFormatter.formatIndonesianRange(
+                picked.start,
+                picked.end,
+              ),
+              startDate: startStr,
+              endDate: endStr,
+            );
       },
     );
   }

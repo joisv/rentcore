@@ -28,6 +28,7 @@ void showShiftDetailModal(BuildContext context, WidgetRef ref, Map<String, dynam
     final expenses = CurrencyFormatter.parse(
       shift['cash_expenses'] ?? shift['cash_drawer_expenses'],
     );
+    final cashOutflow = CurrencyFormatter.parse(shift['cash_outflow']);
     final actual = CurrencyFormatter.parse(shift['actual_cash_counted']);
     final expected = CurrencyFormatter.parse(
       shift['expected_cash_total'] ??
@@ -138,6 +139,14 @@ void showShiftDetailModal(BuildContext context, WidgetRef ref, Map<String, dynam
                       CurrencyFormatter.format(totalSales),
                       valueColor: AppColors.success,
                     ),
+                    if (cashOutflow > 0) ...[
+                      const SizedBox(height: 8),
+                      _buildDetailRow(
+                        'Refund / Kas Keluar',
+                        '-${CurrencyFormatter.format(cashOutflow)}',
+                        valueColor: AppColors.danger,
+                      ),
+                    ],
                     if (expenses > 0) ...[
                       const SizedBox(height: 8),
                       _buildDetailRow(
@@ -337,7 +346,7 @@ void reprintShiftClosingReceipt(
       shift['cash_difference'] ?? shift['variance'] ?? (actual - expected),
     );
 
-    final authUser = ref.exists(authProvider) ? ref.read(authProvider).user : null;
+    final authUser = ref.read(authProvider.exists) ? ref.read(authProvider).user : null;
     final printerSettings = ref.read(printerProvider).settings;
     final escposBytes = buildUnifiedClosingShiftSlipBytes(
       shiftData: shift,

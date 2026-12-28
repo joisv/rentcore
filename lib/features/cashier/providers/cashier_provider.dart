@@ -145,18 +145,21 @@ final paymentMethodsProvider =
 
 final paymentMethodsForBranchProvider = FutureProvider.autoDispose
     .family<List<Map<String, dynamic>>, int?>((ref, branchId) async {
+      ref.watch(businessProvider.select((s) => s.activeBusinessId));
       final repo = ref.watch(cashierRepositoryProvider);
       return repo.fetchPaymentMethods(branchId: branchId);
     });
 
 final paymentSettingsProvider = FutureProvider.autoDispose
     .family<Map<String, dynamic>, int?>((ref, branchId) async {
+      ref.watch(businessProvider.select((s) => s.activeBusinessId));
       final repo = ref.watch(cashierRepositoryProvider);
       return repo.fetchPaymentSettings(branchId: branchId);
     });
 
 final bookingDetailProvider = FutureProvider.autoDispose
     .family<Map<String, dynamic>, dynamic>((ref, bookingId) async {
+      ref.watch(businessProvider.select((s) => s.activeBusinessId));
       final repo = ref.watch(cashierRepositoryProvider);
       return repo.fetchBookingDetail(bookingId);
     });
@@ -164,6 +167,7 @@ final bookingDetailProvider = FutureProvider.autoDispose
 final bookingDetailByBranchProvider = FutureProvider.autoDispose
     .family<Map<String, dynamic>, ({dynamic bookingId, int? branchId})>(
       (ref, args) async {
+        ref.watch(businessProvider.select((s) => s.activeBusinessId));
         final repo = ref.watch(cashierRepositoryProvider);
         return repo.fetchBookingDetail(args.bookingId, branchId: args.branchId);
       },
@@ -210,20 +214,23 @@ final currentShiftProvider = FutureProvider.autoDispose<Map<String, dynamic>>((
 });
 
 /// Extracts whether cashier shift enforcement is enabled for the active branch/business.
-bool isShiftEnforcementEnabledFromPayload(Map<String, dynamic>? data) {
-  if (data == null) return true;
+/// Returns `null` when absent or explicitly `null` so callers fall back to `BusinessState.shiftEnforcementEnabled`.
+bool? isShiftEnforcementEnabledFromPayload(Map<String, dynamic>? data) {
+  if (data == null) return null;
   final raw = data['shift_enforcement_enabled'] ??
       (data['data'] is Map ? (data['data'] as Map)['shift_enforcement_enabled'] : null);
+  if (raw == null) return null;
   if (raw is bool) return raw;
   if (raw is num) return raw != 0;
   if (raw is String) return raw.toLowerCase() != 'false' && raw != '0';
-  return true;
+  return null;
 }
 
 final currentShiftByBranchProvider = FutureProvider.autoDispose.family<Map<String, dynamic>, int?>((
   ref,
   branchId,
 ) async {
+  ref.watch(businessProvider.select((s) => s.activeBusinessId));
   if (branchId == null) return const <String, dynamic>{};
   final repo = ref.watch(cashierRepositoryProvider);
   return repo.fetchCurrentShift(branchId: branchId);
@@ -306,6 +313,7 @@ final shiftHistoryProvider =
 
 final shiftScheduleProvider = FutureProvider.autoDispose
     .family<Map<String, dynamic>, int?>((ref, branchId) async {
+      ref.watch(businessProvider.select((s) => s.activeBusinessId));
       final repo = ref.watch(cashierRepositoryProvider);
       return repo.fetchShiftSchedule(branchId: branchId);
     });

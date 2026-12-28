@@ -10,6 +10,7 @@ import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/idempotency_helper.dart';
 import '../../../bookings/presentation/rental_queue_actions.dart';
 import '../../providers/cashier_provider.dart';
+import '../../utils/shift_recovery_helper.dart';
 
 class PosVoidTransactionDialog extends ConsumerStatefulWidget {
   final Map payment;
@@ -105,22 +106,30 @@ class _PosVoidTransactionDialogState
     _voidIdempotencyKey ??= IdempotencyHelper.generateUuidV4();
 
     try {
-      final repo = ref.read(cashierRepositoryProvider);
-      await repo.voidTransaction(
-        transactionId: p['id'],
-        reason: _reasonController.text.trim(),
-        managerPin: _pinController.text.trim().isNotEmpty
-            ? _pinController.text.trim()
-            : null,
-        idempotencyKey: _voidIdempotencyKey,
+      final container = ProviderScope.containerOf(context, listen: false);
+      final repo = container.read(cashierRepositoryProvider);
+      await runWithShiftRecovery<void>(
+        context: context,
+        container: container,
         branchId: widget.branchId,
+        onModalVisibilityChanged: (isModalOpen) {
+          if (mounted) setState(() => _isSubmitting = !isModalOpen);
+        },
+        action: () => repo.voidTransaction(
+          transactionId: p['id'],
+          reason: _reasonController.text.trim(),
+          managerPin: _pinController.text.trim().isNotEmpty
+              ? _pinController.text.trim()
+              : null,
+          idempotencyKey: _voidIdempotencyKey,
+          branchId: widget.branchId,
+        ),
       );
       _voidIdempotencyKey = null;
 
       _countdownTimer?.cancel();
       if (!mounted) return;
 
-      final container = ProviderScope.containerOf(context, listen: false);
       final messenger = ScaffoldMessenger.of(context);
       Navigator.pop(context);
       container.invalidate(bookingDetailProvider(widget.bookingId));
@@ -136,6 +145,8 @@ class _PosVoidTransactionDialogState
           backgroundColor: AppColors.success,
         ),
       );
+    } on ShiftRecoveryCancelledException {
+      if (mounted) setState(() => _isSubmitting = false);
     } catch (e) {
       final errStr = ApiClient.extractErrorMessage(
         e,

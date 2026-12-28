@@ -30,6 +30,7 @@ class ReturnPenaltySection extends StatelessWidget {
   final VoidCallback onFullWaive;
   final ValueChanged<String> onSelectWaiverPreset;
   final ValueChanged<bool> onPayPenaltyNowChanged;
+  final bool showTopDivider;
 
   const ReturnPenaltySection({
     super.key,
@@ -57,13 +58,15 @@ class ReturnPenaltySection extends StatelessWidget {
     required this.onFullWaive,
     required this.onSelectWaiverPreset,
     required this.onPayPenaltyNowChanged,
+    this.showTopDivider = true,
   });
 
   @override
   Widget build(BuildContext context) {
     return Column(
       children: [
-        const Divider(height: 1, thickness: 1, color: Color(0xFFF1F5F9)),
+        if (showTopDivider)
+          const Divider(height: 1, thickness: 1, color: Color(0xFFF1F5F9)),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
           child: Column(

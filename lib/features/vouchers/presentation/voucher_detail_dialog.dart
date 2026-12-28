@@ -8,7 +8,7 @@ import '../../trash/presentation/trash_screen.dart';
 import '../providers/voucher_provider.dart';
 import 'voucher_form_dialog.dart';
 
-class VoucherDetailDialog extends ConsumerWidget {
+class VoucherDetailDialog extends ConsumerStatefulWidget {
   final Map<String, dynamic> voucher;
   final bool isOwner;
   final List<dynamic> branches;
@@ -42,6 +42,19 @@ class VoucherDetailDialog extends ConsumerWidget {
     );
   }
 
+  @override
+  ConsumerState<VoucherDetailDialog> createState() =>
+      _VoucherDetailDialogState();
+}
+
+class _VoucherDetailDialogState extends ConsumerState<VoucherDetailDialog> {
+  bool _isMutating = false;
+
+  Map<String, dynamic> get voucher => widget.voucher;
+  bool get isOwner => widget.isOwner;
+  List<dynamic> get branches => widget.branches;
+  VoidCallback get onPrintThermal => widget.onPrintThermal;
+
   void _confirmDelete(BuildContext context, WidgetRef ref) {
     final id = voucher['id'] is int ? voucher['id'] as int : int.parse(voucher['id'].toString());
     final usageCount = voucher['usage_count'] ?? 0;
@@ -69,20 +82,25 @@ class VoucherDetailDialog extends ConsumerWidget {
             if (voucher['is_active'] == true)
               ElevatedButton(
                 onPressed: () async {
+                  if (_isMutating) return;
+                  final messenger = ScaffoldMessenger.of(context);
+                  final nav = Navigator.of(context);
                   Navigator.pop(ctx);
+                  setState(() => _isMutating = true);
                   try {
                     await ref.read(voucherProvider.notifier).toggleStatus(id);
-                    if (context.mounted) {
-                      Navigator.pop(context);
-                      ScaffoldMessenger.of(context).showSnackBar(
+                    if (mounted) {
+                      nav.pop();
+                      messenger.showSnackBar(
                         const SnackBar(
                           content: Text('Voucher berhasil dinonaktifkan!'),
                         ),
                       );
                     }
                   } catch (e) {
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
+                    if (mounted) {
+                      setState(() => _isMutating = false);
+                      messenger.showSnackBar(
                         SnackBar(
                           content: Text(
                             'Gagal menonaktifkan voucher: ${ApiClient.extractErrorMessage(e)}',
@@ -179,7 +197,7 @@ class VoucherDetailDialog extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final discountPercent = CurrencyFormatter.parse(voucher['discount_percentage']);
     final minSpend = CurrencyFormatter.parse(voucher['min_transaction_amount']);
     final maxCap = voucher['max_discount_cap'] != null ? CurrencyFormatter.parse(voucher['max_discount_cap']) : null;
@@ -338,34 +356,40 @@ class VoucherDetailDialog extends ConsumerWidget {
                       ),
                       icon: Icon(isActive ? Icons.pause_circle_outline_rounded : Icons.play_circle_outline_rounded, size: 18),
                       label: Text(isActive ? 'Nonaktifkan' : 'Aktifkan'),
-                      onPressed: () async {
-                        try {
-                          await ref
-                              .read(voucherProvider.notifier)
-                              .toggleStatus(id);
-                          if (context.mounted) {
-                            Navigator.pop(context);
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  'Status voucher berhasil diubah menjadi ${!isActive ? "Aktif" : "Nonaktif"}!',
-                                ),
-                              ),
-                            );
-                          }
-                        } catch (e) {
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  'Gagal mengubah status voucher: ${ApiClient.extractErrorMessage(e)}',
-                                ),
-                                backgroundColor: AppColors.danger,
-                              ),
-                            );
-                          }
-                        }
-                      },
+                      onPressed: _isMutating
+                          ? null
+                          : () async {
+                              final messenger = ScaffoldMessenger.of(context);
+                              final nav = Navigator.of(context);
+                              setState(() => _isMutating = true);
+                              try {
+                                await ref
+                                    .read(voucherProvider.notifier)
+                                    .toggleStatus(id);
+                                if (mounted) {
+                                  nav.pop();
+                                  messenger.showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        'Status voucher berhasil diubah menjadi ${!isActive ? "Aktif" : "Nonaktif"}!',
+                                      ),
+                                    ),
+                                  );
+                                }
+                              } catch (e) {
+                                if (mounted) {
+                                  setState(() => _isMutating = false);
+                                  messenger.showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        'Gagal mengubah status voucher: ${ApiClient.extractErrorMessage(e)}',
+                                      ),
+                                      backgroundColor: AppColors.danger,
+                                    ),
+                                  );
+                                }
+                              }
+                            },
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -378,12 +402,15 @@ class VoucherDetailDialog extends ConsumerWidget {
                       icon: const Icon(Icons.edit_outlined, size: 18),
                       label: const Text('Edit'),
                       onPressed: () {
+                        final parentContext = Navigator.of(context).context;
                         Navigator.pop(context);
-                        VoucherFormDialog.show(
-                          context,
-                          voucher: voucher,
-                          branches: branches,
-                        );
+                        if (parentContext.mounted) {
+                          VoucherFormDialog.show(
+                            parentContext,
+                            voucher: voucher,
+                            branches: branches,
+                          );
+                        }
                       },
                     ),
                   ),

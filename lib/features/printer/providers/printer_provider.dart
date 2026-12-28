@@ -113,7 +113,7 @@ class PrinterNotifier extends Notifier<PrinterState> {
 
   String _resolveCurrentScopeKey(SharedPreferences prefs) {
     String? userId;
-    if (ref.exists(authProvider)) {
+    if (ref.read(authProvider.exists)) {
       userId = ref.read(authProvider).user?['id']?.toString();
     } else {
       final cachedEmail = prefs.getString('user_email')?.trim();
@@ -121,7 +121,7 @@ class PrinterNotifier extends Notifier<PrinterState> {
         userId = cachedEmail;
       }
     }
-    final storeId = ref.exists(businessProvider)
+    final storeId = ref.read(businessProvider.exists)
         ? ref.read(businessProvider).activeBusinessId
         : prefs.getInt('active_business_id');
     return hasEverConnectedStorageKey(userId: userId, storeId: storeId);
@@ -152,7 +152,7 @@ class PrinterNotifier extends Notifier<PrinterState> {
   Future<void> syncHasEverConnectedFlag() async {
     try {
       if (!ref.mounted) return;
-      if (ref.exists(authProvider) &&
+      if (ref.read(authProvider.exists) &&
           !ref.read(authProvider).isAuthenticated &&
           ref.read(businessProvider).activeBusinessId == null) {
         if (state.hasEverConnectedPrinter) {
@@ -189,7 +189,7 @@ class PrinterNotifier extends Notifier<PrinterState> {
         }
       },
     );
-    if (ref.exists(authProvider)) {
+    if (ref.read(authProvider.exists)) {
       ref.listen<(bool, dynamic)>(
         authProvider.select((s) => (s.isAuthenticated, s.user?['id'])),
         (previous, next) {
@@ -216,7 +216,7 @@ class PrinterNotifier extends Notifier<PrinterState> {
       if (!ref.mounted) return;
 
       // 1. Load saved customization settings & hydrate explicit flat keys
-      final businessId = ref.exists(businessProvider)
+      final businessId = ref.read(businessProvider.exists)
           ? ref.read(businessProvider).activeBusinessId
           : prefs.getInt('active_business_id');
       final scopedSettingsKey = _printerSettingsKeyFor(businessId);
@@ -478,7 +478,7 @@ class PrinterNotifier extends Notifier<PrinterState> {
     state = state.copyWith(settings: newSettings);
     try {
       final prefs = await SharedPreferences.getInstance();
-      final businessId = ref.exists(businessProvider)
+      final businessId = ref.read(businessProvider.exists)
           ? ref.read(businessProvider).activeBusinessId
           : prefs.getInt('active_business_id');
       await prefs.setString(
@@ -592,7 +592,7 @@ class PrinterNotifier extends Notifier<PrinterState> {
       execute: () {
         final Uint8List bytes;
         if (state.settings.printMode == PrintMode.echo) {
-          final biz = ref.exists(businessProvider)
+          final biz = ref.read(businessProvider.exists)
               ? ref.read(businessProvider)
               : const BusinessState();
           final sampleDoc = ReceiptDocumentData.sample(

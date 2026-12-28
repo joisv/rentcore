@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/app_colors.dart';
+import '../../../core/providers/app_config_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/catalog_helper.dart';
 import '../../../core/utils/currency_formatter.dart';
@@ -29,7 +30,7 @@ import 'shift_schedule_screen.dart';
 import 'store_profile_screen.dart';
 import 'web_catalog_settings_screen.dart';
 
-typedef SettingsScreen = StoreSettingsScreen;
+part 'widgets/store_policy_sheets.dart';
 
 enum _GuideAction { homeTour, resetAll, walkthrough }
 
@@ -286,46 +287,74 @@ class _StoreSettingsScreenState extends ConsumerState<StoreSettingsScreen> {
     required bool isOwnerOrAdmin,
     required String activeBusinessDisplayName,
   }) {
+    final Widget pane;
     switch (_selectedSplitPane) {
       case 'user_profile':
-        return const UserProfileScreen();
+        pane = const UserProfileScreen();
       case 'web_catalog':
-        return const WebCatalogSettingsScreen();
+        pane = const WebCatalogSettingsScreen();
       case 'manage_org':
         final bizId = bState.activeBusinessId;
-        if (bizId != null && isOwnerOrAdmin) {
-          return ManageOrganizationScreen(
-            businessId: bizId,
-            businessName: activeBusinessDisplayName,
-          );
-        }
-        return const StoreProfileScreen();
+        pane = (bizId != null && isOwnerOrAdmin)
+            ? ManageOrganizationScreen(
+                businessId: bizId,
+                businessName: activeBusinessDisplayName,
+              )
+            : const StoreProfileScreen();
       case 'payment_methods':
-        return const PaymentMethodSettingsScreen();
+        pane = const PaymentMethodSettingsScreen();
       case 'shift_schedule':
-        return const ShiftScheduleScreen();
+        pane = const ShiftScheduleScreen();
+      case 'booking_policy':
+        final bizId = bState.activeBusinessId;
+        pane = bizId != null
+            ? _BookingPolicyBottomSheet(
+                businessId: bizId,
+                business: bState.currentBusiness,
+                isOwnerOrAdmin: isOwnerOrAdmin,
+                embedded: true,
+                onOpenBookingRules: () =>
+                    setState(() => _selectedSplitPane = 'booking_rules'),
+              )
+            : const BookingRulesSettingsScreen();
+      case 'late_fee_policy':
+        final bizId = bState.activeBusinessId;
+        pane = bizId != null
+            ? _LateFeePolicyBottomSheet(
+                businessId: bizId,
+                business: bState.currentBusiness,
+                isOwnerOrAdmin: isOwnerOrAdmin,
+                embedded: true,
+              )
+            : const StoreProfileScreen();
       case 'booking_rules':
-        return const BookingRulesSettingsScreen();
+        pane = const BookingRulesSettingsScreen();
       case 'collateral':
-        return CollateralSettingsScreen(isReadOnly: !isOwnerOrAdmin);
+        pane = CollateralSettingsScreen(isReadOnly: !isOwnerOrAdmin);
       case 'vouchers':
-        return const VoucherScreen();
+        pane = const VoucherScreen();
       case 'printer':
-        return const PrinterSettingsScreen();
+        pane = const PrinterSettingsScreen();
       case 'customers':
-        return const CustomerDirectoryScreen();
+        pane = const CustomerDirectoryScreen();
       case 'transfers':
-        return const TransfersScreen();
+        pane = bState.hasMultipleBranches
+            ? const TransfersScreen()
+            : const StoreProfileScreen();
       case 'trash':
-        return isOwnerOrAdmin
+        pane = isOwnerOrAdmin
             ? const TrashScreen()
             : const StoreProfileScreen();
       case 'help_support':
-        return const HelpSupportScreen();
+        pane = const HelpSupportScreen();
       case 'store_profile':
       default:
-        return const StoreProfileScreen();
+        pane = const StoreProfileScreen();
     }
+    return KeyedSubtree(
+      key: ValueKey('${_selectedSplitPane}_${bState.activeBusinessId}'),
+      child: pane,
+    );
   }
 
   @override
@@ -355,8 +384,7 @@ class _StoreSettingsScreenState extends ConsumerState<StoreSettingsScreen> {
     final roleDisplay = _formatRoleLabel(userRole);
     final resolvedStore = bState.resolvedStoreName;
     final resolvedBranch = bState.resolvedBranchName;
-    final branchList = bState.currentBusiness?['branches'];
-    final hasMultiBranches = branchList is List && branchList.length > 1;
+    final hasMultiBranches = bState.hasMultipleBranches;
     final activeBranchLabel = bState.isConsolidated && hasMultiBranches
         ? 'Semua Cabang'
         : resolvedBranch;
@@ -375,227 +403,241 @@ class _StoreSettingsScreenState extends ConsumerState<StoreSettingsScreen> {
         printerState.isPairedOrConnected && connectedPrinterName.isNotEmpty
         ? 'Terhubung: $connectedPrinterName'
         : 'Koneksi Bluetooth ESC/POS';
+    final appVersion = ref.watch(
+      appConfigProvider.select((s) => s.installedVersion),
+    );
 
+    final isAccountSelected = isSplit && _selectedSplitPane == 'user_profile';
     final masterMenuList = ListView(
       key: const Key('settings_screen_list'),
-      padding: const EdgeInsets.only(top: 4, bottom: 20),
+      padding: isSplit
+          ? const EdgeInsets.fromLTRB(18, 18, 16, 24)
+          : const EdgeInsets.only(top: 4, bottom: 20),
       children: [
+        if (isSplit) ...[
+          Padding(
+            padding: const EdgeInsets.only(left: 2, right: 2, bottom: 14),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'Pengaturan',
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: -0.4,
+                    color: AppColors.inkPrimary,
+                  ),
+                ),
+                Container(
+                  key: const Key('settings_tablet_version_tag'),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: AppColors.hairlineBorder),
+                  ),
+                  child: Text(
+                    'v$appVersion',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.inkMuted,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
         // Compact Top Account & Active Store Header
         InkWell(
           key: const Key('settings_account_header'),
+          borderRadius: isSplit ? BorderRadius.circular(12) : BorderRadius.zero,
           onTap: () => _openSettingsDestination(
             context,
             paneId: 'user_profile',
             pageBuilder: (_) => const UserProfileScreen(),
           ),
           child: Container(
-            color: isSplit && _selectedSplitPane == 'user_profile'
-                ? AppColors.surface
-                : Colors.transparent,
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-              child: Row(
-                children: [
-                  Container(
-                    width: 46,
-                    height: 46,
-                    decoration: const BoxDecoration(
-                      color: AppColors.inkPrimary,
-                      shape: BoxShape.circle,
+            decoration: isSplit
+                ? BoxDecoration(
+                    color: isAccountSelected
+                        ? AppColors.accentSoft
+                        : AppColors.surface,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: isAccountSelected
+                          ? AppColors.accentBorder
+                          : AppColors.hairlineBorder,
                     ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      StringFormatters.initials(userName),
-                      style: const TextStyle(
-                        color: AppColors.canvas,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                      ),
+                  )
+                : null,
+            padding: isSplit
+                ? const EdgeInsets.symmetric(horizontal: 12, vertical: 10)
+                : const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+            child: Row(
+              children: [
+                Container(
+                  width: isSplit ? 38 : 46,
+                  height: isSplit ? 38 : 46,
+                  decoration: const BoxDecoration(
+                    color: AppColors.inkPrimary,
+                    shape: BoxShape.circle,
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    StringFormatters.initials(userName),
+                    style: TextStyle(
+                      color: AppColors.canvas,
+                      fontSize: isSplit ? 13 : 16,
+                      fontWeight: isSplit ? FontWeight.w600 : FontWeight.w700,
                     ),
                   ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          userName,
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.inkPrimary,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          roleDisplay.isNotEmpty
-                              ? '$userEmail • $roleDisplay'
-                              : userEmail,
-                          style: const TextStyle(
-                            fontSize: 12.5,
-                            color: AppColors.inkMuted,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        const SizedBox(height: 4),
-                        Row(
+                ),
+                SizedBox(width: isSplit ? 10 : 14),
+                Expanded(
+                  child: isSplit
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Icon(
-                              Icons.storefront_outlined,
-                              size: 13.5,
-                              color: AppColors.inkSecondary,
+                            Text(
+                              roleDisplay.isNotEmpty
+                                  ? '$userName • $roleDisplay'
+                                  : userName,
+                              style: const TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.inkPrimary,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
-                            const SizedBox(width: 5),
-                            Expanded(
-                              child: Text(
-                                storeName,
-                                style: const TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w500,
+                            const SizedBox(height: 1),
+                            Text(
+                              storeName,
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                color: AppColors.inkMuted,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
+                        )
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              userName,
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.inkPrimary,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              roleDisplay.isNotEmpty
+                                  ? '$userEmail • $roleDisplay'
+                                  : userEmail,
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                color: AppColors.inkMuted,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            const SizedBox(height: 4),
+                            Row(
+                              children: [
+                                const Icon(
+                                  Icons.storefront_outlined,
+                                  size: 13.5,
                                   color: AppColors.inkSecondary,
                                 ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
+                                const SizedBox(width: 5),
+                                Expanded(
+                                  child: Text(
+                                    storeName,
+                                    style: const TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w500,
+                                      color: AppColors.inkSecondary,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
                             ),
                           ],
                         ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  const Icon(
-                    Icons.chevron_right_rounded,
-                    size: 18,
-                    color: AppColors.inkMuted,
-                  ),
-                ],
-              ),
+                ),
+                const SizedBox(width: 8),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  size: isSplit ? 16 : 18,
+                  color: AppColors.inkMuted,
+                ),
+              ],
             ),
           ),
-          _buildSectionDivider(),
+        ),
+        if (!isSplit) _buildSectionDivider(),
 
-          // SECTION 1: TOKO & OPERASIONAL
-          _buildGroupHeader('TOKO & OPERASIONAL'),
-          _buildMenuRow(
-            icon: Icons.storefront_outlined,
-            title: 'Profil Usaha & Cabang',
-            subtitle: activeBranchLabel.isNotEmpty ? activeBranchLabel : null,
-            rightCaption: isOwnerOrAdmin ? null : 'Lihat saja',
-            selected: isSplit && _selectedSplitPane == 'store_profile',
-            onTap: () => _openSettingsDestination(
-              context,
-              paneId: 'store_profile',
-              pageBuilder: (_) => const StoreProfileScreen(),
-            ),
+        // SECTION 1: TOKO & OPERASIONAL
+        _buildGroupHeader('TOKO & OPERASIONAL', isSplit: isSplit),
+        _buildMenuRow(
+          icon: Icons.storefront_outlined,
+          title: 'Profil Usaha & Cabang',
+          subtitle: activeBranchLabel.isNotEmpty ? activeBranchLabel : null,
+          rightCaption: isOwnerOrAdmin ? null : 'Lihat saja',
+          selected: isSplit && _selectedSplitPane == 'store_profile',
+          isSplit: isSplit,
+          onTap: () => _openSettingsDestination(
+            context,
+            paneId: 'store_profile',
+            pageBuilder: (_) => const StoreProfileScreen(),
           ),
-          _buildRowDivider(),
-          _buildMenuRow(
-            key: const Key('menu_web_catalog'),
-            icon: Icons.public_outlined,
-            title: 'Katalog Web',
-            subtitle: catalogSubtitle,
-            rightCaption: canEditCatalog ? null : 'Lihat saja',
-            selected: isSplit && _selectedSplitPane == 'web_catalog',
-            onTap: () => _openSettingsDestination(
-              context,
-              paneId: 'web_catalog',
-              pageBuilder: (_) => const WebCatalogSettingsScreen(),
-            ),
+        ),
+        if (!isSplit) _buildRowDivider(),
+        _buildMenuRow(
+          key: const Key('menu_web_catalog'),
+          icon: Icons.public_outlined,
+          title: 'Katalog Web',
+          subtitle: catalogSubtitle,
+          rightCaption: canEditCatalog ? null : 'Lihat saja',
+          selected: isSplit && _selectedSplitPane == 'web_catalog',
+          isSplit: isSplit,
+          onTap: () => _openSettingsDestination(
+            context,
+            paneId: 'web_catalog',
+            pageBuilder: (_) => const WebCatalogSettingsScreen(),
           ),
-          if (isOwnerOrAdmin) ...[
-            _buildRowDivider(),
-            _buildMenuRow(
-              icon: Icons.group_outlined,
-              title: 'Kelola Tim & Staf',
-              selected: isSplit && _selectedSplitPane == 'manage_org',
-              onTap: () {
-                final bizId = bState.activeBusinessId;
-                if (bizId != null) {
-                  _openSettingsDestination(
-                    context,
-                    paneId: 'manage_org',
-                    pageBuilder: (_) => ManageOrganizationScreen(
-                      businessId: bizId,
-                      businessName: activeBusinessDisplayName,
-                    ),
-                  );
-                } else {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Pilih bisnis rental terlebih dahulu.'),
-                      backgroundColor: AppColors.danger,
-                    ),
-                  );
-                }
-              },
-            ),
-          ],
-          _buildRowDivider(),
+        ),
+        if (isOwnerOrAdmin) ...[
+          if (!isSplit) _buildRowDivider(),
           _buildMenuRow(
-            icon: Icons.payments_outlined,
-            title: 'Metode Pembayaran',
-            subtitle: 'QRIS, Tunai, Bank & E-Wallet',
-            rightCaption: isOwnerOrAdmin ? null : 'Lihat saja',
-            selected: isSplit && _selectedSplitPane == 'payment_methods',
-            onTap: () => _openSettingsDestination(
-              context,
-              paneId: 'payment_methods',
-              pageBuilder: (_) => const PaymentMethodSettingsScreen(),
-            ),
-          ),
-          _buildRowDivider(),
-          _buildMenuRow(
-            icon: Icons.schedule_rounded,
-            title: 'Jam Operasional Shift',
-            selected: isSplit && _selectedSplitPane == 'shift_schedule',
-            onTap: () => _openSettingsDestination(
-              context,
-              paneId: 'shift_schedule',
-              pageBuilder: (_) => const ShiftScheduleScreen(),
-            ),
-          ),
-          _buildRowDivider(),
-          _buildMenuRow(
-            key: const Key('menu_booking_policy'),
-            icon: Icons.event_busy_outlined,
-            title: 'Kebijakan Booking & No-Show',
-            rightCaption: isOwnerOrAdmin ? null : 'Lihat saja',
-            selected: isSplit && _selectedSplitPane == 'booking_rules',
+            icon: Icons.group_outlined,
+            title: 'Kelola Tim & Staf',
+            selected: isSplit && _selectedSplitPane == 'manage_org',
+            isSplit: isSplit,
             onTap: () {
               final bizId = bState.activeBusinessId;
               if (bizId != null) {
-                _showBookingPolicySheet(
-                  context,
-                  businessId: bizId,
-                  business: currentBiz,
-                  isOwnerOrAdmin: isOwnerOrAdmin,
-                );
-              } else {
                 _openSettingsDestination(
                   context,
-                  paneId: 'booking_rules',
-                  pageBuilder: (_) => const BookingRulesSettingsScreen(),
-                );
-              }
-            },
-          ),
-          _buildRowDivider(),
-          _buildMenuRow(
-            key: const Key('menu_late_fee_policy'),
-            icon: Icons.calculate_outlined,
-            title: 'Aturan Denda Keterlambatan',
-            rightCaption: isOwnerOrAdmin ? null : 'Lihat saja',
-            onTap: () {
-              final bizId = bState.activeBusinessId;
-              if (bizId != null) {
-                _showLateFeePolicySheet(
-                  context,
-                  businessId: bizId,
-                  business: currentBiz,
-                  isOwnerOrAdmin: isOwnerOrAdmin,
+                  paneId: 'manage_org',
+                  pageBuilder: (_) => ManageOrganizationScreen(
+                    businessId: bizId,
+                    businessName: activeBusinessDisplayName,
+                  ),
                 );
               } else {
                 ScaffoldMessenger.of(context).showSnackBar(
@@ -607,157 +649,268 @@ class _StoreSettingsScreenState extends ConsumerState<StoreSettingsScreen> {
               }
             },
           ),
-          _buildRowDivider(),
-          _buildMenuRow(
-            key: const Key('menu_collateral_settings'),
-            icon: Icons.verified_user_outlined,
-            title: 'Jaminan & Deposit',
-            subtitle: bState.isCollateralEnabled
-                ? 'Aktif • ${bState.activeCollateralTypes.length} tipe'
-                : 'Nonaktif',
-            rightCaption: isOwnerOrAdmin ? null : 'Lihat saja',
-            selected: isSplit && _selectedSplitPane == 'collateral',
-            onTap: () => _openSettingsDestination(
-              context,
-              paneId: 'collateral',
-              pageBuilder: (_) =>
-                  CollateralSettingsScreen(isReadOnly: !isOwnerOrAdmin),
-            ),
+        ],
+        if (!isSplit) _buildRowDivider(),
+        _buildMenuRow(
+          icon: Icons.payments_outlined,
+          title: 'Metode Pembayaran',
+          subtitle: 'QRIS, Tunai, Bank & E-Wallet',
+          rightCaption: isOwnerOrAdmin ? null : 'Lihat saja',
+          selected: isSplit && _selectedSplitPane == 'payment_methods',
+          isSplit: isSplit,
+          onTap: () => _openSettingsDestination(
+            context,
+            paneId: 'payment_methods',
+            pageBuilder: (_) => const PaymentMethodSettingsScreen(),
           ),
-          _buildRowDivider(),
-          _buildMenuRow(
-            icon: Icons.confirmation_number_outlined,
-            title: 'Voucher & Promo',
-            selected: isSplit && _selectedSplitPane == 'vouchers',
-            onTap: () => _openSettingsDestination(
-              context,
-              paneId: 'vouchers',
-              pageBuilder: (_) => const VoucherScreen(),
-            ),
+        ),
+        if (!isSplit) _buildRowDivider(),
+        _buildMenuRow(
+          icon: Icons.schedule_rounded,
+          title: 'Jam Operasional Shift',
+          subtitle: bState.shiftEnforcementEnabled
+              ? 'Aktif • Wajib buka/tutup shift'
+              : 'Opsional',
+          selected: isSplit && _selectedSplitPane == 'shift_schedule',
+          isSplit: isSplit,
+          onTap: () => _openSettingsDestination(
+            context,
+            paneId: 'shift_schedule',
+            pageBuilder: (_) => const ShiftScheduleScreen(),
           ),
-          _buildSectionDivider(),
+        ),
+        if (!isSplit) _buildRowDivider(),
+        _buildMenuRow(
+          key: const Key('menu_booking_policy'),
+          icon: Icons.event_busy_outlined,
+          title: 'Kebijakan Booking & No-Show',
+          rightCaption: isOwnerOrAdmin ? null : 'Lihat saja',
+          selected:
+              isSplit &&
+              (_selectedSplitPane == 'booking_policy' ||
+                  _selectedSplitPane == 'booking_rules'),
+          isSplit: isSplit,
+          onTap: () {
+            final bizId = bState.activeBusinessId;
+            if (isSplit) {
+              setState(
+                () => _selectedSplitPane =
+                    bizId != null ? 'booking_policy' : 'booking_rules',
+              );
+              return;
+            }
+            if (bizId != null) {
+              _showBookingPolicySheet(
+                context,
+                businessId: bizId,
+                business: currentBiz,
+                isOwnerOrAdmin: isOwnerOrAdmin,
+              );
+            } else {
+              _openSettingsDestination(
+                context,
+                paneId: 'booking_rules',
+                pageBuilder: (_) => const BookingRulesSettingsScreen(),
+              );
+            }
+          },
+        ),
+        if (!isSplit) _buildRowDivider(),
+        _buildMenuRow(
+          key: const Key('menu_late_fee_policy'),
+          icon: Icons.calculate_outlined,
+          title: 'Aturan Denda Keterlambatan',
+          rightCaption: isOwnerOrAdmin ? null : 'Lihat saja',
+          selected: isSplit && _selectedSplitPane == 'late_fee_policy',
+          isSplit: isSplit,
+          onTap: () {
+            final bizId = bState.activeBusinessId;
+            if (bizId != null) {
+              if (isSplit) {
+                setState(() => _selectedSplitPane = 'late_fee_policy');
+                return;
+              }
+              _showLateFeePolicySheet(
+                context,
+                businessId: bizId,
+                business: currentBiz,
+                isOwnerOrAdmin: isOwnerOrAdmin,
+              );
+            } else {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Pilih bisnis rental terlebih dahulu.'),
+                  backgroundColor: AppColors.danger,
+                ),
+              );
+            }
+          },
+        ),
+        if (!isSplit) _buildRowDivider(),
+        _buildMenuRow(
+          key: const Key('menu_collateral_settings'),
+          icon: Icons.verified_user_outlined,
+          title: 'Jaminan & Deposit',
+          subtitle: bState.isCollateralEnabled
+              ? 'Aktif • ${bState.activeCollateralTypes.length} tipe'
+              : 'Nonaktif',
+          rightCaption: isOwnerOrAdmin ? null : 'Lihat saja',
+          selected: isSplit && _selectedSplitPane == 'collateral',
+          isSplit: isSplit,
+          onTap: () => _openSettingsDestination(
+            context,
+            paneId: 'collateral',
+            pageBuilder: (_) =>
+                CollateralSettingsScreen(isReadOnly: !isOwnerOrAdmin),
+          ),
+        ),
+        if (!isSplit) _buildRowDivider(),
+        _buildMenuRow(
+          icon: Icons.confirmation_number_outlined,
+          title: 'Voucher & Promo',
+          selected: isSplit && _selectedSplitPane == 'vouchers',
+          isSplit: isSplit,
+          onTap: () => _openSettingsDestination(
+            context,
+            paneId: 'vouchers',
+            pageBuilder: (_) => const VoucherScreen(),
+          ),
+        ),
+        if (!isSplit) _buildSectionDivider(),
 
-          // SECTION 2: PERANGKAT & DATA
-          _buildGroupHeader('PERANGKAT & DATA'),
-          _buildMenuRow(
-            icon: Icons.print_outlined,
-            title: 'Printer Thermal',
-            subtitle: printerSubtitle,
-            selected: isSplit && _selectedSplitPane == 'printer',
-            onTap: () => _openSettingsDestination(
-              context,
-              paneId: 'printer',
-              pageBuilder: (_) => const PrinterSettingsScreen(),
-            ),
+        // SECTION 2: PERANGKAT & DATA
+        _buildGroupHeader('PERANGKAT & DATA', isSplit: isSplit),
+        _buildMenuRow(
+          icon: Icons.print_outlined,
+          title: 'Printer Thermal',
+          subtitle: printerSubtitle,
+          selected: isSplit && _selectedSplitPane == 'printer',
+          isSplit: isSplit,
+          onTap: () => _openSettingsDestination(
+            context,
+            paneId: 'printer',
+            pageBuilder: (_) => const PrinterSettingsScreen(),
           ),
-          _buildRowDivider(),
-          _buildMenuRow(
-            icon: Icons.people_alt_outlined,
-            title: 'Direktori Pelanggan & Blacklist',
-            selected: isSplit && _selectedSplitPane == 'customers',
-            onTap: () => _openSettingsDestination(
-              context,
-              paneId: 'customers',
-              pageBuilder: (_) => const CustomerDirectoryScreen(),
-            ),
+        ),
+        if (!isSplit) _buildRowDivider(),
+        _buildMenuRow(
+          icon: Icons.people_alt_outlined,
+          title: 'Direktori Pelanggan & Blacklist',
+          selected: isSplit && _selectedSplitPane == 'customers',
+          isSplit: isSplit,
+          onTap: () => _openSettingsDestination(
+            context,
+            paneId: 'customers',
+            pageBuilder: (_) => const CustomerDirectoryScreen(),
           ),
-          _buildRowDivider(),
+        ),
+        if (hasMultiBranches) ...[
+          if (!isSplit) _buildRowDivider(),
           _buildMenuRow(
             icon: Icons.swap_horiz_rounded,
             title: 'Mutasi Unit',
             selected: isSplit && _selectedSplitPane == 'transfers',
+            isSplit: isSplit,
             onTap: () => _openSettingsDestination(
               context,
               paneId: 'transfers',
               pageBuilder: (_) => const TransfersScreen(),
             ),
           ),
-          if (isOwnerOrAdmin) ...[
-            _buildRowDivider(),
-            _buildMenuRow(
-              key: const Key('menu_trash_restore'),
-              icon: Icons.restore_from_trash_outlined,
-              title: 'Sampah & Pemulihan',
-              subtitle: 'Pulihkan unit, model, kategori & voucher yang dihapus',
-              selected: isSplit && _selectedSplitPane == 'trash',
-              onTap: () => _openSettingsDestination(
-                context,
-                paneId: 'trash',
-                pageBuilder: (_) => const TrashScreen(),
-              ),
-            ),
-          ],
-          _buildSectionDivider(),
-
-          // SECTION 3: BANTUAN & LEGAL
-          _buildGroupHeader('BANTUAN & LEGAL'),
+        ],
+        if (isOwnerOrAdmin) ...[
+          if (!isSplit) _buildRowDivider(),
           _buildMenuRow(
-            key: const Key('menu_help_support'),
-            icon: Icons.support_agent_rounded,
-            title: 'Bantuan & Panduan',
-            subtitle: 'FAQ operasional, diagnosa perangkat & kontak bantuan',
-            selected: isSplit && _selectedSplitPane == 'help_support',
+            key: const Key('menu_trash_restore'),
+            icon: Icons.restore_from_trash_outlined,
+            title: 'Sampah & Pemulihan',
+            subtitle: 'Pulihkan unit, model, kategori & voucher yang dihapus',
+            selected: isSplit && _selectedSplitPane == 'trash',
+            isSplit: isSplit,
             onTap: () => _openSettingsDestination(
               context,
-              paneId: 'help_support',
-              pageBuilder: (_) => const HelpSupportScreen(),
+              paneId: 'trash',
+              pageBuilder: (_) => const TrashScreen(),
             ),
           ),
-          _buildRowDivider(),
-          _buildMenuRow(
-            key: const Key('menu_help_guides'),
-            icon: Icons.explore_outlined,
-            title: 'Panduan & Tur Aplikasi',
-            subtitle: 'Panduan operasional & sorotan layar interaktif',
-            onTap: () => _showGuidesSheet(context),
-          ),
-          _buildRowDivider(),
-          _buildMenuRow(
-            icon: Icons.privacy_tip_outlined,
-            title: 'Kebijakan Privasi',
-            onTap: () => LegalLinks.openExternal(
-              context,
-              LegalLinks.privacyPolicyUri,
-            ),
-          ),
-          _buildSectionDivider(),
+        ],
+        if (!isSplit) _buildSectionDivider(),
 
-          // SECTION 4: AKUN
-          _buildGroupHeader('AKUN'),
-          _buildMenuRow(
-            key: const Key('footer_switch_business_button'),
-            icon: Icons.store_mall_directory_outlined,
-            title: 'Ganti Usaha / Cabang',
-            onTap: () => BusinessSelectorSheet.show(context),
+        // SECTION 3: BANTUAN & LEGAL
+        _buildGroupHeader('BANTUAN & LEGAL', isSplit: isSplit),
+        _buildMenuRow(
+          key: const Key('menu_help_support'),
+          icon: Icons.support_agent_rounded,
+          title: 'Bantuan & Panduan',
+          subtitle: 'FAQ operasional, diagnosa perangkat & kontak bantuan',
+          selected: isSplit && _selectedSplitPane == 'help_support',
+          isSplit: isSplit,
+          onTap: () => _openSettingsDestination(
+            context,
+            paneId: 'help_support',
+            pageBuilder: (_) => const HelpSupportScreen(),
           ),
-          _buildRowDivider(),
-          _buildMenuRow(
-            key: const Key('footer_logout_button'),
-            icon: Icons.logout_rounded,
-            title: 'Keluar Akun',
-            iconColor: AppColors.danger,
-            titleColor: AppColors.danger,
-            onTap: () => _confirmLogout(context, ref),
+        ),
+        if (!isSplit) _buildRowDivider(),
+        _buildMenuRow(
+          key: const Key('menu_help_guides'),
+          icon: Icons.explore_outlined,
+          title: 'Panduan & Tur Aplikasi',
+          subtitle: 'Panduan operasional & sorotan layar interaktif',
+          isSplit: isSplit,
+          onTap: () => _showGuidesSheet(context),
+        ),
+        if (!isSplit) _buildRowDivider(),
+        _buildMenuRow(
+          icon: Icons.privacy_tip_outlined,
+          title: 'Kebijakan Privasi',
+          isSplit: isSplit,
+          onTap: () => LegalLinks.openExternal(
+            context,
+            LegalLinks.privacyPolicyUri,
           ),
-          _buildRowDivider(),
-          _buildMenuRow(
-            key: const Key('menu_delete_account'),
-            icon: Icons.delete_outline_rounded,
-            title: 'Hapus Akun',
-            iconColor: AppColors.danger,
-            titleColor: AppColors.danger,
-            onTap: () => LegalLinks.openExternal(
-              context,
-              LegalLinks.accountDeletionUri,
-            ),
+        ),
+        if (!isSplit) _buildSectionDivider(),
+
+        // SECTION 4: AKUN
+        _buildGroupHeader('AKUN', isSplit: isSplit),
+        _buildMenuRow(
+          key: const Key('footer_switch_business_button'),
+          icon: Icons.store_mall_directory_outlined,
+          title: 'Ganti Usaha / Cabang',
+          isSplit: isSplit,
+          onTap: () => BusinessSelectorSheet.show(context),
+        ),
+        if (!isSplit) _buildRowDivider(),
+        _buildMenuRow(
+          key: const Key('footer_logout_button'),
+          icon: Icons.logout_rounded,
+          title: 'Keluar Akun',
+          iconColor: AppColors.danger,
+          titleColor: AppColors.danger,
+          isSplit: isSplit,
+          onTap: () => _confirmLogout(context, ref),
+        ),
+        if (!isSplit) _buildRowDivider(),
+        _buildMenuRow(
+          key: const Key('menu_delete_account'),
+          icon: Icons.delete_outline_rounded,
+          title: 'Hapus Akun',
+          iconColor: AppColors.danger,
+          titleColor: AppColors.danger,
+          isSplit: isSplit,
+          onTap: () => LegalLinks.openExternal(
+            context,
+            LegalLinks.accountDeletionUri,
           ),
+        ),
+        if (!isSplit) ...[
           _buildSectionDivider(),
           const SizedBox(height: 16),
-
-          const Center(
+          Center(
             child: Text(
-              'SewaKasir • Versi 1.0.0+1',
-              style: TextStyle(
+              'SewaKasir • Versi $appVersion',
+              style: const TextStyle(
                 fontSize: 11.5,
                 color: AppColors.inkMuted,
                 fontWeight: FontWeight.w500,
@@ -765,45 +918,55 @@ class _StoreSettingsScreenState extends ConsumerState<StoreSettingsScreen> {
             ),
           ),
         ],
-      );
+      ],
+    );
 
     return Scaffold(
       backgroundColor: AppColors.canvas,
-      appBar: AppBar(
-        backgroundColor: AppColors.canvas,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        centerTitle: false,
-        titleSpacing: 20,
-        title: const Text(
-          'Pengaturan',
-          style: TextStyle(
-            fontSize: 22,
-            fontWeight: FontWeight.w700,
-            letterSpacing: -0.4,
-            color: AppColors.inkPrimary,
-          ),
-        ),
-      ),
+      appBar: isSplit
+          ? null
+          : AppBar(
+              backgroundColor: AppColors.canvas,
+              surfaceTintColor: Colors.transparent,
+              elevation: 0,
+              scrolledUnderElevation: 0,
+              centerTitle: false,
+              titleSpacing: 20,
+              title: const Text(
+                'Pengaturan',
+                style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.4,
+                  color: AppColors.inkPrimary,
+                ),
+              ),
+            ),
       body: isSplit
           ? Row(
               key: const Key('settings_tablet_split_view'),
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                SizedBox(width: 350, child: masterMenuList),
+                SizedBox(
+                  width: 350,
+                  child: SafeArea(bottom: false, child: masterMenuList),
+                ),
                 const VerticalDivider(
                   width: 1,
                   thickness: 1,
                   color: AppColors.hairlineBorder,
                 ),
                 Expanded(
-                  child: KeyedSubtree(
-                    key: ValueKey('settings_detail_$_selectedSplitPane'),
-                    child: _buildSplitDetailPane(
-                      bState: bState,
-                      isOwnerOrAdmin: isOwnerOrAdmin,
-                      activeBusinessDisplayName: activeBusinessDisplayName,
+                  child: ResponsiveNavigationScope(
+                    hasBottomDock: false,
+                    isSplitDetail: true,
+                    child: KeyedSubtree(
+                      key: ValueKey('settings_detail_$_selectedSplitPane'),
+                      child: _buildSplitDetailPane(
+                        bState: bState,
+                        isOwnerOrAdmin: isOwnerOrAdmin,
+                        activeBusinessDisplayName: activeBusinessDisplayName,
+                      ),
                     ),
                   ),
                 ),
@@ -813,16 +976,18 @@ class _StoreSettingsScreenState extends ConsumerState<StoreSettingsScreen> {
     );
   }
 
-  Widget _buildGroupHeader(String title) {
+  Widget _buildGroupHeader(String title, {bool isSplit = false}) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
+      padding: isSplit
+          ? const EdgeInsets.fromLTRB(8, 14, 8, 4)
+          : const EdgeInsets.fromLTRB(20, 20, 20, 8),
       child: Text(
         title,
-        style: const TextStyle(
-          fontSize: 12,
+        style: TextStyle(
+          fontSize: isSplit ? 10.5 : 12,
           fontWeight: FontWeight.w600,
           color: AppColors.inkMuted,
-          letterSpacing: 0.4,
+          letterSpacing: isSplit ? 0.5 : 0.4,
         ),
       ),
     );
@@ -839,74 +1004,102 @@ class _StoreSettingsScreenState extends ConsumerState<StoreSettingsScreen> {
     Color? titleColor,
     bool showChevron = true,
     bool selected = false,
+    bool isSplit = false,
   }) {
-    return InkWell(
-      key: key,
-      onTap: onTap,
-      child: Container(
-        color: selected ? AppColors.surface : Colors.transparent,
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-        child: Row(
-          children: [
-            SizedBox(
-              width: 28,
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Icon(
-                  icon,
-                  color: iconColor ?? AppColors.inkPrimary,
-                  size: 22,
+    final effectiveIconColor =
+        iconColor ??
+        (isSplit
+            ? (selected ? AppColors.accent : AppColors.inkSecondary)
+            : AppColors.inkPrimary);
+    final effectiveTitleColor =
+        titleColor ??
+        (isSplit && selected ? AppColors.accent : AppColors.inkPrimary);
+    final effectiveSubtitleColor = isSplit && selected
+        ? AppColors.accentPressed
+        : AppColors.inkMuted;
+
+    return Padding(
+      padding: isSplit ? const EdgeInsets.only(bottom: 4) : EdgeInsets.zero,
+      child: InkWell(
+        key: key,
+        borderRadius: isSplit ? BorderRadius.circular(10) : BorderRadius.zero,
+        onTap: onTap,
+        child: Container(
+          decoration: BoxDecoration(
+            color: selected
+                ? (isSplit ? AppColors.accentSoft : AppColors.surface)
+                : Colors.transparent,
+            borderRadius: isSplit ? BorderRadius.circular(10) : null,
+          ),
+          padding: isSplit
+              ? const EdgeInsets.symmetric(horizontal: 10, vertical: 9)
+              : const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+          child: Row(
+            children: [
+              SizedBox(
+                width: isSplit ? 20 : 28,
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Icon(
+                    icon,
+                    color: effectiveIconColor,
+                    size: isSplit ? 19 : 22,
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w500,
-                      color: titleColor ?? AppColors.inkPrimary,
-                    ),
-                  ),
-                  if (subtitle != null && subtitle.isNotEmpty) ...[
-                    const SizedBox(height: 2),
+              SizedBox(width: isSplit ? 10 : 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                     Text(
-                      subtitle,
-                      style: const TextStyle(
-                        fontSize: 12.5,
-                        color: AppColors.inkMuted,
+                      title,
+                      style: TextStyle(
+                        fontSize: isSplit ? 13.5 : 15,
+                        fontWeight: isSplit && selected
+                            ? FontWeight.w600
+                            : FontWeight.w500,
+                        color: effectiveTitleColor,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
+                    if (subtitle != null && subtitle.isNotEmpty) ...[
+                      SizedBox(height: isSplit ? 1 : 2),
+                      Text(
+                        subtitle,
+                        style: TextStyle(
+                          fontSize: isSplit ? 11 : 12.5,
+                          color: effectiveSubtitleColor,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
                   ],
-                ],
-              ),
-            ),
-            if (rightCaption != null && rightCaption.isNotEmpty) ...[
-              const SizedBox(width: 8),
-              Text(
-                rightCaption,
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                  color: AppColors.inkMuted,
                 ),
               ),
+              if (rightCaption != null && rightCaption.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                Text(
+                  rightCaption,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    color: AppColors.inkMuted,
+                  ),
+                ),
+              ],
+              if (showChevron && !isSplit) ...[
+                const SizedBox(width: 6),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  size: 18,
+                  color: AppColors.inkMuted,
+                ),
+              ],
             ],
-            if (showChevron) ...[
-              const SizedBox(width: 6),
-              const Icon(
-                Icons.chevron_right_rounded,
-                size: 18,
-                color: AppColors.inkMuted,
-              ),
-            ],
-          ],
+          ),
         ),
       ),
     );
@@ -951,1031 +1144,3 @@ class _StoreSettingsScreenState extends ConsumerState<StoreSettingsScreen> {
 }
 
 
-class _BookingPolicyBottomSheet extends ConsumerStatefulWidget {
-  final int businessId;
-  final Map<String, dynamic>? business;
-  final bool isOwnerOrAdmin;
-
-  const _BookingPolicyBottomSheet({
-    required this.businessId,
-    required this.business,
-    required this.isOwnerOrAdmin,
-  });
-
-  @override
-  ConsumerState<_BookingPolicyBottomSheet> createState() =>
-      _BookingPolicyBottomSheetState();
-}
-
-class _BookingPolicyBottomSheetState
-    extends ConsumerState<_BookingPolicyBottomSheet> {
-  static const List<int> _graceOptions = [15, 30, 60, 120];
-
-  late int _gracePeriodMinutes;
-  late bool _autoExpireUnpaid;
-  late String _endTimeMode;
-  bool _isSaving = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _syncFromBusiness(widget.business);
-  }
-
-  void _syncFromBusiness(Map<String, dynamic>? biz) {
-    final rawGrace = (biz?['booking_grace_period_minutes'] as num?)?.toInt();
-    _gracePeriodMinutes =
-        (rawGrace != null && _graceOptions.contains(rawGrace)) ? rawGrace : 60;
-    _autoExpireUnpaid = biz?['auto_expire_unpaid_booking'] != false;
-    final rawMode = biz?['late_pickup_end_time_mode']?.toString();
-    _endTimeMode = rawMode == 'shift_if_available'
-        ? 'shift_if_available'
-        : 'keep_original_end';
-  }
-
-  Future<void> _savePolicy() async {
-    setState(() => _isSaving = true);
-    final messenger = ScaffoldMessenger.of(context);
-    final nav = Navigator.of(context);
-    try {
-      await ref.read(authRepositoryProvider).updateBusiness(widget.businessId, {
-        'booking_grace_period_minutes': _gracePeriodMinutes,
-        'auto_expire_unpaid_booking': _autoExpireUnpaid,
-        'late_pickup_end_time_mode': _endTimeMode,
-      });
-      await ref.read(businessProvider.notifier).refresh();
-      if (!mounted) return;
-      nav.pop();
-      messenger.showSnackBar(
-        const SnackBar(
-          content: Text('Kebijakan booking & no-show berhasil disimpan.'),
-          backgroundColor: AppColors.success,
-        ),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _isSaving = false);
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text('Gagal menyimpan kebijakan: $e'),
-          backgroundColor: AppColors.danger,
-        ),
-      );
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final canEdit = widget.isOwnerOrAdmin;
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(
-          20,
-          12,
-          20,
-          MediaQuery.of(context).viewInsets.bottom + 24,
-        ),
-        child: Column(
-          key: const Key('booking_policy_bottom_sheet'),
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppColors.hairlineBorder,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                const Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Kebijakan Booking & No-Show',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.inkPrimary,
-                        ),
-                      ),
-                      SizedBox(height: 2),
-                      Text(
-                        'Toleransi tunggu, auto-expire & jadwal kembali',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: AppColors.inkMuted,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  onPressed: () => Navigator.pop(context),
-                  icon: const Icon(Icons.close_rounded, size: 20),
-                  style: IconButton.styleFrom(
-                    backgroundColor: AppColors.borderSubtle,
-                    foregroundColor: AppColors.inkSecondary,
-                  ),
-                ),
-              ],
-            ),
-            if (!canEdit) ...[
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 10,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.surface,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: AppColors.hairlineBorder),
-                ),
-                child: const Row(
-                  children: [
-                    Icon(
-                      Icons.lock_outline_rounded,
-                      size: 16,
-                      color: AppColors.inkMuted,
-                    ),
-                    SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Hanya Owner atau Admin yang dapat mengubah kebijakan ini.',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: AppColors.inkMuted,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-            const SizedBox(height: 18),
-            const Text(
-              'Toleransi Pengambilan (Grace Period)',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: AppColors.inkPrimary,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: _graceOptions.map((mins) {
-                final selected = _gracePeriodMinutes == mins;
-                return ChoiceChip(
-                  key: Key('policy_grace_$mins'),
-                  label: Text('${mins}m'),
-                  selected: selected,
-                  showCheckmark: false,
-                  selectedColor: AppColors.inkPrimary,
-                  backgroundColor: AppColors.surface,
-                  side: BorderSide(
-                    color: selected
-                        ? AppColors.inkPrimary
-                        : AppColors.hairlineBorder,
-                  ),
-                  labelStyle: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                    color: selected ? Colors.white : AppColors.inkPrimary,
-                  ),
-                  onSelected: canEdit
-                      ? (_) => setState(() => _gracePeriodMinutes = mins)
-                      : null,
-                );
-              }).toList(),
-            ),
-            const Divider(height: 28, color: AppColors.borderSubtle),
-            Row(
-              children: [
-                const Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Auto-Batalkan Booking Belum Bayar',
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.inkPrimary,
-                        ),
-                      ),
-                      SizedBox(height: 2),
-                      Text(
-                        'Otomatis tandai No-Show dan lepas unit jika belum bayar/DP melewati grace period.',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: AppColors.inkMuted,
-                          height: 1.35,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Switch.adaptive(
-                  key: const Key('policy_toggle_auto_expire_unpaid'),
-                  value: _autoExpireUnpaid,
-                  activeThumbColor: Colors.white,
-                  activeTrackColor: AppColors.inkPrimary,
-                  inactiveThumbColor: Colors.white,
-                  inactiveTrackColor: AppColors.hairlineBorder,
-                  trackOutlineColor: const WidgetStatePropertyAll(
-                    Colors.transparent,
-                  ),
-                  onChanged: canEdit
-                      ? (val) => setState(() => _autoExpireUnpaid = val)
-                      : null,
-                ),
-              ],
-            ),
-            const Divider(height: 28, color: AppColors.borderSubtle),
-            const Text(
-              'Jadwal Kembali Saat Ambil Terlambat',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: AppColors.inkPrimary,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                ChoiceChip(
-                  key: const Key('policy_end_mode_keep'),
-                  label: const Text('Sesuai Jadwal Awal'),
-                  selected: _endTimeMode == 'keep_original_end',
-                  showCheckmark: false,
-                  selectedColor: AppColors.inkPrimary,
-                  backgroundColor: AppColors.surface,
-                  side: BorderSide(
-                    color: _endTimeMode == 'keep_original_end'
-                        ? AppColors.inkPrimary
-                        : AppColors.hairlineBorder,
-                  ),
-                  labelStyle: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                    color: _endTimeMode == 'keep_original_end'
-                        ? Colors.white
-                        : AppColors.inkPrimary,
-                  ),
-                  onSelected: canEdit
-                      ? (_) =>
-                          setState(() => _endTimeMode = 'keep_original_end')
-                      : null,
-                ),
-                ChoiceChip(
-                  key: const Key('policy_end_mode_shift'),
-                  label: const Text('Geser Jika Tersedia'),
-                  selected: _endTimeMode == 'shift_if_available',
-                  showCheckmark: false,
-                  selectedColor: AppColors.inkPrimary,
-                  backgroundColor: AppColors.surface,
-                  side: BorderSide(
-                    color: _endTimeMode == 'shift_if_available'
-                        ? AppColors.inkPrimary
-                        : AppColors.hairlineBorder,
-                  ),
-                  labelStyle: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                    color: _endTimeMode == 'shift_if_available'
-                        ? Colors.white
-                        : AppColors.inkPrimary,
-                  ),
-                  onSelected: canEdit
-                      ? (_) =>
-                          setState(() => _endTimeMode = 'shift_if_available')
-                      : null,
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            InkWell(
-              key: const Key('open_branch_booking_rules_link'),
-              onTap: () {
-                Navigator.pop(context);
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const BookingRulesSettingsScreen(),
-                  ),
-                );
-              },
-              borderRadius: BorderRadius.circular(10),
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 11,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.surface,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: AppColors.hairlineBorder),
-                ),
-                child: const Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Aturan Floating Unit & Cabang',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w500,
-                          color: AppColors.inkSecondary,
-                        ),
-                      ),
-                    ),
-                    Icon(
-                      Icons.chevron_right_rounded,
-                      size: 18,
-                      color: AppColors.inkMuted,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            if (canEdit) ...[
-              const SizedBox(height: 18),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  key: const Key('policy_save_button'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.inkPrimary,
-                    foregroundColor: Colors.white,
-                    minimumSize: const Size.fromHeight(48),
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  onPressed: _isSaving ? null : _savePolicy,
-                  child: _isSaving
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : const Text(
-                          'Simpan Kebijakan',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 14,
-                          ),
-                        ),
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _LateFeePolicyBottomSheet extends ConsumerStatefulWidget {
-  final int businessId;
-  final Map<String, dynamic>? business;
-  final bool isOwnerOrAdmin;
-
-  const _LateFeePolicyBottomSheet({
-    required this.businessId,
-    required this.business,
-    required this.isOwnerOrAdmin,
-  });
-
-  @override
-  ConsumerState<_LateFeePolicyBottomSheet> createState() =>
-      _LateFeePolicyBottomSheetState();
-}
-
-class _LateFeePolicyBottomSheetState
-    extends ConsumerState<_LateFeePolicyBottomSheet> {
-  static const List<int> _graceOptions = [0, 10, 15, 30];
-
-  late int _returnGraceMinutes;
-  late String _graceMode;
-  late String _roundingMode;
-  late bool _capAtDailyRate;
-  late String _defaultRateType;
-  late bool _allowCashierWaiver;
-  late final TextEditingController _defaultRateController;
-  bool _isSaving = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _defaultRateController = TextEditingController();
-    _syncFromBusiness(widget.business);
-  }
-
-  @override
-  void dispose() {
-    _defaultRateController.dispose();
-    super.dispose();
-  }
-
-  void _syncFromBusiness(Map<String, dynamic>? biz) {
-    final rawGrace = (biz?['late_fee_grace_minutes'] as num?)?.toInt() ??
-        (biz?['return_grace_period_minutes'] as num?)?.toInt();
-    _returnGraceMinutes =
-        (rawGrace != null && _graceOptions.contains(rawGrace)) ? rawGrace : 15;
-
-    final rawGraceMode = biz?['late_fee_grace_mode']?.toString();
-    _graceMode = rawGraceMode == 'deductive' ? 'deductive' : 'forfeit';
-
-    final rawMode = (biz?['late_fee_rounding'] ?? biz?['late_fee_rounding_mode'])
-        ?.toString();
-    if (rawMode == 'half_hourly_ceil' || rawMode == 'exact_minute') {
-      _roundingMode = rawMode!;
-    } else {
-      _roundingMode = 'hourly_ceil';
-    }
-
-    _capAtDailyRate = (biz?['late_fee_cap_daily'] ??
-            biz?['cap_late_fee_at_daily_rate']) !=
-        false;
-
-    final rawType = biz?['late_fee_default_type']?.toString();
-    _defaultRateType = rawType == 'percent_daily' ? 'percent_daily' : 'fixed';
-
-    _allowCashierWaiver = biz?['allow_cashier_late_fee_waiver'] != false;
-
-    final rawDefaultRate = double.tryParse(
-      (biz?['late_fee_default_rate'] ?? biz?['default_hourly_late_fee'])
-              ?.toString() ??
-          '',
-    );
-    _defaultRateController.text =
-        (rawDefaultRate != null && rawDefaultRate > 0)
-            ? (rawDefaultRate % 1 == 0
-                ? rawDefaultRate.toInt().toString()
-                : rawDefaultRate.toString())
-            : '';
-  }
-
-  Future<void> _savePolicy() async {
-    final messenger = ScaffoldMessenger.of(context);
-    final nav = Navigator.of(context);
-    final rawRate = _defaultRateController.text.trim();
-    double parsedRate = 0.0;
-    if (rawRate.isNotEmpty) {
-      if (_defaultRateType == 'percent_daily') {
-        final pct = double.tryParse(rawRate.replaceAll(',', '.'));
-        if (pct == null || pct < 0 || pct > 100) {
-          messenger.showSnackBar(
-            const SnackBar(
-              content: Text('Persentase denda harus antara 0% hingga 100%.'),
-              backgroundColor: AppColors.danger,
-            ),
-          );
-          return;
-        }
-        parsedRate = pct;
-      } else {
-        if (rawRate.startsWith('-')) {
-          messenger.showSnackBar(
-            const SnackBar(
-              content: Text('Nominal denda tidak boleh bernilai negatif.'),
-              backgroundColor: AppColors.danger,
-            ),
-          );
-          return;
-        }
-        parsedRate = CurrencyFormatter.parse(rawRate);
-        if (parsedRate < 0 || parsedRate > 100000000) {
-          messenger.showSnackBar(
-            const SnackBar(
-              content: Text('Nominal denda harus antara Rp 0 hingga Rp 100.000.000.'),
-              backgroundColor: AppColors.danger,
-            ),
-          );
-          return;
-        }
-      }
-    }
-
-    setState(() => _isSaving = true);
-    try {
-      final payload = <String, dynamic>{
-        'return_grace_period_minutes': _returnGraceMinutes,
-        'late_fee_grace_minutes': _returnGraceMinutes,
-        'late_fee_grace_mode': _graceMode,
-        'late_fee_rounding_mode': _roundingMode,
-        'late_fee_rounding': _roundingMode,
-        'cap_late_fee_at_daily_rate': _capAtDailyRate,
-        'late_fee_cap_daily': _capAtDailyRate,
-        'default_hourly_late_fee': parsedRate,
-        'late_fee_default_rate': parsedRate,
-        'late_fee_default_type': _defaultRateType,
-        'allow_cashier_late_fee_waiver': _allowCashierWaiver,
-      };
-      final updatedBiz = await ref
-          .read(authRepositoryProvider)
-          .updateBusiness(widget.businessId, payload);
-      await ref.read(businessProvider.notifier).updateActiveBusinessProfile(
-        widget.businessId,
-        {...payload, ...updatedBiz},
-      );
-      await ref.read(businessProvider.notifier).refresh();
-      if (!mounted) return;
-      nav.pop();
-      messenger.showSnackBar(
-        const SnackBar(
-          content: Text('Aturan denda keterlambatan berhasil disimpan.'),
-          backgroundColor: AppColors.success,
-        ),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _isSaving = false);
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text('Gagal menyimpan aturan denda: $e'),
-          backgroundColor: AppColors.danger,
-        ),
-      );
-    }
-  }
-
-  Widget _buildOptionChip({
-    required Key key,
-    required String label,
-    required bool selected,
-    required bool enabled,
-    required VoidCallback onSelected,
-  }) {
-    return ChoiceChip(
-      key: key,
-      label: Text(label),
-      selected: selected,
-      showCheckmark: false,
-      selectedColor: AppColors.inkPrimary,
-      backgroundColor: AppColors.surface,
-      side: BorderSide(
-        color: selected ? AppColors.inkPrimary : AppColors.hairlineBorder,
-      ),
-      labelStyle: TextStyle(
-        fontSize: 12.5,
-        fontWeight: FontWeight.w600,
-        color: selected ? Colors.white : AppColors.inkPrimary,
-      ),
-      onSelected: enabled ? (_) => onSelected() : null,
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final canEdit = widget.isOwnerOrAdmin;
-    final isPercentDefault = _defaultRateType == 'percent_daily';
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(
-          20,
-          12,
-          20,
-          MediaQuery.of(context).viewInsets.bottom + 24,
-        ),
-        child: Column(
-          key: const Key('late_fee_policy_bottom_sheet'),
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppColors.hairlineBorder,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                const Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Aturan Denda Keterlambatan',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.inkPrimary,
-                        ),
-                      ),
-                      SizedBox(height: 2),
-                      Text(
-                        'Toleransi, pembulatan, batas harian & izin kasir',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: AppColors.inkMuted,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  onPressed: () => Navigator.pop(context),
-                  icon: const Icon(Icons.close_rounded, size: 20),
-                  style: IconButton.styleFrom(
-                    backgroundColor: AppColors.borderSubtle,
-                    foregroundColor: AppColors.inkSecondary,
-                  ),
-                ),
-              ],
-            ),
-            if (!canEdit) ...[
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 10,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.surface,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: AppColors.hairlineBorder),
-                ),
-                child: const Row(
-                  children: [
-                    Icon(
-                      Icons.lock_outline_rounded,
-                      size: 16,
-                      color: AppColors.inkMuted,
-                    ),
-                    SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Hanya Owner atau Admin yang dapat mengubah aturan denda ini.',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: AppColors.inkMuted,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-            const SizedBox(height: 18),
-            const Text(
-              'Toleransi Keterlambatan',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: AppColors.inkPrimary,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: _graceOptions.map((mins) {
-                return _buildOptionChip(
-                  key: Key('late_fee_grace_$mins'),
-                  label: '$mins menit',
-                  selected: _returnGraceMinutes == mins,
-                  enabled: canEdit,
-                  onSelected: () => setState(() => _returnGraceMinutes = mins),
-                );
-              }).toList(),
-            ),
-            const SizedBox(height: 14),
-            const Text(
-              'Perilaku Toleransi',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: AppColors.inkPrimary,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              _graceMode == 'forfeit'
-                  ? 'Jika melewati toleransi, seluruh durasi keterlambatan dihitung penuh.'
-                  : 'Durasi keterlambatan dikurangi menit toleransi terlebih dahulu.',
-              style: const TextStyle(
-                fontSize: 11.5,
-                color: AppColors.inkMuted,
-                height: 1.35,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                _buildOptionChip(
-                  key: const Key('late_fee_grace_mode_forfeit'),
-                  label: 'Hangus Jika Lewat',
-                  selected: _graceMode == 'forfeit',
-                  enabled: canEdit,
-                  onSelected: () => setState(() => _graceMode = 'forfeit'),
-                ),
-                _buildOptionChip(
-                  key: const Key('late_fee_grace_mode_deductive'),
-                  label: 'Potong Durasi Telat',
-                  selected: _graceMode == 'deductive',
-                  enabled: canEdit,
-                  onSelected: () => setState(() => _graceMode = 'deductive'),
-                ),
-              ],
-            ),
-            const Divider(height: 28, color: AppColors.borderSubtle),
-            const Text(
-              'Pembulatan Waktu Denda',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: AppColors.inkPrimary,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                _buildOptionChip(
-                  key: const Key('late_fee_rounding_hourly'),
-                  label: 'Per Jam',
-                  selected: _roundingMode == 'hourly_ceil',
-                  enabled: canEdit,
-                  onSelected: () => setState(() => _roundingMode = 'hourly_ceil'),
-                ),
-                _buildOptionChip(
-                  key: const Key('late_fee_rounding_half'),
-                  label: 'Per 30 Menit',
-                  selected: _roundingMode == 'half_hourly_ceil',
-                  enabled: canEdit,
-                  onSelected: () =>
-                      setState(() => _roundingMode = 'half_hourly_ceil'),
-                ),
-                _buildOptionChip(
-                  key: const Key('late_fee_rounding_exact'),
-                  label: 'Prorata Menit',
-                  selected: _roundingMode == 'exact_minute',
-                  enabled: canEdit,
-                  onSelected: () => setState(() => _roundingMode = 'exact_minute'),
-                ),
-              ],
-            ),
-            const Divider(height: 28, color: AppColors.borderSubtle),
-            Row(
-              children: [
-                const Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Batas Maksimal Tarif 1 Hari',
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.inkPrimary,
-                        ),
-                      ),
-                      SizedBox(height: 2),
-                      Text(
-                        'Batasi total denda per siklus 24 jam agar tidak melebihi tarif sewa harian model.',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: AppColors.inkMuted,
-                          height: 1.35,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Switch.adaptive(
-                  key: const Key('late_fee_toggle_daily_cap'),
-                  value: _capAtDailyRate,
-                  activeThumbColor: Colors.white,
-                  activeTrackColor: AppColors.inkPrimary,
-                  inactiveThumbColor: Colors.white,
-                  inactiveTrackColor: AppColors.hairlineBorder,
-                  trackOutlineColor: const WidgetStatePropertyAll(
-                    Colors.transparent,
-                  ),
-                  onChanged: canEdit
-                      ? (val) => setState(() => _capAtDailyRate = val)
-                      : null,
-                ),
-              ],
-            ),
-            const Divider(height: 28, color: AppColors.borderSubtle),
-            const Text(
-              'Tarif Denda Default Toko',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: AppColors.inkPrimary,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                _buildOptionChip(
-                  key: const Key('late_fee_default_type_fixed'),
-                  label: 'Nominal Tetap / Jam',
-                  selected: !isPercentDefault,
-                  enabled: canEdit,
-                  onSelected: () => setState(() => _defaultRateType = 'fixed'),
-                ),
-                _buildOptionChip(
-                  key: const Key('late_fee_default_type_percent'),
-                  label: '% Tarif Harian',
-                  selected: isPercentDefault,
-                  enabled: canEdit,
-                  onSelected: () =>
-                      setState(() => _defaultRateType = 'percent_daily'),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              key: const Key('late_fee_default_rate_input'),
-              controller: _defaultRateController,
-              enabled: canEdit,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              style: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color: AppColors.inkPrimary,
-              ),
-              decoration: InputDecoration(
-                prefixText: isPercentDefault ? null : 'Rp ',
-                suffixText: isPercentDefault ? '% / jam' : null,
-                hintText: isPercentDefault
-                    ? 'Contoh: 10 (10% tarif harian per jam)'
-                    : '0 (jika model tidak mengatur tarif)',
-                filled: true,
-                fillColor: AppColors.surface,
-                isDense: true,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 12,
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: AppColors.hairlineBorder),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(
-                    color: AppColors.inkPrimary,
-                    width: 1.5,
-                  ),
-                ),
-                disabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: AppColors.hairlineBorder),
-                ),
-              ),
-            ),
-            const SizedBox(height: 10),
-            Container(
-              key: const Key('late_fee_hierarchy_note'),
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: AppColors.surface,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: AppColors.hairlineBorder,
-                  width: 1,
-                ),
-              ),
-              child: const Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Padding(
-                    padding: EdgeInsets.only(top: 1),
-                    child: Icon(
-                      Icons.info_outline_rounded,
-                      size: 16,
-                      color: AppColors.inkMuted,
-                    ),
-                  ),
-                  SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Tarif default toko berlaku untuk semua model, kecuali model tersebut memiliki tarif denda khusus di katalog.',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: AppColors.inkSecondary,
-                        height: 1.4,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const Divider(height: 28, color: AppColors.borderSubtle),
-            Row(
-              children: [
-                const Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Izinkan Kasir Bebaskan Denda',
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.inkPrimary,
-                        ),
-                      ),
-                      SizedBox(height: 2),
-                      Text(
-                        'Jika nonaktif, hanya Owner yang dapat menyesuaikan atau membebaskan denda saat pengembalian.',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: AppColors.inkMuted,
-                          height: 1.35,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Switch.adaptive(
-                  key: const Key('late_fee_toggle_allow_waiver'),
-                  value: _allowCashierWaiver,
-                  activeThumbColor: Colors.white,
-                  activeTrackColor: AppColors.inkPrimary,
-                  inactiveThumbColor: Colors.white,
-                  inactiveTrackColor: AppColors.hairlineBorder,
-                  trackOutlineColor: const WidgetStatePropertyAll(
-                    Colors.transparent,
-                  ),
-                  onChanged: canEdit
-                      ? (val) => setState(() => _allowCashierWaiver = val)
-                      : null,
-                ),
-              ],
-            ),
-            if (canEdit) ...[
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  key: const Key('late_fee_save_button'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.inkPrimary,
-                    foregroundColor: Colors.white,
-                    minimumSize: const Size.fromHeight(48),
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  onPressed: _isSaving ? null : _savePolicy,
-                  child: _isSaving
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : const Text(
-                          'Simpan Aturan Denda',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 14,
-                          ),
-                        ),
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}

@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../../../auth/providers/business_provider.dart';
 import '../../../cashier/presentation/widgets/report_shared_widgets.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/utils/currency_formatter.dart';
+import '../../../../core/utils/string_formatter.dart';
 import 'inventory_sheet_helpers.dart';
 
 class InventoryModelAssetGroup {
@@ -57,15 +59,6 @@ class InventoryModelCard extends StatelessWidget {
     required this.onRejectUnit,
   });
 
-  static String _toTitleCase(String text) {
-    final trimmed = text.trim();
-    if (trimmed.isEmpty) return '';
-    return trimmed.split(RegExp(r'\s+')).map((word) {
-      if (word.isEmpty) return word;
-      return word[0].toUpperCase() + word.substring(1).toLowerCase();
-    }).join(' ');
-  }
-
   static String _formatSpecification(String raw) {
     var s = raw.trim();
     if (s.isEmpty) return '';
@@ -80,13 +73,7 @@ class InventoryModelCard extends StatelessWidget {
     ).firstMatch(s);
     if (mahMatch != null) {
       final numVal = int.tryParse(mahMatch.group(1)!) ?? 0;
-      final formattedNum = numVal >= 1000
-          ? numVal.toString().replaceAllMapped(
-              RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
-              (m) => '${m[1]}.',
-            )
-          : numVal.toString();
-      return '$formattedNum mAh';
+      return '${CurrencyFormatter.formatNumber(numVal)} mAh';
     }
 
     final tbMatch = RegExp(r'^(\d+)\s*tb$', caseSensitive: false).firstMatch(s);
@@ -102,17 +89,13 @@ class InventoryModelCard extends StatelessWidget {
     final numOnly = int.tryParse(s);
     if (numOnly != null) {
       if (numOnly >= 1000) {
-        final formattedNum = numOnly.toString().replaceAllMapped(
-          RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
-          (m) => '${m[1]}.',
-        );
-        return '$formattedNum mAh';
+        return '${CurrencyFormatter.formatNumber(numOnly)} mAh';
       } else {
         return '$numOnly GB';
       }
     }
 
-    return _toTitleCase(s);
+    return StringFormatters.titleCase(s);
   }
 
   static String _buildModelMetadata(Map<String, dynamic> model) {
@@ -120,7 +103,7 @@ class InventoryModelCard extends StatelessWidget {
     final category = rawCat is Map ? Map<String, dynamic>.from(rawCat) : null;
     final catName = category?['name']?.toString().trim() ?? '';
     final brand = model['brand']?.toString().trim() ?? '';
-    final color = _toTitleCase(model['color']?.toString() ?? '');
+    final color = StringFormatters.titleCase(model['color']?.toString() ?? '');
     final formattedSpec = _formatSpecification(
       model['storage_capacity']?.toString() ?? '',
     );

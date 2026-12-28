@@ -8,18 +8,54 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../shared/widgets/branch_target_dropdown.dart';
+import '../../../shared/widgets/responsive_layout.dart';
 import '../../auth/providers/business_provider.dart';
 import '../providers/asset_provider.dart';
 
 class AddProductSheet extends ConsumerStatefulWidget {
   final VoidCallback onSuccess;
   final Map<String, dynamic>? initialProduct;
+  final bool isFullPage;
 
   const AddProductSheet({
     super.key,
     required this.onSuccess,
     this.initialProduct,
+    this.isFullPage = false,
   });
+
+  /// Opens Tambah/Edit Model & Tarif Sewa as a standalone full page on tablet
+  /// and a full-height modal bottom sheet on mobile.
+  static Future<Map<String, dynamic>?> show(
+    BuildContext context, {
+    required VoidCallback onSuccess,
+    Map<String, dynamic>? initialProduct,
+  }) {
+    if (context.isTablet) {
+      return Navigator.of(context, rootNavigator: true)
+          .push<Map<String, dynamic>>(
+        MaterialPageRoute<Map<String, dynamic>>(
+          builder: (_) => AddProductSheet(
+            onSuccess: onSuccess,
+            initialProduct: initialProduct,
+            isFullPage: true,
+          ),
+        ),
+      );
+    }
+    return showModalBottomSheet<Map<String, dynamic>>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      useRootNavigator: true,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+      builder: (_) => AddProductSheet(
+        onSuccess: onSuccess,
+        initialProduct: initialProduct,
+      ),
+    );
+  }
 
   @override
   ConsumerState<AddProductSheet> createState() => _AddProductSheetState();
@@ -937,6 +973,1127 @@ class _AddProductSheetState extends ConsumerState<AddProductSheet> {
     );
   }
 
+  Widget _buildSectionCard({
+    Key? key,
+    required String kicker,
+    Widget? trailing,
+    required List<Widget> children,
+  }) {
+    return Container(
+      key: key,
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: AppColors.canvas,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.hairlineBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: const EdgeInsets.only(bottom: 12),
+            decoration: const BoxDecoration(
+              border: Border(bottom: BorderSide(color: Color(0xFFF1F5F9))),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  kicker,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.5,
+                    color: AppColors.inkMuted,
+                  ),
+                ),
+                ?trailing,
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          ...children,
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBrandField() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Merk / Brand *',
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            color: Color(0xFF1E293B),
+          ),
+        ),
+        const SizedBox(height: 6),
+        TextFormField(
+          controller: _brandController,
+          style: const TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: Color(0xFF1E293B),
+          ),
+          decoration: _inputDecoration(
+            hintText: 'Misal: Sony, Apple, Bosch, Honda, Yamaha',
+          ),
+          validator: (v) =>
+              (v == null || v.trim().isEmpty) ? 'Wajib diisi' : null,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildColorField({String hint = 'Hitam / Silver / Merah / Hijau'}) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Warna (Opsional)',
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: Color(0xFF334155),
+          ),
+          overflow: TextOverflow.ellipsis,
+        ),
+        const SizedBox(height: 6),
+        TextField(
+          controller: _colorController,
+          style: const TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: Color(0xFF1E293B),
+          ),
+          decoration: _inputDecoration(hintText: hint),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildStorageField() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Kapasitas / RAM (Opsional)',
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: Color(0xFF334155),
+          ),
+          overflow: TextOverflow.ellipsis,
+        ),
+        const SizedBox(height: 6),
+        TextField(
+          controller: _storageController,
+          style: const TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: Color(0xFF1E293B),
+          ),
+          decoration: _inputDecoration(hintText: '512GB / 16GB RAM'),
+        ),
+      ],
+    );
+  }
+
+  List<Widget> _buildIdentityFields({
+    required bool isWide,
+    required bool needsBranchPicker,
+    required List<Map<String, dynamic>> branches,
+    required AsyncValue<List<Map<String, dynamic>>> categoriesAsync,
+    required bool isStorageApplicable,
+  }) {
+    return [
+      if (needsBranchPicker) ...[
+        BranchTargetDropdown(
+          dropdownKey: const Key('add_product_branch_dropdown'),
+          label: 'Cabang Tujuan *',
+          hintText: 'Pilih Cabang Tujuan...',
+          branches: branches,
+          selectedBranchId: _selectedBranchId,
+          onChanged: (val) => setState(() {
+            _selectedBranchId = val;
+            _submitError = null;
+          }),
+          validator: (val) =>
+              val == null ? 'Pilih cabang tujuan terlebih dahulu.' : null,
+        ),
+        const SizedBox(height: 12),
+      ],
+      Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          const Expanded(
+            child: Text(
+              'Kategori Perangkat *',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: Color(0xFF1E293B),
+              ),
+            ),
+          ),
+          InkWell(
+            onTap: _showQuickAddCategoryDialog,
+            borderRadius: BorderRadius.circular(6),
+            child: const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.add_rounded, size: 15, color: Color(0xFF2563EB)),
+                  SizedBox(width: 3),
+                  Text(
+                    'Kategori Baru',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF2563EB),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: 6),
+      categoriesAsync.when(
+        loading: () => const LinearProgressIndicator(),
+        error: (e, _) => Text(
+          'Gagal memuat kategori: $e',
+          style: const TextStyle(color: AppColors.danger, fontSize: 12),
+        ),
+        data: (cats) {
+          return DropdownButtonFormField<int>(
+            // ignore: deprecated_member_use
+            value: cats.any((c) => c['id'] == _selectedCategoryId)
+                ? _selectedCategoryId
+                : null,
+            isExpanded: true,
+            decoration: _inputDecoration(),
+            hint: const Text(
+              'Pilih Kategori (Elektronik, Kamera, Alat, Kendaraan, Tenda...)',
+              style: TextStyle(fontSize: 13, color: Color(0xFF94A3B8)),
+            ),
+            icon: const Icon(
+              Icons.keyboard_arrow_down_rounded,
+              color: Color(0xFF64748B),
+            ),
+            items: cats.map((c) {
+              return DropdownMenuItem<int>(
+                value: c['id'] as int,
+                child: Text(
+                  c['name'] ?? '',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF1E293B),
+                  ),
+                ),
+              );
+            }).toList(),
+            onChanged: (val) {
+              setState(() {
+                _selectedCategoryId = val;
+                if (val != null) {
+                  final selected = cats.firstWhere(
+                    (x) => x['id'] == val,
+                    orElse: () => const <String, dynamic>{},
+                  );
+                  final slug = (selected['slug'] ?? '').toString().toLowerCase();
+                  final name = (selected['name'] ?? '').toString().toLowerCase();
+                  final combined = '$slug $name';
+                  if (combined.contains('phone') ||
+                      combined.contains('tablet') ||
+                      combined.contains('ipad') ||
+                      combined.contains('iphone')) {
+                    _requiresFrpCheck = true;
+                  } else if (!_isEditing) {
+                    _requiresFrpCheck = false;
+                  }
+                }
+              });
+            },
+            validator: (v) => v == null ? 'Kategori wajib dipilih' : null,
+          );
+        },
+      ),
+      const SizedBox(height: 12),
+      if (isWide) ...[
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: _buildBrandField()),
+            const SizedBox(width: 12),
+            Expanded(child: _buildColorField(hint: 'Hitam / Silver')),
+          ],
+        ),
+        const SizedBox(height: 12),
+        if (isStorageApplicable) ...[
+          _buildStorageField(),
+          const SizedBox(height: 12),
+        ],
+      ] else ...[
+        _buildBrandField(),
+        const SizedBox(height: 12),
+      ],
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Jenis / Model Barang *',
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF1E293B),
+            ),
+          ),
+          const SizedBox(height: 6),
+          TextFormField(
+            controller: _nameController,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: Color(0xFF1E293B),
+            ),
+            decoration: _inputDecoration(
+              hintText:
+                  'Contoh: Kamera Sony A7 III, Motor Vario, atau Tenda Camping',
+            ),
+            validator: (v) =>
+                (v == null || v.trim().isEmpty) ? 'Nama model wajib' : null,
+          ),
+        ],
+      ),
+      const SizedBox(height: 12),
+      _buildModelPhotoPicker(),
+      const SizedBox(height: 12),
+      if (!isWide) ...[
+        if (isStorageApplicable)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: _buildColorField(hint: 'Hitam / Silver / Merah')),
+              const SizedBox(width: 10),
+              Expanded(child: _buildStorageField()),
+            ],
+          )
+        else
+          _buildColorField(),
+        const SizedBox(height: 12),
+      ],
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Deskripsi Singkat & Spesifikasi',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF334155),
+            ),
+          ),
+          const SizedBox(height: 6),
+          TextField(
+            controller: _descriptionController,
+            maxLines: 2,
+            style: const TextStyle(fontSize: 13, color: Color(0xFF1E293B)),
+            decoration: _inputDecoration(
+              hintText:
+                  'Spesifikasi ringkas, dimensi, kapasitas beban, input/output...',
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: 12),
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Kelengkapan Standar Bawaan',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF334155),
+            ),
+          ),
+          const SizedBox(height: 2),
+          const Text(
+            'Pisahkan dengan koma: Tas, Kabel, Helm, atau Kelengkapan Standar',
+            style: TextStyle(
+              fontSize: 11,
+              color: Color(0xFF94A3B8),
+              fontStyle: FontStyle.italic,
+            ),
+          ),
+          const SizedBox(height: 6),
+          TextField(
+            controller: _accessoriesController,
+            style: const TextStyle(fontSize: 13, color: Color(0xFF1E293B)),
+            decoration: _inputDecoration(
+              hintText: 'Contoh: Tas, Kabel, Helm, atau Kelengkapan Standar',
+            ),
+          ),
+        ],
+      ),
+    ];
+  }
+
+  Widget _buildToggleCard({
+    required bool isWide,
+    required Widget title,
+    required String description,
+    required bool value,
+    required ValueChanged<bool> onChanged,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: isWide ? AppColors.surface : Colors.white,
+        borderRadius: BorderRadius.circular(isWide ? 12 : 10),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+        boxShadow: isWide
+            ? null
+            : const [
+                BoxShadow(
+                  color: Color(0x06000000),
+                  blurRadius: 4,
+                  offset: Offset(0, 1),
+                ),
+              ],
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                title,
+                const SizedBox(height: 3),
+                Text(
+                  description,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: Color(0xFF64748B),
+                    height: 1.3,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Switch(
+            value: value,
+            activeThumbColor: Colors.white,
+            activeTrackColor: isWide ? AppColors.accent : const Color(0xFF0F172A),
+            inactiveThumbColor: Colors.white,
+            inactiveTrackColor: const Color(0xFFE2E8F0),
+            onChanged: onChanged,
+          ),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _buildProtectionToggles({
+    required bool isWide,
+    required bool isFrpApplicable,
+  }) {
+    return [
+      _buildToggleCard(
+        isWide: isWide,
+        title: const Text(
+          'Memiliki Serial Number Fisik (SN)',
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            color: Color(0xFF0F172A),
+          ),
+        ),
+        description:
+            'Nonaktifkan jika barang disewakan tanpa identitas serial unik per unit (misal: kabel, tenda, perlengkapan panggung).',
+        value: _hasSerialNumber,
+        onChanged: (val) => setState(() => _hasSerialNumber = val),
+      ),
+      const SizedBox(height: 10),
+      if (isFrpApplicable) ...[
+        _buildToggleCard(
+          isWide: isWide,
+          title: Row(
+            children: [
+              const Flexible(
+                child: Text(
+                  'Wajib Cek Akun (iCloud / FRP)',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF0F172A),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 6,
+                  vertical: 1.5,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFEF3C7),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: const Text(
+                  'Penting',
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF92400E),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          description:
+              'Wajibkan kasir verifikasi pelepasan akun iCloud/Google saat unit dikembalikan.',
+          value: _requiresFrpCheck,
+          onChanged: (val) => setState(() => _requiresFrpCheck = val),
+        ),
+        const SizedBox(height: 10),
+      ],
+      _buildToggleCard(
+        isWide: isWide,
+        title: const Text(
+          'Tandai sebagai Aksesoris Tambahan',
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            color: Color(0xFF0F172A),
+          ),
+        ),
+        description:
+            'Power bank, tripod, charger, dll. yang dapat disewa berdampingan dengan unit utama.',
+        value: _isAddon,
+        onChanged: (val) => setState(() => _isAddon = val),
+      ),
+    ];
+  }
+
+  List<Widget> _buildRatesAndLateFee({required bool isWide}) {
+    return [
+      if (!isWide) ...[
+        const Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: EdgeInsets.only(top: 1),
+              child: Icon(
+                Icons.sell_outlined,
+                size: 20,
+                color: Color(0xFF0F172A),
+              ),
+            ),
+            SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Paket Tarif Sewa *',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF0F172A),
+                    ),
+                  ),
+                  SizedBox(height: 2),
+                  Text(
+                    'Tentukan harga sewa per jam, hari, minggu, atau bulan. Minimal 1 paket wajib aktif.',
+                    style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+      ] else ...[
+        const Text(
+          'Tentukan harga sewa per jam, hari, minggu, atau bulan. Minimal 1 paket wajib aktif.',
+          style: TextStyle(fontSize: 11.5, color: AppColors.inkMuted),
+        ),
+        const SizedBox(height: 12),
+      ],
+      Padding(
+        padding: const EdgeInsets.only(bottom: 8, left: 2, right: 2),
+        child: Row(
+          children: [
+            const Expanded(
+              flex: 6,
+              child: Text(
+                'Paket / Durasi',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF475569),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            const Expanded(
+              flex: 6,
+              child: Text(
+                'Harga Sewa (Rp)',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF475569),
+                ),
+              ),
+            ),
+            if (_rates.length > 1) const SizedBox(width: 36),
+          ],
+        ),
+      ),
+      ..._rates.asMap().entries.map((entry) {
+        final idx = entry.key;
+        final rate = entry.value;
+
+        return Padding(
+          key: Key('rate_tier_row_$idx'),
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                flex: 6,
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 52,
+                      child: TextField(
+                        key: Key('rate_tier_duration_$idx'),
+                        controller: rate.valueController,
+                        keyboardType: TextInputType.number,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13.5,
+                          color: Color(0xFF0F172A),
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                        decoration: InputDecoration(
+                          hintText: '1',
+                          hintStyle: const TextStyle(
+                            color: Color(0xFF94A3B8),
+                            fontWeight: FontWeight.normal,
+                          ),
+                          filled: true,
+                          fillColor: const Color(0xFFF8FAFC),
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 12,
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: const BorderSide(
+                              color: Color(0xFFE2E8F0),
+                              width: 1,
+                            ),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: const BorderSide(
+                              color: Color(0xFF0F172A),
+                              width: 1.5,
+                            ),
+                          ),
+                        ),
+                        onChanged: (_) => setState(() {}),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: DropdownButtonFormField<String>(
+                        key: Key('rate_tier_unit_$idx'),
+                        // ignore: deprecated_member_use
+                        value: rate.unit,
+                        isExpanded: true,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF0F172A),
+                        ),
+                        decoration: InputDecoration(
+                          filled: true,
+                          fillColor: const Color(0xFFF8FAFC),
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 11,
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: const BorderSide(
+                              color: Color(0xFFE2E8F0),
+                              width: 1,
+                            ),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: const BorderSide(
+                              color: Color(0xFF0F172A),
+                              width: 1.5,
+                            ),
+                          ),
+                        ),
+                        icon: const Icon(
+                          Icons.keyboard_arrow_down_rounded,
+                          size: 18,
+                          color: Color(0xFF64748B),
+                        ),
+                        items: const [
+                          DropdownMenuItem(value: 'day', child: Text('Hari')),
+                          DropdownMenuItem(value: 'hour', child: Text('Jam')),
+                          DropdownMenuItem(value: 'week', child: Text('Minggu')),
+                          DropdownMenuItem(value: 'month', child: Text('Bulan')),
+                        ],
+                        onChanged: (val) {
+                          if (val != null) setState(() => rate.unit = val);
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                flex: 6,
+                child: TextField(
+                  key: Key('rate_tier_price_$idx'),
+                  controller: rate.priceController,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13.5,
+                    color: Color(0xFF0F172A),
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                  decoration: InputDecoration(
+                    prefixIcon: const Padding(
+                      padding: EdgeInsets.only(left: 12, right: 6),
+                      child: Text(
+                        'Rp',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF64748B),
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                    prefixIconConstraints: const BoxConstraints(
+                      minWidth: 0,
+                      minHeight: 0,
+                    ),
+                    hintText: '200000',
+                    hintStyle: const TextStyle(
+                      fontSize: 13,
+                      color: Color(0xFF94A3B8),
+                      fontWeight: FontWeight.normal,
+                    ),
+                    filled: true,
+                    fillColor: const Color(0xFFF8FAFC),
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 12,
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: const BorderSide(
+                        color: Color(0xFFE2E8F0),
+                        width: 1,
+                      ),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: const BorderSide(
+                        color: Color(0xFF0F172A),
+                        width: 1.5,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              if (_rates.length > 1) ...[
+                const SizedBox(width: 4),
+                SizedBox(
+                  width: 32,
+                  height: 36,
+                  child: IconButton(
+                    key: Key('rate_tier_delete_$idx'),
+                    tooltip: 'Hapus Paket',
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(),
+                    onPressed: () => _removeRateRow(idx),
+                    icon: const Icon(
+                      Icons.delete_outline_rounded,
+                      size: 18,
+                      color: Color(0xFF94A3B8),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        );
+      }),
+      const SizedBox(height: 4),
+      if (!isWide) ...[
+        const Text(
+          'Pintasan Tambah Cepat Paket Populer:',
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: Color(0xFF1E293B),
+          ),
+        ),
+        const SizedBox(height: 8),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              _buildPresetChip('1 Hari', 'day', 1),
+              _buildPresetChip('3 Hari', 'day', 3),
+              _buildPresetChip('1 Minggu', 'week', 1),
+              _buildPresetChip('1 Bulan', 'month', 1),
+              _buildPresetChip('12 Jam', 'hour', 12),
+              _buildPresetChip('6 Jam', 'hour', 6),
+            ],
+          ),
+        ),
+      ] else
+        Wrap(
+          spacing: 0,
+          runSpacing: 6,
+          children: [
+            _buildPresetChip('1 Hari', 'day', 1),
+            _buildPresetChip('3 Hari', 'day', 3),
+            _buildPresetChip('1 Minggu', 'week', 1),
+            _buildPresetChip('1 Bulan', 'month', 1),
+            _buildPresetChip('12 Jam', 'hour', 12),
+            _buildPresetChip('6 Jam', 'hour', 6),
+          ],
+        ),
+      const SizedBox(height: 14),
+      OutlinedButton.icon(
+        style: OutlinedButton.styleFrom(
+          foregroundColor:
+              isWide ? const Color(0xFF1D4ED8) : const Color(0xFF0F172A),
+          backgroundColor: isWide ? AppColors.accentSoft : Colors.white,
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          side: BorderSide(
+            color: isWide ? AppColors.accentBorder : const Color(0xFF0F172A),
+            width: isWide ? 1 : 1.5,
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+        icon: const Icon(Icons.add_circle_outline_rounded, size: 18),
+        label: const Text(
+          '+ Tambah Paket Tarif Baru (Kustom)',
+          style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+        ),
+        onPressed: _addRateRow,
+      ),
+      const SizedBox(height: 20),
+      Builder(
+        builder: (context) {
+          final biz = ref.watch(businessProvider).activeBusiness;
+          final defaultType = biz?['late_fee_default_type']?.toString() ?? 'fixed';
+          final defaultBizRate = double.tryParse(
+                (biz?['late_fee_default_rate'] ??
+                        biz?['default_hourly_late_fee'])
+                    ?.toString() ??
+                    '',
+              ) ??
+              0.0;
+          final storeDefaultSuffix = defaultBizRate > 0
+              ? (defaultType == 'percent_daily'
+                  ? ' (Default toko: ${defaultBizRate % 1 == 0 ? defaultBizRate.toInt() : defaultBizRate}% tarif harian/jam)'
+                  : ' (Default toko: ${CurrencyFormatter.format(defaultBizRate)}/jam)')
+              : '';
+          final helperText =
+              'Berlaku untuk semua paket sewa model ini. Kosongkan untuk memakai tarif default toko.$storeDefaultSuffix';
+
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Flexible(
+                    child: Text(
+                      'Denda Keterlambatan / Jam',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF0F172A),
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  SizedBox(width: 6),
+                  Text(
+                    'Opsional',
+                    style: TextStyle(fontSize: 11.5, color: Color(0xFF94A3B8)),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              TextField(
+                key: const Key('model_hourly_late_fee_input'),
+                controller: _hourlyLateFeeController,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                style: const TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF0F172A),
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
+                decoration: InputDecoration(
+                  hintText: defaultBizRate > 0
+                      ? defaultBizRate.toInt().toString()
+                      : 'Misal: 25000',
+                  hintStyle: const TextStyle(
+                    fontSize: 13,
+                    color: Color(0xFF94A3B8),
+                    fontWeight: FontWeight.normal,
+                  ),
+                  filled: true,
+                  fillColor: const Color(0xFFF8FAFC),
+                  isDense: true,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: const BorderSide(
+                      color: Color(0xFFE2E8F0),
+                      width: 1,
+                    ),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: const BorderSide(
+                      color: Color(0xFF0F172A),
+                      width: 1.5,
+                    ),
+                  ),
+                  prefixIcon: const Padding(
+                    padding: EdgeInsets.only(left: 14, right: 8),
+                    child: Text(
+                      'Rp',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF64748B),
+                        fontSize: 13,
+                      ),
+                    ),
+                  ),
+                  prefixIconConstraints: const BoxConstraints(
+                    minWidth: 0,
+                    minHeight: 0,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                helperText,
+                key: const Key('model_hourly_late_fee_helper'),
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: Color(0xFF64748B),
+                  height: 1.35,
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    ];
+  }
+
+  Widget _buildSubmitErrorBanner() {
+    if (_submitError == null) return const SizedBox.shrink();
+    return Container(
+      key: const Key('add_product_inline_error_banner'),
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: AppColors.dangerLight,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.danger.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(
+            Icons.error_outline_rounded,
+            size: 16,
+            color: AppColors.danger,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              _submitError!,
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: AppColors.danger,
+                height: 1.35,
+              ),
+            ),
+          ),
+          InkWell(
+            onTap: () => setState(() => _submitError = null),
+            child: const Padding(
+              padding: EdgeInsets.only(left: 6),
+              child: Icon(
+                Icons.close_rounded,
+                size: 16,
+                color: AppColors.danger,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSubmitButton() {
+    return SizedBox(
+      height: 48,
+      child: ElevatedButton(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: const Color(0xFF0F172A),
+          foregroundColor: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+          elevation: 0,
+        ),
+        onPressed: _isLoading ? null : _submitProduct,
+        child: _isLoading
+            ? const SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(
+                  color: Colors.white,
+                  strokeWidth: 2,
+                ),
+              )
+            : Text(
+                _isEditing
+                    ? 'Simpan Perubahan Katalog'
+                    : 'Simpan Produk & Tarif ke Katalog',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w600,
+                  fontSize: 14,
+                ),
+              ),
+      ),
+    );
+  }
+
+  Widget _buildTabletSummaryCard(List<dynamic> cats) {
+    final selectedCat = cats.whereType<Map>().where(
+      (c) => c['id'] == _selectedCategoryId,
+    ).firstOrNull;
+    final categoryLabel = selectedCat?['name']?.toString().trim() ?? 'Kategori';
+
+    return Container(
+      key: const Key('add_product_tablet_summary_card'),
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.hairlineBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ListenableBuilder(
+            listenable: Listenable.merge([_nameController, _brandController]),
+            builder: (context, _) {
+              final modelName = _nameController.text.trim();
+              final brandName = _brandController.text.trim();
+              return Column(
+                children: [
+                  _buildSummaryRow(
+                    'Model',
+                    modelName.isNotEmpty ? modelName : 'Model Baru',
+                  ),
+                  const SizedBox(height: 12),
+                  _buildSummaryRow(
+                    'Kategori & Brand',
+                    '$categoryLabel • ${brandName.isNotEmpty ? brandName : 'Umum'}',
+                  ),
+                  const SizedBox(height: 12),
+                  _buildSummaryRow(
+                    'Paket Tarif Aktif',
+                    '${_rates.length} paket',
+                    tabular: true,
+                  ),
+                ],
+              );
+            },
+          ),
+          const SizedBox(height: 16),
+          _buildSubmitErrorBanner(),
+          _buildSubmitButton(),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSummaryRow(String label, String value, {bool tabular = false}) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(fontSize: 13, color: AppColors.inkMuted),
+        ),
+        const SizedBox(width: 12),
+        Flexible(
+          child: Text(
+            value,
+            textAlign: TextAlign.right,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: AppColors.inkPrimary,
+              fontFeatures: tabular ? const [FontFeature.tabularFigures()] : null,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final categoriesAsync = ref.watch(categoriesProvider);
@@ -948,1058 +2105,408 @@ class _AddProductSheetState extends ConsumerState<AddProductSheet> {
     final isStorageApplicable = _isStorageRelevant(cats);
     final isFrpApplicable = _isFrpRelevant(cats);
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final isWide = context.isWide;
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final viewportHeight = constraints.hasBoundedHeight
-            ? constraints.maxHeight
-            : MediaQuery.sizeOf(context).height;
-        return Container(
-          height: viewportHeight,
-          color: Colors.white,
-          child: Form(
-            key: _formKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Full-Screen Clean Header with Drag Handle & Circular Close Button
-                Container(
-                  padding: const EdgeInsets.fromLTRB(20, 10, 16, 14),
-                  decoration: const BoxDecoration(
-                    color: Colors.white,
-                    border: Border(bottom: BorderSide(color: Color(0xFFF1F5F9), width: 1)),
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Center(
-                        child: Container(
-                          width: 36,
-                          height: 4,
-                          margin: const EdgeInsets.only(bottom: 12),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFCBD5E1),
-                            borderRadius: BorderRadius.circular(2),
-                          ),
-                        ),
-                      ),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  _isEditing ? 'Edit Model & Tarif Sewa' : 'Tambah Model & Tarif Sewa',
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: 18,
-                                    color: Color(0xFF0F172A),
-                                    letterSpacing: -0.3,
-                                  ),
-                                ),
-                                const SizedBox(height: 3),
-                                Text(
-                                  _isEditing
-                                      ? 'Perbarui informasi katalog & konfigurasi paket harga'
-                                      : 'Katalog produk baru & konfigurasi paket harga sewa',
-                                  style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          InkWell(
-                            key: const Key('add_product_sheet_close_button'),
-                            onTap: () => Navigator.pop(context),
-                            borderRadius: BorderRadius.circular(16),
-                            child: Container(
-                              width: 32,
-                              height: 32,
-                              decoration: const BoxDecoration(
-                                color: Color(0xFFF1F5F9),
-                                shape: BoxShape.circle,
-                              ),
-                              child: const Icon(
-                                Icons.close_rounded,
-                                size: 18,
-                                color: Color(0xFF475569),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-
-            // Scrollable Form Body
-            Expanded(
-              child: Container(
-                color: Colors.white,
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
+    final body = isWide
+        ? SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(28, 24, 28, bottomInset + 48),
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1040),
+                child: Form(
+                  key: _formKey,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      // SECTION 1: IDENTITAS UNIT
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text(
-                            '1. IDENTITAS UNIT',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 0.8,
-                              color: Color(0xFF94A3B8),
-                            ),
+                      // Stitch Contextual Page Header
+                      Container(
+                        key: const Key('add_product_tablet_header'),
+                        padding: const EdgeInsets.only(bottom: 20),
+                        margin: const EdgeInsets.only(bottom: 24),
+                        decoration: const BoxDecoration(
+                          border: Border(
+                            bottom: BorderSide(color: Color(0xFFF1F5F9)),
                           ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFFFF1F2),
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: const Text(
-                              '* Wajib diisi',
-                              style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w700,
-                                color: Color(0xFFF43F5E),
+                        ),
+                        child: Row(
+                          children: [
+                            InkWell(
+                              key: const Key('add_product_sheet_close_button'),
+                              onTap: () => Navigator.pop(context),
+                              borderRadius: BorderRadius.circular(12),
+                              child: Container(
+                                width: 40,
+                                height: 40,
+                                decoration: BoxDecoration(
+                                  color: AppColors.canvas,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: AppColors.hairlineBorder,
+                                  ),
+                                ),
+                                child: const Icon(
+                                  Icons.arrow_back_rounded,
+                                  size: 18,
+                                  color: AppColors.inkPrimary,
+                                ),
                               ),
                             ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-
-                      if (needsBranchPicker) ...[
-                        BranchTargetDropdown(
-                          dropdownKey: const Key('add_product_branch_dropdown'),
-                          label: 'Cabang Tujuan *',
-                          hintText: 'Pilih Cabang Tujuan...',
-                          branches: branches,
-                          selectedBranchId: _selectedBranchId,
-                          onChanged: (val) => setState(() {
-                            _selectedBranchId = val;
-                            _submitError = null;
-                          }),
-                          validator: (val) => val == null
-                              ? 'Pilih cabang tujuan terlebih dahulu.'
-                              : null,
-                        ),
-                        const SizedBox(height: 12),
-                      ],
-
-                      // Kategori Perangkat
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Expanded(
-                            child: Text(
-                              'Kategori Perangkat *',
-                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF1E293B)),
-                            ),
-                          ),
-                          InkWell(
-                            onTap: _showQuickAddCategoryDialog,
-                            borderRadius: BorderRadius.circular(6),
-                            child: const Padding(
-                              padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Icon(Icons.add_rounded, size: 15, color: Color(0xFF2563EB)),
-                                  SizedBox(width: 3),
                                   Text(
-                                    'Kategori Baru',
-                                    style: TextStyle(
-                                      fontSize: 12,
+                                    _isEditing
+                                        ? 'Edit Model & Tarif Sewa'
+                                        : 'Tambah Model & Tarif Sewa',
+                                    style: const TextStyle(
+                                      fontSize: 22,
                                       fontWeight: FontWeight.w700,
-                                      color: Color(0xFF2563EB),
+                                      color: AppColors.inkPrimary,
+                                      letterSpacing: -0.4,
                                     ),
                                   ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      categoriesAsync.when(
-                        loading: () => const LinearProgressIndicator(),
-                        error: (e, _) => Text('Gagal memuat kategori: $e', style: const TextStyle(color: AppColors.danger, fontSize: 12)),
-                        data: (cats) {
-                          return DropdownButtonFormField<int>(
-                            // ignore: deprecated_member_use
-                            value: cats.any((c) => c['id'] == _selectedCategoryId) ? _selectedCategoryId : null,
-                            isExpanded: true,
-                            decoration: _inputDecoration(),
-                            hint: const Text(
-                              'Pilih Kategori (Elektronik, Kamera, Alat, Kendaraan, Tenda...)',
-                              style: TextStyle(fontSize: 13, color: Color(0xFF94A3B8)),
-                            ),
-                            icon: const Icon(Icons.keyboard_arrow_down_rounded, color: Color(0xFF64748B)),
-                            items: cats.map((c) {
-                              return DropdownMenuItem<int>(
-                                value: c['id'] as int,
-                                child: Text(c['name'] ?? '', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF1E293B))),
-                              );
-                            }).toList(),
-                            onChanged: (val) {
-                              setState(() {
-                                _selectedCategoryId = val;
-                                if (val != null) {
-                                  final selected = cats.firstWhere((x) => x['id'] == val, orElse: () => {});
-                                  final slug = (selected['slug'] ?? '').toString().toLowerCase();
-                                  final name = (selected['name'] ?? '').toString().toLowerCase();
-                                  final combined = '$slug $name';
-                                  if (combined.contains('phone') || combined.contains('tablet') || combined.contains('ipad') || combined.contains('iphone')) {
-                                    _requiresFrpCheck = true;
-                                  } else if (!_isEditing) {
-                                    _requiresFrpCheck = false;
-                                  }
-                                }
-                              });
-                            },
-                            validator: (v) => v == null ? 'Kategori wajib dipilih' : null,
-                          );
-                        },
-                      ),
-                      const SizedBox(height: 12),
-
-                      // Merk / Brand
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Merk / Brand *',
-                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF1E293B)),
-                          ),
-                          const SizedBox(height: 6),
-                          TextFormField(
-                            controller: _brandController,
-                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF1E293B)),
-                            decoration: _inputDecoration(hintText: 'Misal: Sony, Apple, Bosch, Honda, Yamaha'),
-                            validator: (v) => (v == null || v.trim().isEmpty) ? 'Wajib diisi' : null,
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-
-                      // Nama Model
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Jenis / Model Barang *',
-                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF1E293B)),
-                          ),
-                          const SizedBox(height: 6),
-                          TextFormField(
-                            controller: _nameController,
-                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF1E293B)),
-                            decoration: _inputDecoration(hintText: 'Contoh: Kamera Sony A7 III, Motor Vario, atau Tenda Camping'),
-                            validator: (v) => (v == null || v.trim().isEmpty) ? 'Nama model wajib' : null,
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-
-                      // Foto Model Perangkat (Opsional)
-                      _buildModelPhotoPicker(),
-                      const SizedBox(height: 12),
-
-                      // Warna & Kapasitas / RAM (Category-Adaptive)
-                      if (isStorageApplicable) ...[
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text(
-                                    'Warna (Opsional)',
-                                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF334155)),
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  const SizedBox(height: 6),
-                                  TextField(
-                                    controller: _colorController,
-                                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF1E293B)),
-                                    decoration: _inputDecoration(hintText: 'Hitam / Silver / Merah'),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text(
-                                    'Kapasitas / RAM (Opsional)',
-                                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF334155)),
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  const SizedBox(height: 6),
-                                  TextField(
-                                    controller: _storageController,
-                                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF1E293B)),
-                                    decoration: _inputDecoration(hintText: '512GB / 16GB RAM'),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ] else ...[
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'Warna (Opsional)',
-                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF334155)),
-                            ),
-                            const SizedBox(height: 6),
-                            TextField(
-                              controller: _colorController,
-                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF1E293B)),
-                              decoration: _inputDecoration(hintText: 'Hitam / Silver / Merah / Hijau'),
-                            ),
-                          ],
-                        ),
-                      ],
-                      const SizedBox(height: 12),
-
-                      // Deskripsi Singkat & Spesifikasi
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Deskripsi Singkat & Spesifikasi',
-                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF334155)),
-                          ),
-                          const SizedBox(height: 6),
-                          TextField(
-                            controller: _descriptionController,
-                            maxLines: 2,
-                            style: const TextStyle(fontSize: 13, color: Color(0xFF1E293B)),
-                            decoration: _inputDecoration(
-                              hintText: 'Spesifikasi ringkas, dimensi, kapasitas beban, input/output...',
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-
-                      // Kelengkapan Standar Bawaan
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Kelengkapan Standar Bawaan',
-                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF334155)),
-                          ),
-                          const SizedBox(height: 2),
-                          const Text(
-                            'Pisahkan dengan koma: Tas, Kabel, Helm, atau Kelengkapan Standar',
-                            style: TextStyle(fontSize: 11, color: Color(0xFF94A3B8), fontStyle: FontStyle.italic),
-                          ),
-                          const SizedBox(height: 6),
-                          TextField(
-                            controller: _accessoriesController,
-                            style: const TextStyle(fontSize: 13, color: Color(0xFF1E293B)),
-                            decoration: _inputDecoration(
-                              hintText: 'Contoh: Tas, Kabel, Helm, atau Kelengkapan Standar',
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 20),
-
-                      // SECTION 2: PROTEKSI & TIPE UNIT
-                      const Text(
-                        '2. PROTEKSI & TIPE UNIT',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.8,
-                          color: Color(0xFF94A3B8),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-
-                      // Toggle 1: Serial Number Fisik (Adaptive)
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: const Color(0xFFE2E8F0)),
-                          boxShadow: const [
-                            BoxShadow(color: Color(0x06000000), blurRadius: 4, offset: Offset(0, 1)),
-                          ],
-                        ),
-                        child: Row(
-                          children: [
-                            const Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
+                                  const SizedBox(height: 2),
                                   Text(
-                                    'Memiliki Serial Number Fisik (SN)',
-                                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
-                                  ),
-                                  SizedBox(height: 3),
-                                  Text(
-                                    'Nonaktifkan jika barang disewakan tanpa identitas serial unik per unit (misal: kabel, tenda, perlengkapan panggung).',
-                                    style: TextStyle(fontSize: 11, color: Color(0xFF64748B), height: 1.3),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Switch(
-                              value: _hasSerialNumber,
-                              activeThumbColor: Colors.white,
-                              activeTrackColor: const Color(0xFF0F172A),
-                              inactiveThumbColor: Colors.white,
-                              inactiveTrackColor: const Color(0xFFE2E8F0),
-                              onChanged: (val) => setState(() => _hasSerialNumber = val),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-
-                      // Toggle 2: Wajib Cek Akun (iCloud / FRP) (Adaptive - Phone/Smart only)
-                      if (isFrpApplicable) ...[
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: const Color(0xFFE2E8F0)),
-                            boxShadow: const [
-                              BoxShadow(color: Color(0x06000000), blurRadius: 4, offset: Offset(0, 1)),
-                            ],
-                          ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        const Flexible(
-                                          child: Text(
-                                            'Wajib Cek Akun (iCloud / FRP)',
-                                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 6),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-                                          decoration: BoxDecoration(
-                                            color: const Color(0xFFFEF3C7),
-                                            borderRadius: BorderRadius.circular(4),
-                                          ),
-                                          child: const Text(
-                                            'Penting',
-                                            style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Color(0xFF92400E)),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 3),
-                                    const Text(
-                                      'Wajibkan kasir verifikasi pelepasan akun iCloud/Google saat unit dikembalikan.',
-                                      style: TextStyle(fontSize: 11, color: Color(0xFF64748B), height: 1.3),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Switch(
-                                value: _requiresFrpCheck,
-                                activeThumbColor: Colors.white,
-                                activeTrackColor: const Color(0xFF0F172A),
-                                inactiveThumbColor: Colors.white,
-                                inactiveTrackColor: const Color(0xFFE2E8F0),
-                                onChanged: (val) => setState(() => _requiresFrpCheck = val),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                      ],
-
-                      // Toggle 3: Tandai sebagai Aksesoris Tambahan
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: const Color(0xFFE2E8F0)),
-                          boxShadow: const [
-                            BoxShadow(color: Color(0x06000000), blurRadius: 4, offset: Offset(0, 1)),
-                          ],
-                        ),
-                        child: Row(
-                          children: [
-                            const Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Tandai sebagai Aksesoris Tambahan',
-                                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
-                                  ),
-                                  SizedBox(height: 3),
-                                  Text(
-                                    'Power bank, tripod, charger, dll. yang dapat disewa berdampingan dengan unit utama.',
-                                    style: TextStyle(fontSize: 11, color: Color(0xFF64748B), height: 1.3),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Switch(
-                              value: _isAddon,
-                              activeThumbColor: Colors.white,
-                              activeTrackColor: const Color(0xFF0F172A),
-                              inactiveThumbColor: Colors.white,
-                              inactiveTrackColor: const Color(0xFFE2E8F0),
-                              onChanged: (val) => setState(() => _isAddon = val),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-
-                      // SECTION 3: PAKET TARIF SEWA *
-                      const Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Padding(
-                            padding: EdgeInsets.only(top: 1),
-                            child: Icon(Icons.sell_outlined, size: 20, color: Color(0xFF0F172A)),
-                          ),
-                          SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Paket Tarif Sewa *',
-                                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
-                                ),
-                                SizedBox(height: 2),
-                                Text(
-                                  'Tentukan harga sewa per jam, hari, minggu, atau bulan. Minimal 1 paket wajib aktif.',
-                                  style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 14),
-
-                      // Column headers for aligned single-row rate tiers
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8, left: 2, right: 2),
-                        child: Row(
-                          children: [
-                            const Expanded(
-                              flex: 6,
-                              child: Text(
-                                'Paket / Durasi',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: Color(0xFF475569),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            const Expanded(
-                              flex: 6,
-                              child: Text(
-                                'Harga Sewa (Rp)',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: Color(0xFF475569),
-                                ),
-                              ),
-                            ),
-                            if (_rates.length > 1) const SizedBox(width: 36),
-                          ],
-                        ),
-                      ),
-
-                      // Streamlined single-row rate tiers (Airy Minimalist — no per-tier late fee)
-                      ..._rates.asMap().entries.map((entry) {
-                        final idx = entry.key;
-                        final rate = entry.value;
-
-                        return Padding(
-                          key: Key('rate_tier_row_$idx'),
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.center,
-                            children: [
-                              // Paket / Durasi (Value + Unit)
-                              Expanded(
-                                flex: 6,
-                                child: Row(
-                                  children: [
-                                    SizedBox(
-                                      width: 52,
-                                      child: TextField(
-                                        key: Key('rate_tier_duration_$idx'),
-                                        controller: rate.valueController,
-                                        keyboardType: TextInputType.number,
-                                        textAlign: TextAlign.center,
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w600,
-                                          fontSize: 13.5,
-                                          color: Color(0xFF0F172A),
-                                          fontFeatures: [FontFeature.tabularFigures()],
-                                        ),
-                                        decoration: InputDecoration(
-                                          hintText: '1',
-                                          hintStyle: const TextStyle(
-                                            color: Color(0xFF94A3B8),
-                                            fontWeight: FontWeight.normal,
-                                          ),
-                                          filled: true,
-                                          fillColor: const Color(0xFFF8FAFC),
-                                          isDense: true,
-                                          contentPadding: const EdgeInsets.symmetric(
-                                            horizontal: 6,
-                                            vertical: 12,
-                                          ),
-                                          enabledBorder: OutlineInputBorder(
-                                            borderRadius: BorderRadius.circular(12),
-                                            borderSide: const BorderSide(
-                                              color: Color(0xFFE2E8F0),
-                                              width: 1,
-                                            ),
-                                          ),
-                                          focusedBorder: OutlineInputBorder(
-                                            borderRadius: BorderRadius.circular(12),
-                                            borderSide: const BorderSide(
-                                              color: Color(0xFF0F172A),
-                                              width: 1.5,
-                                            ),
-                                          ),
-                                        ),
-                                        onChanged: (_) => setState(() {}),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Expanded(
-                                      child: DropdownButtonFormField<String>(
-                                        key: Key('rate_tier_unit_$idx'),
-                                        // ignore: deprecated_member_use
-                                        value: rate.unit,
-                                        isExpanded: true,
-                                        style: const TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w600,
-                                          color: Color(0xFF0F172A),
-                                        ),
-                                        decoration: InputDecoration(
-                                          filled: true,
-                                          fillColor: const Color(0xFFF8FAFC),
-                                          isDense: true,
-                                          contentPadding: const EdgeInsets.symmetric(
-                                            horizontal: 10,
-                                            vertical: 11,
-                                          ),
-                                          enabledBorder: OutlineInputBorder(
-                                            borderRadius: BorderRadius.circular(12),
-                                            borderSide: const BorderSide(
-                                              color: Color(0xFFE2E8F0),
-                                              width: 1,
-                                            ),
-                                          ),
-                                          focusedBorder: OutlineInputBorder(
-                                            borderRadius: BorderRadius.circular(12),
-                                            borderSide: const BorderSide(
-                                              color: Color(0xFF0F172A),
-                                              width: 1.5,
-                                            ),
-                                          ),
-                                        ),
-                                        icon: const Icon(
-                                          Icons.keyboard_arrow_down_rounded,
-                                          size: 18,
-                                          color: Color(0xFF64748B),
-                                        ),
-                                        items: const [
-                                          DropdownMenuItem(value: 'day', child: Text('Hari')),
-                                          DropdownMenuItem(value: 'hour', child: Text('Jam')),
-                                          DropdownMenuItem(value: 'week', child: Text('Minggu')),
-                                          DropdownMenuItem(value: 'month', child: Text('Bulan')),
-                                        ],
-                                        onChanged: (val) {
-                                          if (val != null) setState(() => rate.unit = val);
-                                        },
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-
-                              // Harga Sewa (Rp)
-                              Expanded(
-                                flex: 6,
-                                child: TextField(
-                                  key: Key('rate_tier_price_$idx'),
-                                  controller: rate.priceController,
-                                  keyboardType: TextInputType.number,
-                                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 13.5,
-                                    color: Color(0xFF0F172A),
-                                    fontFeatures: [FontFeature.tabularFigures()],
-                                  ),
-                                  decoration: InputDecoration(
-                                    prefixIcon: const Padding(
-                                      padding: EdgeInsets.only(left: 12, right: 6),
-                                      child: Text(
-                                        'Rp',
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.w700,
-                                          color: Color(0xFF64748B),
-                                          fontSize: 13,
-                                        ),
-                                      ),
-                                    ),
-                                    prefixIconConstraints: const BoxConstraints(
-                                      minWidth: 0,
-                                      minHeight: 0,
-                                    ),
-                                    hintText: '200000',
-                                    hintStyle: const TextStyle(
+                                    _isEditing
+                                        ? 'Perbarui informasi katalog & konfigurasi paket harga sewa.'
+                                        : 'Buat model barang baru beserta paket tarif sewa untuk katalog Inventaris.',
+                                    style: const TextStyle(
                                       fontSize: 13,
-                                      color: Color(0xFF94A3B8),
-                                      fontWeight: FontWeight.normal,
-                                    ),
-                                    filled: true,
-                                    fillColor: const Color(0xFFF8FAFC),
-                                    isDense: true,
-                                    contentPadding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 12,
-                                    ),
-                                    enabledBorder: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(12),
-                                      borderSide: const BorderSide(
-                                        color: Color(0xFFE2E8F0),
-                                        width: 1,
-                                      ),
-                                    ),
-                                    focusedBorder: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(12),
-                                      borderSide: const BorderSide(
-                                        color: Color(0xFF0F172A),
-                                        width: 1.5,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-
-                              // Subtle delete button when > 1 tier
-                              if (_rates.length > 1) ...[
-                                const SizedBox(width: 4),
-                                SizedBox(
-                                  width: 32,
-                                  height: 36,
-                                  child: IconButton(
-                                    key: Key('rate_tier_delete_$idx'),
-                                    tooltip: 'Hapus Paket',
-                                    padding: EdgeInsets.zero,
-                                    constraints: const BoxConstraints(),
-                                    onPressed: () => _removeRateRow(idx),
-                                    icon: const Icon(
-                                      Icons.delete_outline_rounded,
-                                      size: 18,
-                                      color: Color(0xFF94A3B8),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                        );
-                      }),
-
-                      // Quick presets section
-                      const SizedBox(height: 4),
-                      const Text(
-                        'Pintasan Tambah Cepat Paket Populer:',
-                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF1E293B)),
-                      ),
-                      const SizedBox(height: 8),
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: [
-                            _buildPresetChip('1 Hari', 'day', 1),
-                            _buildPresetChip('3 Hari', 'day', 3),
-                            _buildPresetChip('1 Minggu', 'week', 1),
-                            _buildPresetChip('1 Bulan', 'month', 1),
-                            _buildPresetChip('12 Jam', 'hour', 12),
-                            _buildPresetChip('6 Jam', 'hour', 6),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-
-                      // Prominent UX-Friendly Add Button
-                      OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: const Color(0xFF0F172A),
-                          backgroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          side: const BorderSide(color: Color(0xFF0F172A), width: 1.5),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                        ),
-                        icon: const Icon(Icons.add_circle_outline_rounded, size: 18),
-                        label: const Text(
-                          '+ Tambah Paket Tarif Baru (Kustom)',
-                          style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
-                        ),
-                        onPressed: _addRateRow,
-                      ),
-                      const SizedBox(height: 20),
-
-                      // Single model-level Denda Keterlambatan / Jam (below Paket Tarif Sewa)
-                      Builder(
-                        builder: (context) {
-                          final biz = ref.watch(businessProvider).activeBusiness;
-                          final defaultType =
-                              biz?['late_fee_default_type']?.toString() ?? 'fixed';
-                          final defaultBizRate = double.tryParse(
-                                (biz?['late_fee_default_rate'] ??
-                                        biz?['default_hourly_late_fee'])
-                                    ?.toString() ??
-                                    '',
-                              ) ??
-                              0.0;
-                          final storeDefaultSuffix = defaultBizRate > 0
-                              ? (defaultType == 'percent_daily'
-                                  ? ' (Default toko: ${defaultBizRate % 1 == 0 ? defaultBizRate.toInt() : defaultBizRate}% tarif harian/jam)'
-                                  : ' (Default toko: ${CurrencyFormatter.format(defaultBizRate)}/jam)')
-                              : '';
-                          final helperText =
-                              'Berlaku untuk semua paket sewa model ini. Kosongkan untuk memakai tarif default toko.$storeDefaultSuffix';
-
-                          return Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Flexible(
-                                    child: Text(
-                                      'Denda Keterlambatan / Jam',
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w700,
-                                        color: Color(0xFF0F172A),
-                                      ),
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                  SizedBox(width: 6),
-                                  Text(
-                                    'Opsional',
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      color: Color(0xFF94A3B8),
+                                      color: AppColors.inkMuted,
                                     ),
                                   ),
                                 ],
                               ),
-                              const SizedBox(height: 6),
-                              TextField(
-                                key: const Key('model_hourly_late_fee_input'),
-                                controller: _hourlyLateFeeController,
-                                keyboardType: TextInputType.number,
-                                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                                style: const TextStyle(
+                            ),
+                            const SizedBox(width: 16),
+                            OutlinedButton(
+                              key: const Key(
+                                'add_product_tablet_cancel_button',
+                              ),
+                              onPressed: () => Navigator.pop(context),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: AppColors.inkSecondary,
+                                backgroundColor: AppColors.canvas,
+                                minimumSize: const Size(0, 42),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 18,
+                                ),
+                                side: const BorderSide(
+                                  color: AppColors.hairlineBorder,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              child: const Text(
+                                'Batal',
+                                style: TextStyle(
                                   fontSize: 13.5,
                                   fontWeight: FontWeight.w600,
-                                  color: Color(0xFF0F172A),
-                                  fontFeatures: [FontFeature.tabularFigures()],
                                 ),
-                                decoration: InputDecoration(
-                                  hintText: defaultBizRate > 0
-                                      ? defaultBizRate.toInt().toString()
-                                      : 'Misal: 25000',
-                                  hintStyle: const TextStyle(
-                                    fontSize: 13,
-                                    color: Color(0xFF94A3B8),
-                                    fontWeight: FontWeight.normal,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      // Stitch 2-Column Full-Page Form Grid (1.25fr : 1fr)
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            flex: 5,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                _buildSectionCard(
+                                  key: const Key(
+                                    'add_product_tablet_info_card',
                                   ),
-                                  filled: true,
-                                  fillColor: const Color(0xFFF8FAFC),
-                                  isDense: true,
-                                  contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                    vertical: 12,
-                                  ),
-                                  enabledBorder: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                    borderSide: const BorderSide(
-                                      color: Color(0xFFE2E8F0),
-                                      width: 1,
+                                  kicker: '1. INFORMASI DASAR',
+                                  trailing: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 3,
                                     ),
-                                  ),
-                                  focusedBorder: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                    borderSide: const BorderSide(
-                                      color: Color(0xFF0F172A),
-                                      width: 1.5,
+                                    decoration: BoxDecoration(
+                                      color: AppColors.accentSoft,
+                                      borderRadius: BorderRadius.circular(999),
+                                      border: Border.all(
+                                        color: AppColors.accentBorder,
+                                      ),
                                     ),
-                                  ),
-                                  prefixIcon: const Padding(
-                                    padding: EdgeInsets.only(left: 14, right: 8),
-                                    child: Text(
-                                      'Rp',
+                                    child: const Text(
+                                      'Wajib Diisi',
                                       style: TextStyle(
-                                        fontWeight: FontWeight.w700,
-                                        color: Color(0xFF64748B),
-                                        fontSize: 13,
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: Color(0xFF1D4ED8),
                                       ),
                                     ),
                                   ),
-                                  prefixIconConstraints: const BoxConstraints(
-                                    minWidth: 0,
-                                    minHeight: 0,
+                                  children: _buildIdentityFields(
+                                    isWide: true,
+                                    needsBranchPicker: needsBranchPicker,
+                                    branches: branches,
+                                    categoriesAsync: categoriesAsync,
+                                    isStorageApplicable: isStorageApplicable,
                                   ),
                                 ),
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                helperText,
-                                key: const Key('model_hourly_late_fee_helper'),
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  color: Color(0xFF64748B),
-                                  height: 1.35,
+                                const SizedBox(height: 20),
+                                _buildSectionCard(
+                                  key: const Key(
+                                    'add_product_tablet_protection_card',
+                                  ),
+                                  kicker: '2. PROTEKSI & TIPE UNIT',
+                                  children: _buildProtectionToggles(
+                                    isWide: true,
+                                    isFrpApplicable: isFrpApplicable,
+                                  ),
                                 ),
-                              ),
-                            ],
-                          );
-                        },
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 20),
+                          Expanded(
+                            flex: 4,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                _buildSectionCard(
+                                  key: const Key(
+                                    'add_product_tablet_rates_card',
+                                  ),
+                                  kicker: '3. PAKET TARIF SEWA *',
+                                  children: _buildRatesAndLateFee(isWide: true),
+                                ),
+                                const SizedBox(height: 20),
+                                _buildTabletSummaryCard(cats),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
                 ),
               ),
             ),
-
-            // Sticky Footer Action Bar
-            Container(
-              padding: EdgeInsets.fromLTRB(20, 12, 20, bottomInset > 0 ? bottomInset + 12 : 16),
-              decoration: const BoxDecoration(
+          )
+        : LayoutBuilder(
+            builder: (context, constraints) {
+              final viewportHeight = constraints.hasBoundedHeight
+                  ? constraints.maxHeight
+                  : MediaQuery.sizeOf(context).height;
+              return Container(
+                height: viewportHeight,
                 color: Colors.white,
-                border: Border(top: BorderSide(color: Color(0xFFF1F5F9), width: 1)),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (_submitError != null) ...[
-                    Container(
-                      key: const Key('add_product_inline_error_banner'),
-                      margin: const EdgeInsets.only(bottom: 10),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.dangerLight,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: AppColors.danger.withValues(alpha: 0.35),
+                child: Form(
+                  key: _formKey,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // Full-Screen Clean Header with Drag Handle (mobile sheet) or Back Button (full page)
+                      Container(
+                        padding: EdgeInsets.fromLTRB(
+                          20,
+                          widget.isFullPage ? 14 : 10,
+                          16,
+                          14,
+                        ),
+                        decoration: const BoxDecoration(
+                          color: Colors.white,
+                          border: Border(
+                            bottom: BorderSide(
+                              color: Color(0xFFF1F5F9),
+                              width: 1,
+                            ),
+                          ),
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (!widget.isFullPage)
+                              Center(
+                                child: Container(
+                                  width: 36,
+                                  height: 4,
+                                  margin: const EdgeInsets.only(bottom: 12),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFCBD5E1),
+                                    borderRadius: BorderRadius.circular(2),
+                                  ),
+                                ),
+                              ),
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        _isEditing
+                                            ? 'Edit Model & Tarif Sewa'
+                                            : 'Tambah Model & Tarif Sewa',
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 18,
+                                          color: Color(0xFF0F172A),
+                                          letterSpacing: -0.3,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        _isEditing
+                                            ? 'Perbarui informasi katalog & konfigurasi paket harga'
+                                            : 'Katalog produk baru & konfigurasi paket harga sewa',
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          color: Color(0xFF64748B),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                InkWell(
+                                  key: const Key(
+                                    'add_product_sheet_close_button',
+                                  ),
+                                  onTap: () => Navigator.pop(context),
+                                  borderRadius: BorderRadius.circular(16),
+                                  child: Container(
+                                    width: 32,
+                                    height: 32,
+                                    decoration: const BoxDecoration(
+                                      color: Color(0xFFF1F5F9),
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: const Icon(
+                                      Icons.close_rounded,
+                                      size: 18,
+                                      color: Color(0xFF475569),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
                         ),
                       ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Icon(
-                            Icons.error_outline_rounded,
-                            size: 16,
-                            color: AppColors.danger,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              _submitError!,
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.danger,
-                                height: 1.35,
-                              ),
+                      Expanded(
+                        child: Container(
+                          color: Colors.white,
+                          child: SingleChildScrollView(
+                            padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    const Text(
+                                      '1. IDENTITAS UNIT',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w800,
+                                        letterSpacing: 0.8,
+                                        color: Color(0xFF94A3B8),
+                                      ),
+                                    ),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 7,
+                                        vertical: 2.5,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFFFF1F2),
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: const Text(
+                                        '* Wajib diisi',
+                                        style: TextStyle(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w700,
+                                          color: Color(0xFFF43F5E),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 12),
+                                ..._buildIdentityFields(
+                                  isWide: false,
+                                  needsBranchPicker: needsBranchPicker,
+                                  branches: branches,
+                                  categoriesAsync: categoriesAsync,
+                                  isStorageApplicable: isStorageApplicable,
+                                ),
+                                const SizedBox(height: 20),
+                                const Text(
+                                  '2. PROTEKSI & TIPE UNIT',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 0.8,
+                                    color: Color(0xFF94A3B8),
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                ..._buildProtectionToggles(
+                                  isWide: false,
+                                  isFrpApplicable: isFrpApplicable,
+                                ),
+                                const SizedBox(height: 20),
+                                ..._buildRatesAndLateFee(isWide: false),
+                              ],
                             ),
                           ),
-                          InkWell(
-                            onTap: () => setState(() => _submitError = null),
-                            child: const Padding(
-                              padding: EdgeInsets.only(left: 6),
-                              child: Icon(
-                                Icons.close_rounded,
-                                size: 16,
-                                color: AppColors.danger,
-                              ),
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
-                    ),
-                  ],
-                  SizedBox(
-                    height: 48,
-                    child: ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF0F172A),
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                        elevation: 0,
-                      ),
-                      onPressed: _isLoading ? null : _submitProduct,
-                      child: _isLoading
-                          ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                          : Text(
-                              _isEditing ? 'Simpan Perubahan Katalog' : 'Simpan Produk & Tarif ke Katalog',
-                              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+                      Container(
+                        padding: EdgeInsets.fromLTRB(
+                          20,
+                          12,
+                          20,
+                          bottomInset > 0 ? bottomInset + 12 : 16,
+                        ),
+                        decoration: const BoxDecoration(
+                          color: Colors.white,
+                          border: Border(
+                            top: BorderSide(
+                              color: Color(0xFFF1F5F9),
+                              width: 1,
                             ),
-                    ),
+                          ),
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _buildSubmitErrorBanner(),
+                            _buildSubmitButton(),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-            ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
+                ),
+              );
+            },
+          );
+
+    if (widget.isFullPage) {
+      return Scaffold(
+        backgroundColor: AppColors.canvas,
+        body: SafeArea(child: body),
+      );
+    }
+    return Container(color: AppColors.canvas, child: body);
   }
 }

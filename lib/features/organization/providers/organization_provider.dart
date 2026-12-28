@@ -375,13 +375,19 @@ class OrganizationNotifier extends Notifier<OrganizationState> {
     }
   }
 
-  Future<bool> revokeManagerPin(int memberId) async {
+  Future<bool> revokeManagerPin(int memberId, {int? branchId}) async {
     final bizId = state.businessId;
     if (bizId == null) return false;
+    final effectiveBranchId =
+        branchId ?? ref.read(businessProvider).activeBranchId;
 
     state = state.copyWith(isSubmitting: true, error: null);
     try {
-      await _repository.revokeManagerPin(bizId, memberId);
+      await _repository.revokeManagerPin(
+        bizId,
+        memberId,
+        branchId: effectiveBranchId,
+      );
       if (!ref.mounted) return true;
       state = state.copyWith(isSubmitting: false);
       return true;
@@ -404,7 +410,7 @@ class OrganizationNotifier extends Notifier<OrganizationState> {
       final updated = await _repository.updateRentalRules(bizId, payload);
       if (!ref.mounted) return true;
       state = state.copyWith(isSubmitting: false, rentalRules: updated);
-      if (ref.exists(businessProvider)) {
+      if (ref.read(businessProvider.exists)) {
         ref.read(businessProvider.notifier).refreshSilently();
       }
       return true;
@@ -423,6 +429,7 @@ class OrganizationNotifier extends Notifier<OrganizationState> {
       state = state.copyWith(
         businessId: businessId,
         businessName: businessName ?? state.businessName,
+        resignationRequests: const [],
         error: null,
       );
     }
@@ -454,7 +461,7 @@ class OrganizationNotifier extends Notifier<OrganizationState> {
       }
       if (!ref.mounted) return true;
       state = state.copyWith(isSubmitting: false, resignationRequests: resignations);
-      if (ref.exists(businessProvider)) {
+      if (ref.read(businessProvider.exists)) {
         ref.read(businessProvider.notifier).refreshSilently();
       }
       return true;
@@ -480,7 +487,7 @@ class OrganizationNotifier extends Notifier<OrganizationState> {
       } catch (_) {}
       if (!ref.mounted) return true;
       state = state.copyWith(isSubmitting: false, resignationRequests: resignations);
-      if (ref.exists(businessProvider)) {
+      if (ref.read(businessProvider.exists)) {
         ref.read(businessProvider.notifier).refreshSilently();
       }
       return true;
@@ -516,7 +523,7 @@ class OrganizationNotifier extends Notifier<OrganizationState> {
         members: members,
         resignationRequests: resignations,
       );
-      if (ref.exists(businessProvider)) {
+      if (ref.read(businessProvider.exists)) {
         ref.read(businessProvider.notifier).refreshSilently();
       }
       return true;

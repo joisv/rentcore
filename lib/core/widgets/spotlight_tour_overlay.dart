@@ -7,10 +7,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../constants/app_colors.dart';
 import '../theme/app_theme.dart';
-import 'spotlight_guide_overlay.dart';
-
-/// Alias for [SpotlightTourStep] used across per-screen 3-step tours.
-typedef SpotlightStep = SpotlightTourStep;
 
 /// Describes a single target and tooltip card in the interactive spotlight tour.
 class SpotlightTourStep {
@@ -77,16 +73,13 @@ class SpotlightTourStep {
     return true;
   }
 
-  /// Strict validation for a step's [GlobalKey]:
-  /// 1. `key.currentContext != null` and `key.currentContext!.mounted`
-  /// 2. `TickerMode.of(key.currentContext!) == true`
-  /// 3. No ancestor `Offstage` widget has `offstage == true` and not in an inactive `IndexedStack` branch
-  /// 4. Target's `RenderBox` is `attached`, `hasSize`, has `size.width > 0 && size.height > 0`,
-  ///    and its global rect intersects the visible screen bounds.
-  static bool isKeyValidAndVisible(GlobalKey? key, {Size? screenSize}) {
+  /// Measures [key]'s attached, visible global [Rect], returning `null` if the
+  /// widget is unmounted, hidden/offstage, inactive in an [IndexedStack]/[TickerMode],
+  /// zero-sized, or has non-finite bounds.
+  static Rect? measureAttachedTargetRect(GlobalKey? key) {
     final ctx = key?.currentContext;
-    if (ctx == null || !ctx.mounted) return false;
-    if (!TickerMode.valuesOf(ctx).enabled) return false;
+    if (ctx == null || !ctx.mounted) return null;
+    if (!TickerMode.valuesOf(ctx).enabled) return null;
 
     bool hasOffstageAncestor = false;
     ctx.visitAncestorElements((ancestor) {
@@ -97,32 +90,40 @@ class SpotlightTourStep {
       }
       return true;
     });
-    if (hasOffstageAncestor) return false;
+    if (hasOffstageAncestor) return null;
 
     final renderObj = ctx.findRenderObject();
     if (renderObj is! RenderBox || !renderObj.attached || !renderObj.hasSize) {
-      return false;
+      return null;
     }
     if (!isRenderObjectVisibleInAncestors(renderObj)) {
-      return false;
+      return null;
     }
 
     final size = renderObj.size;
     if (size.width <= 0 || size.height <= 0) {
-      return false;
+      return null;
     }
 
     final Offset topLeft;
     try {
       topLeft = renderObj.localToGlobal(Offset.zero);
     } catch (_) {
-      return false;
+      return null;
     }
     if (!topLeft.dx.isFinite || !topLeft.dy.isFinite) {
-      return false;
+      return null;
     }
 
-    final globalRect = topLeft & size;
+    return topLeft & size;
+  }
+
+  /// Strict validation for a step's [GlobalKey], allowing targets further down
+  /// inside a scrollable viewport that can be reached by auto-scrolling.
+  static bool isKeyValidAndVisible(GlobalKey? key, {Size? screenSize}) {
+    final globalRect = measureAttachedTargetRect(key);
+    if (globalRect == null) return false;
+    final ctx = key!.currentContext!;
     final effectiveScreenSize = screenSize ?? MediaQuery.maybeSizeOf(ctx);
     if (effectiveScreenSize != null &&
         effectiveScreenSize.width > 0 &&
@@ -396,13 +397,17 @@ class ScreenTourManager {
     }
   }
 
+  /// Optional hook for auxiliary one-shot overlays (e.g. SpotlightGuideOverlay)
+  /// to dismiss cleanly without creating a circular import.
+  static VoidCallback? onDismissAuxiliaryOverlay;
+
   /// Immediately dismisses any active spotlight overlay and increments [_tourGenerationId]
   /// so pending timers from previous screens/tabs cannot fire.
   static void dismissActiveTour() {
     ++_tourGenerationId;
     _activeScreenKey = null;
     controller.dismiss();
-    SpotlightGuideOverlay.dismissActive();
+    onDismissAuxiliaryOverlay?.call();
     _notifyVisibilityListeners();
   }
 
@@ -1245,7 +1250,7 @@ class _SpotlightTourOverlayState extends State<SpotlightTourOverlay>
                   ignoring: true,
                   child: CustomPaint(
                     key: const Key('spotlight_tour_scrim_paint'),
-                    painter: _SpotlightScrimPainter(
+                    painter: SpotlightScrimPainter(
                       spotlightRect: _isAutoScrolling
                           ? Rect.zero
                           : effectiveRect,
@@ -1416,12 +1421,12 @@ class _SpotlightTourOverlayState extends State<SpotlightTourOverlay>
   }
 }
 
-class _SpotlightScrimPainter extends CustomPainter {
+class SpotlightScrimPainter extends CustomPainter {
   final Rect spotlightRect;
   final double borderRadius;
   final Color scrimColor;
 
-  const _SpotlightScrimPainter({
+  const SpotlightScrimPainter({
     required this.spotlightRect,
     required this.borderRadius,
     required this.scrimColor,
@@ -1463,7 +1468,7 @@ class _SpotlightScrimPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _SpotlightScrimPainter oldDelegate) {
+  bool shouldRepaint(covariant SpotlightScrimPainter oldDelegate) {
     return oldDelegate.spotlightRect != spotlightRect ||
         oldDelegate.borderRadius != borderRadius ||
         oldDelegate.scrimColor != scrimColor;

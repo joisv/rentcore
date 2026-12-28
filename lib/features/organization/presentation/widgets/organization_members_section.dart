@@ -721,14 +721,27 @@ class OrganizationMembersTab extends ConsumerWidget {
                     foregroundColor: AppColors.danger,
                   ),
                   onPressed: () async {
+                    final messenger = ScaffoldMessenger.of(context);
                     Navigator.pop(ctx);
                     final success = await ref
                         .read(organizationProvider.notifier)
-                        .revokeManagerPin(memberId);
-                    if (context.mounted && success) {
-                      ScaffoldMessenger.of(context).showSnackBar(
+                        .revokeManagerPin(
+                          memberId,
+                          branchId: effectiveBranchId,
+                        );
+                    if (!context.mounted) return;
+                    if (success) {
+                      messenger.showSnackBar(
                         SnackBar(
                           content: Text('PIN Manager $name berhasil dicabut.'),
+                        ),
+                      );
+                    } else {
+                      final err = ref.read(organizationProvider).error;
+                      messenger.showSnackBar(
+                        SnackBar(
+                          content: Text(err ?? 'Gagal mencabut PIN Manager.'),
+                          backgroundColor: AppColors.danger,
                         ),
                       );
                     }

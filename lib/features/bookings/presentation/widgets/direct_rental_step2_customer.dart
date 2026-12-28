@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../shared/widgets/responsive_layout.dart';
 import '../../../../shared/widgets/collateral_picker_section.dart';
 import '../../../auth/providers/business_provider.dart';
 import '../../../organization/presentation/collateral_settings_screen.dart';
@@ -210,9 +211,58 @@ class DirectRentalStep2CustomerSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final bizState = ref.watch(businessProvider);
+    final isWide = context.isWide;
+    final isTablet = context.isTablet;
+
+    final nameField = _buildLabeledField(
+      label: 'Nama Penyewa *',
+      child: TextFormField(
+        key: const Key('step2_name_field'),
+        controller: nameController,
+        style: const TextStyle(fontSize: 14, color: Color(0xFF0F172A)),
+        decoration: _unifiedFieldDecoration(
+          hintText: 'Masukkan nama lengkap penyewa',
+          prefixIcon: const Icon(
+            Icons.person_outline_rounded,
+            size: 20,
+            color: Color(0xFF64748B),
+          ),
+        ),
+        validator: (v) {
+          if (v == null || v.trim().length < 3) {
+            return 'Nama penyewa minimal 3 karakter';
+          }
+          return null;
+        },
+      ),
+    );
+
+    final phoneField = _buildLabeledField(
+      label: 'Nomor WhatsApp *',
+      child: TextFormField(
+        key: const Key('step2_phone_field'),
+        controller: phoneController,
+        keyboardType: TextInputType.phone,
+        style: const TextStyle(fontSize: 14, color: Color(0xFF0F172A)),
+        decoration: _unifiedFieldDecoration(
+          hintText: 'Contoh: 081234567890',
+          prefixIcon: const Icon(
+            Icons.phone_outlined,
+            size: 20,
+            color: Color(0xFF64748B),
+          ),
+        ),
+        validator: (v) {
+          if (v == null || v.trim().length < 8) {
+            return 'Nomor WhatsApp wajib diisi minimal 8 digit';
+          }
+          return null;
+        },
+      ),
+    );
 
     return Padding(
-      padding: const EdgeInsets.only(top: 4),
+      padding: EdgeInsets.only(top: isWide ? 0 : 4),
       child: Form(
         key: formKey,
         child: Column(
@@ -221,15 +271,22 @@ class DirectRentalStep2CustomerSection extends ConsumerWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Expanded(
+                Expanded(
                   child: Text(
-                    'DATA PENYEWA',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.5,
-                      color: AppColors.inkMuted,
-                    ),
+                    isWide ? 'Data Penyewa' : 'DATA PENYEWA',
+                    style: isWide
+                        ? const TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: -0.2,
+                            color: AppColors.inkPrimary,
+                          )
+                        : const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.5,
+                            color: AppColors.inkMuted,
+                          ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -250,12 +307,14 @@ class DirectRentalStep2CustomerSection extends ConsumerWidget {
                               color: Color(0xFF0F172A),
                             ),
                           )
-                        : const Text(
+                        : Text(
                             'Cari Pelanggan',
                             style: TextStyle(
                               fontSize: 12.5,
                               fontWeight: FontWeight.w600,
-                              color: Color(0xFF0F172A),
+                              color: isWide
+                                  ? AppColors.accentPressed
+                                  : const Color(0xFF0F172A),
                             ),
                           ),
                   ),
@@ -263,52 +322,20 @@ class DirectRentalStep2CustomerSection extends ConsumerWidget {
               ],
             ),
             const SizedBox(height: 14),
-            _buildLabeledField(
-              label: 'Nama Penyewa *',
-              child: TextFormField(
-                key: const Key('step2_name_field'),
-                controller: nameController,
-                style: const TextStyle(fontSize: 14, color: Color(0xFF0F172A)),
-                decoration: _unifiedFieldDecoration(
-                  hintText: 'Masukkan nama lengkap penyewa',
-                  prefixIcon: const Icon(
-                    Icons.person_outline_rounded,
-                    size: 20,
-                    color: Color(0xFF64748B),
-                  ),
-                ),
-                validator: (v) {
-                  if (v == null || v.trim().length < 3) {
-                    return 'Nama penyewa minimal 3 karakter';
-                  }
-                  return null;
-                },
-              ),
-            ),
-            const SizedBox(height: 14),
-            _buildLabeledField(
-              label: 'Nomor WhatsApp *',
-              child: TextFormField(
-                key: const Key('step2_phone_field'),
-                controller: phoneController,
-                keyboardType: TextInputType.phone,
-                style: const TextStyle(fontSize: 14, color: Color(0xFF0F172A)),
-                decoration: _unifiedFieldDecoration(
-                  hintText: 'Contoh: 081234567890',
-                  prefixIcon: const Icon(
-                    Icons.phone_outlined,
-                    size: 20,
-                    color: Color(0xFF64748B),
-                  ),
-                ),
-                validator: (v) {
-                  if (v == null || v.trim().length < 8) {
-                    return 'Nomor WhatsApp wajib diisi minimal 8 digit';
-                  }
-                  return null;
-                },
-              ),
-            ),
+            if (isTablet)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: nameField),
+                  const SizedBox(width: 12),
+                  Expanded(child: phoneField),
+                ],
+              )
+            else ...[
+              nameField,
+              const SizedBox(height: 14),
+              phoneField,
+            ],
             const SizedBox(height: 14),
             _buildLabeledField(
               label: 'Alamat (KTP/SIM) *',

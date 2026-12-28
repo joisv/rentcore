@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
+import 'responsive_layout.dart';
 
 /// Standardized tactile back button for the RentCore application.
 /// Provides a consistent 18dp iOS-style chevron with standard Obsidian coloring.
@@ -70,7 +71,9 @@ class RentCoreAppBar extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) {
     final ModalRoute<dynamic>? parentRoute = ModalRoute.of(context);
-    final bool canPop = parentRoute?.canPop ?? false;
+    final bool canPop =
+        (parentRoute?.canPop ?? false) &&
+        !ResponsiveNavigationScope.isSplitDetailOf(context);
 
     Widget? leadingWidget = leading;
     if (leadingWidget == null && automaticallyImplyLeading && canPop) {

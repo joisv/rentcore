@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sewakasir/features/auth/providers/business_provider.dart';
 import 'package:sewakasir/features/cashier/data/cashier_repository.dart';
 import 'package:sewakasir/features/cashier/presentation/pos_transaction_detail_sheet.dart';
-import 'package:sewakasir/features/cashier/presentation/revenue_report_screen.dart';
+import 'package:sewakasir/features/cashier/presentation/financial_hub_screen.dart';
 import 'package:sewakasir/features/cashier/providers/cashier_provider.dart';
 
 class _MockCashierRepository extends CashierRepository {
@@ -189,7 +189,7 @@ void main() {
             posFilterBranchIdProvider.overrideWith(() => _TestPosFilterBranchIdNotifier(-1)), // Consolidated
           ],
           child: const MaterialApp(
-            home: RevenueReportScreen(),
+            home: FinancialHubScreen(initialTabIndex: 0),
           ),
         ),
       );
@@ -255,7 +255,7 @@ void main() {
             businessProvider.overrideWith(() => _TestBusinessNotifier(businessState)),
           ],
           child: const MaterialApp(
-            home: RevenueReportScreen(),
+            home: FinancialHubScreen(initialTabIndex: 0),
           ),
         ),
       );

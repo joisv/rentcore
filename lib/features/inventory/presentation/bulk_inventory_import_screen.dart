@@ -189,7 +189,7 @@ class _BulkInventoryImportScreenState
     });
   }
 
-  void _processWhatsAppText() {
+  Future<void> _processWhatsAppText() async {
     final raw = _waTextController.text.trim();
     if (raw.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -201,7 +201,10 @@ class _BulkInventoryImportScreenState
       return;
     }
 
-    final parsed = InventoryTextParser.parse(raw);
+    final parsed = raw.length >= 4096
+        ? await compute(InventoryTextParser.parse, raw)
+        : InventoryTextParser.parse(raw);
+    if (!mounted) return;
     if (parsed.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -690,6 +693,7 @@ class _BulkInventoryImportScreenState
   Widget build(BuildContext context) {
     final modelCount = _uniqueModelCount;
     final unitCount = _totalUnitCount;
+    final isImportWide = context.isImportWide;
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -698,24 +702,75 @@ class _BulkInventoryImportScreenState
         elevation: 0,
         scrolledUnderElevation: 0,
         surfaceTintColor: Colors.transparent,
-        leading: IconButton(
-          key: const Key('bulk_import_back_button'),
-          icon: const Icon(
-            Icons.arrow_back_rounded,
-            color: Color(0xFF0F172A),
-          ),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        titleSpacing: 4,
-        title: const Text(
-          'Impor Unit & Model',
-          style: TextStyle(
-            fontWeight: FontWeight.w700,
-            fontSize: 18,
-            color: Color(0xFF0F172A),
-            letterSpacing: -0.3,
-          ),
-        ),
+        toolbarHeight: isImportWide ? 68 : kToolbarHeight,
+        leading: isImportWide
+            ? Center(
+                child: Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: AppColors.canvas,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: AppColors.hairlineBorder),
+                  ),
+                  child: IconButton(
+                    key: const Key('bulk_import_back_button'),
+                    padding: EdgeInsets.zero,
+                    icon: const Icon(
+                      Icons.arrow_back_ios_new_rounded,
+                      size: 16,
+                      color: Color(0xFF0F172A),
+                    ),
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
+                ),
+              )
+            : IconButton(
+                key: const Key('bulk_import_back_button'),
+                icon: const Icon(
+                  Icons.arrow_back_rounded,
+                  color: Color(0xFF0F172A),
+                ),
+                onPressed: () => Navigator.of(context).pop(),
+              ),
+        titleSpacing: isImportWide ? 10 : 4,
+        title: isImportWide
+            ? const Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Impor Unit & Model',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 20,
+                      color: Color(0xFF0F172A),
+                      letterSpacing: -0.35,
+                    ),
+                  ),
+                  SizedBox(height: 2),
+                  Text(
+                    'Tempel daftar dari WhatsApp atau unggah file Excel/CSV untuk menambahkan banyak unit sekaligus',
+                    key: Key('bulk_import_tablet_subtitle'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w400,
+                      color: AppColors.inkMuted,
+                    ),
+                  ),
+                ],
+              )
+            : const Text(
+                'Impor Unit & Model',
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 18,
+                  color: Color(0xFF0F172A),
+                  letterSpacing: -0.3,
+                ),
+              ),
         bottom: const PreferredSize(
           preferredSize: Size.fromHeight(1),
           child: Divider(height: 1, thickness: 1, color: Color(0xFFF1F5F9)),
@@ -729,7 +784,8 @@ class _BulkInventoryImportScreenState
               unitCount: unitCount,
             ),
           ),
-          _buildStickyBottomBar(modelCount: modelCount, unitCount: unitCount),
+          if (!isImportWide)
+            _buildStickyBottomBar(modelCount: modelCount, unitCount: unitCount),
         ],
       ),
     );
@@ -993,8 +1049,8 @@ class _BulkInventoryImportScreenState
         TextField(
           key: const Key('bulk_import_wa_text_field'),
           controller: _waTextController,
-          minLines: 4,
-          maxLines: 6,
+          minLines: context.isImportWide ? 7 : 4,
+          maxLines: context.isImportWide ? 10 : 6,
           style: const TextStyle(
             fontSize: 13,
             color: AppColors.inkPrimary,
@@ -1255,58 +1311,83 @@ class _BulkInventoryImportScreenState
     }
 
     if (context.isImportWide) {
-      return SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(32, 24, 32, 32),
+      final previewItemCount = hasPreview ? orderedGroupKeys.length : 1;
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(32, 24, 32, 0),
         child: ResponsiveContentBox(
           maxWidth: 1180,
-          child: ResponsiveSplitView(
-            breakpoint: AppBreakpoints.importWide,
-            leftFlex: 90,
-            rightFlex: 115,
-            gap: 24,
-            left: Container(
-              padding: const EdgeInsets.all(18),
-              decoration: BoxDecoration(
-                color: AppColors.canvas,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: AppColors.hairlineBorder),
-              ),
-              child: buildSourceInputColumn(),
-            ),
-            right: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _buildPreviewSectionHeader(modelCount, unitCount),
-                const SizedBox(height: 12),
-                if (!hasPreview)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 32,
-                    ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                flex: 90,
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.only(bottom: 32),
+                  child: Container(
+                    padding: const EdgeInsets.all(20),
                     decoration: BoxDecoration(
-                      color: AppColors.surface,
+                      color: AppColors.canvas,
                       borderRadius: BorderRadius.circular(14),
                       border: Border.all(color: AppColors.hairlineBorder),
                     ),
-                    child: const Text(
-                      'Pratinjau model & unit yang diproses akan muncul di sini.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: AppColors.inkMuted,
-                      ),
-                    ),
-                  )
-                else
-                  for (var gIndex = 0; gIndex < orderedGroupKeys.length; gIndex++)
-                    _buildGroupPreviewCard(
+                    child: buildSourceInputColumn(),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 24),
+              Expanded(
+                flex: 115,
+                child: ListView.builder(
+                  padding: const EdgeInsets.only(bottom: 32),
+                  itemCount: 1 + previewItemCount + 1,
+                  itemBuilder: (context, idx) {
+                    if (idx == 0) {
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: _buildPreviewSectionHeader(modelCount, unitCount),
+                      );
+                    }
+                    if (idx == 1 + previewItemCount) {
+                      return Padding(
+                        padding: const EdgeInsets.only(top: 14),
+                        child: _buildTabletSubmitCard(
+                          modelCount: modelCount,
+                          unitCount: unitCount,
+                        ),
+                      );
+                    }
+                    if (!hasPreview) {
+                      return Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 32,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.surface,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: AppColors.hairlineBorder),
+                        ),
+                        child: const Text(
+                          'Pratinjau model & unit yang diproses akan muncul di sini.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: AppColors.inkMuted,
+                          ),
+                        ),
+                      );
+                    }
+                    final gIndex = idx - 1;
+                    final gKey = orderedGroupKeys[gIndex];
+                    return _buildGroupPreviewCard(
                       gIndex: gIndex,
-                      groupKey: orderedGroupKeys[gIndex],
-                      groupEntries: rowsByGroup[orderedGroupKeys[gIndex]]!,
-                    ),
-              ],
-            ),
+                      groupKey: gKey,
+                      groupEntries: rowsByGroup[gKey]!,
+                    );
+                  },
+                ),
+              ),
+            ],
           ),
         ),
       );
@@ -1808,6 +1889,74 @@ class _BulkInventoryImportScreenState
           color: bordered ? AppColors.inkPrimary : AppColors.hairlineBorder,
           width: bordered ? 1.2 : 1,
         ),
+      ),
+    );
+  }
+
+  Widget _buildTabletSubmitCard({
+    required int modelCount,
+    required int unitCount,
+  }) {
+    final canSubmit = unitCount > 0 && !_isSubmitting;
+
+    return Container(
+      key: const Key('bulk_import_tablet_submit_card'),
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+      decoration: BoxDecoration(
+        color: AppColors.canvas,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.hairlineBorder),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              '$modelCount Model • $unitCount Unit Siap Diimpor',
+              key: const Key('bulk_import_summary_text'),
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: AppColors.inkSecondary,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+          const SizedBox(width: 14),
+          SizedBox(
+            height: 42,
+            child: ElevatedButton(
+              key: const Key('bulk_import_submit_button'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.inkPrimary,
+                disabledBackgroundColor: const Color(0xFFCBD5E1),
+                foregroundColor: Colors.white,
+                disabledForegroundColor: Colors.white,
+                elevation: 0,
+                padding: const EdgeInsets.symmetric(horizontal: 22),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              onPressed: canSubmit ? _submitBulkImport : null,
+              child: _isSubmitting
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Text(
+                      'Impor Sekarang',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+            ),
+          ),
+        ],
       ),
     );
   }

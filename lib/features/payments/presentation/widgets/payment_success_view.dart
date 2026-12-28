@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../../core/utils/currency_formatter.dart';
+import '../../../../shared/widgets/responsive_layout.dart';
 import '../../models/payment_context.dart';
 
 class PaymentSuccessView extends StatefulWidget {
@@ -104,7 +105,9 @@ class _PaymentSuccessViewState extends State<PaymentSuccessView>
 
     return SingleChildScrollView(
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
-      child: Column(
+      child: ResponsiveContentBox(
+        maxWidth: 480,
+        child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -279,13 +282,18 @@ class _PaymentSuccessViewState extends State<PaymentSuccessView>
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text(
-                          'Sisa Tagihan (Saat Ambil Unit)',
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: Color(0xFF64748B),
+                        const Expanded(
+                          child: Text(
+                            'Sisa Tagihan (Saat Ambil Unit)',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: Color(0xFF64748B),
+                            ),
                           ),
                         ),
+                        const SizedBox(width: 8),
                         Text(
                           CurrencyFormatter.format(widget.remainingBalance),
                           style: const TextStyle(
@@ -485,6 +493,7 @@ class _PaymentSuccessViewState extends State<PaymentSuccessView>
             ),
           ),
         ],
+      ),
       ),
     );
   }

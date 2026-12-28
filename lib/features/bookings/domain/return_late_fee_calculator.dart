@@ -268,10 +268,10 @@ class ReturnLateFeeCalculator {
           calculatedPenalty = (billableHours * hourlyLateRate).roundToDouble();
         } else if (roundingMode == 'half_hourly_ceil') {
           billableHours = (billableMinutes / 30).ceil() * 0.5;
-          calculatedPenalty = billableHours * hourlyLateRate;
+          calculatedPenalty = (billableHours * hourlyLateRate).roundToDouble();
         } else {
           billableHours = (billableMinutes / 60).ceil().toDouble();
-          calculatedPenalty = billableHours * hourlyLateRate;
+          calculatedPenalty = (billableHours * hourlyLateRate).roundToDouble();
         }
 
         if (dailyRateCap != null && dailyRateCap > 0 && calculatedPenalty > 0) {

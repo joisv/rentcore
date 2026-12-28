@@ -364,8 +364,8 @@ void main() {
         // Verify switching business while customerProvider & voucherProvider are mounted
         // does NOT trigger CircularDependencyError in BusinessNotifier.
         final businesses = await fakeAuthRepo.fetchBusinesses();
-        await container.read(businessProvider.notifier).selectBusiness(
-          businesses[1] as Map<String, dynamic>,
+        await container.read(businessProvider.notifier).selectContext(
+          business: businesses[1] as Map<String, dynamic>,
         );
         expect(container.read(businessProvider).activeBusinessId, 102);
 
@@ -473,7 +473,7 @@ void main() {
         expect(container.read(businessProvider).activeBusinessId, 101);
         expect(container.read(businessProvider).activeBranchId, 201);
         // printerProvider is now mounted by HomeScreen & StoreSettingsScreen
-        expect(container.exists(printerProvider), isTrue);
+        expect(container.read(printerProvider.exists), isTrue);
 
         // Logout
         await container.read(authProvider.notifier).logout();

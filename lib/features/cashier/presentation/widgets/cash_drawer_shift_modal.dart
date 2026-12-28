@@ -123,15 +123,22 @@ Uint8List buildUnifiedClosingShiftSlipBytes({
               '')
           .trim();
 
+  String resolveTzLabel(DateTime dt) {
+    final offsetHours = dt.timeZoneOffset.inHours;
+    if (offsetHours == 7) return 'WIB';
+    if (offsetHours == 8) return 'WITA';
+    if (offsetHours == 9) return 'WIT';
+    final tz = dt.timeZoneName.trim();
+    return tz.isNotEmpty ? tz : 'WIB';
+  }
+
   String? fmtTime(dynamic raw) {
     if (raw == null || raw.toString().trim().isEmpty) return null;
     final s = raw.toString().trim();
-    if (s.endsWith('WIB')) return s;
-    final dt = raw is DateTime
-        ? raw.toLocal()
-        : DateTime.tryParse(s)?.toLocal();
+    if (s.endsWith('WIB') || s.endsWith('WITA') || s.endsWith('WIT')) return s;
+    final dt = DateFormatter.parseLocal(raw);
     if (dt == null) return s;
-    return '${DateFormatter.formatFull(dt)} WIB';
+    return '${DateFormatter.formatFull(dt)} ${resolveTzLabel(dt)}';
   }
 
   final openedAtFormatted = fmtTime(
@@ -233,7 +240,9 @@ class _CashDrawerShiftModalState extends ConsumerState<CashDrawerShiftModal> {
   int? _selectedBranchId;
   String? _errorMessage;
   String? _openShiftIdempotencyKey;
+  String? _openShiftIdempotencySignature;
   String? _closeShiftIdempotencyKey;
+  String? _closeShiftIdempotencySignature;
 
   bool get _isOpenMode =>
       widget.activeShift == null || widget.activeShift!['status'] != 'open';
@@ -355,18 +364,21 @@ class _CashDrawerShiftModalState extends ConsumerState<CashDrawerShiftModal> {
   String _formatOpenedAt(dynamic openedAt) {
     if (openedAt == null || openedAt.toString().trim().isEmpty) return '-';
     final raw = openedAt.toString().trim();
-    if (raw.endsWith('WIB')) return raw;
-    final dt = openedAt is DateTime
-        ? openedAt.toLocal()
-        : DateTime.tryParse(raw)?.toLocal();
+    if (raw.endsWith('WIB') || raw.endsWith('WITA') || raw.endsWith('WIT')) {
+      return raw;
+    }
+    final dt = DateFormatter.parseLocal(openedAt);
     if (dt == null) return raw;
-    return '${DateFormatter.formatFull(dt)} WIB';
+    final h = dt.timeZoneOffset.inHours;
+    final tz = h == 7 ? 'WIB' : (h == 8 ? 'WITA' : (h == 9 ? 'WIT' : dt.timeZoneName.trim()));
+    return tz.isNotEmpty ? '${DateFormatter.formatFull(dt)} $tz' : DateFormatter.formatFull(dt);
   }
 
   Future<void> _submitOpenShift() async {
+    if (_isLoading) return;
     if (!_formKey.currentState!.validate()) return;
 
-    final bizState = ref.exists(businessProvider)
+    final bizState = ref.read(businessProvider.exists)
         ? ref.read(businessProvider)
         : null;
     final branches = bizState?.activeBranches ?? const <Map<String, dynamic>>[];
@@ -391,6 +403,7 @@ class _CashDrawerShiftModalState extends ConsumerState<CashDrawerShiftModal> {
       _errorMessage = null;
     });
 
+    final messenger = ScaffoldMessenger.of(context);
     try {
       final repo = ref.read(cashierRepositoryProvider);
       final rawFloat =
@@ -398,17 +411,23 @@ class _CashDrawerShiftModalState extends ConsumerState<CashDrawerShiftModal> {
             _floatController.text.replaceAll(RegExp(r'[^0-9]'), ''),
           ) ??
           0.0;
+      final notes = _openNotesController.text.trim();
+      final openKey = IdempotencyHelper.resolveForSignature(
+        currentKey: _openShiftIdempotencyKey,
+        currentSignature: _openShiftIdempotencySignature,
+        signature: '${effectiveBranchId ?? ''}|${rawFloat.round()}|$notes',
+      );
+      _openShiftIdempotencyKey = openKey.key;
+      _openShiftIdempotencySignature = openKey.signature;
 
       await repo.openShift(
         openingCashFloat: rawFloat,
         branchId: effectiveBranchId,
-        notes: _openNotesController.text.trim().isEmpty
-            ? null
-            : _openNotesController.text.trim(),
-        idempotencyKey: _openShiftIdempotencyKey ??=
-            IdempotencyHelper.generateUuidV4(),
+        notes: notes.isEmpty ? null : notes,
+        idempotencyKey: _openShiftIdempotencyKey,
       );
       _openShiftIdempotencyKey = null;
+      _openShiftIdempotencySignature = null;
 
       if (!mounted) return;
 
@@ -430,7 +449,7 @@ class _CashDrawerShiftModalState extends ConsumerState<CashDrawerShiftModal> {
       widget.onShiftUpdated?.call();
 
       Navigator.pop(context);
-      ScaffoldMessenger.of(context).showSnackBar(
+      messenger.showSnackBar(
         const SnackBar(
           content: Text('Shift kasir berhasil dibuka.'),
           backgroundColor: AppColors.success,
@@ -446,9 +465,11 @@ class _CashDrawerShiftModalState extends ConsumerState<CashDrawerShiftModal> {
   }
 
   Future<void> _submitCloseShift() async {
+    if (_isLoading) return;
     if (!_formKey.currentState!.validate()) return;
 
     if (_actualCountedTotal <= 0) {
+      setState(() => _isLoading = true);
       final confirm = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
@@ -468,7 +489,11 @@ class _CashDrawerShiftModalState extends ConsumerState<CashDrawerShiftModal> {
           ],
         ),
       );
-      if (confirm != true) return;
+      if (!mounted) return;
+      if (confirm != true) {
+        setState(() => _isLoading = false);
+        return;
+      }
     }
 
     setState(() {
@@ -476,15 +501,13 @@ class _CashDrawerShiftModalState extends ConsumerState<CashDrawerShiftModal> {
       _errorMessage = null;
     });
 
-    _closeShiftIdempotencyKey ??= IdempotencyHelper.generateUuidV4();
-
     try {
       final repo = ref.read(cashierRepositoryProvider);
       final parsedShiftId = parseEntityIntId(widget.activeShift?['id']);
       final shiftBranchId = parseEntityIntId(
         widget.activeShift?['affiliate_id'] ?? widget.activeShift?['branch_id'],
       );
-      final currentBizState = ref.exists(businessProvider)
+      final currentBizState = ref.read(businessProvider.exists)
           ? ref.read(businessProvider)
           : null;
       final effectiveBranchId =
@@ -501,6 +524,14 @@ class _CashDrawerShiftModalState extends ConsumerState<CashDrawerShiftModal> {
 
       final reasonText = _reasonController.text.trim();
       final notesText = _closeNotesController.text.trim();
+      final closeKey = IdempotencyHelper.resolveForSignature(
+        currentKey: _closeShiftIdempotencyKey,
+        currentSignature: _closeShiftIdempotencySignature,
+        signature:
+            '${parsedShiftId ?? ''}|${effectiveBranchId ?? ''}|${_actualCountedTotal.round()}|$reasonText|$notesText',
+      );
+      _closeShiftIdempotencyKey = closeKey.key;
+      _closeShiftIdempotencySignature = closeKey.signature;
 
       final result = await repo.closeShift(
         actualCashCounted: _actualCountedTotal,
@@ -511,6 +542,7 @@ class _CashDrawerShiftModalState extends ConsumerState<CashDrawerShiftModal> {
         idempotencyKey: _closeShiftIdempotencyKey,
       );
       _closeShiftIdempotencyKey = null;
+      _closeShiftIdempotencySignature = null;
 
       if (!mounted) return;
 
@@ -533,10 +565,10 @@ class _CashDrawerShiftModalState extends ConsumerState<CashDrawerShiftModal> {
       // Capture parent navigator & provider snapshots before popping this modal.
       final navigator = Navigator.of(context);
       final parentContext = navigator.context;
-      final authUser = ref.exists(authProvider)
+      final authUser = ref.read(authProvider.exists)
           ? ref.read(authProvider).user
           : null;
-      final bizState = ref.exists(businessProvider)
+      final bizState = ref.read(businessProvider.exists)
           ? ref.read(businessProvider)
           : null;
       final printerSettings = ref.read(printerProvider).settings;

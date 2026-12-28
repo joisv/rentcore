@@ -467,6 +467,12 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
   }
 
   void _openNewBookingSheet(BuildContext context) {
+    if (context.isTablet) {
+      Navigator.of(context, rootNavigator: true).push<void>(
+        MaterialPageRoute(builder: (_) => const DirectRentalScreen()),
+      );
+      return;
+    }
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,

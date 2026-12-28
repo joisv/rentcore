@@ -241,7 +241,7 @@ class NotificationNotifier extends Notifier<NotificationState> {
   }
 
   void _syncApprovedResignationWorkspace(List<NotificationItem> items) {
-    if (!ref.exists(businessProvider)) return;
+    if (!ref.read(businessProvider.exists)) return;
     final activeBizId = ref.read(businessProvider).activeBusinessId;
     if (activeBizId == null) return;
 
@@ -257,7 +257,7 @@ class NotificationNotifier extends Notifier<NotificationState> {
 
     if (hasApprovedForActiveBiz) {
       Future.microtask(() {
-        if (ref.mounted && ref.exists(businessProvider)) {
+        if (ref.mounted && ref.read(businessProvider.exists)) {
           ref.read(businessProvider.notifier).refresh();
         }
       });
@@ -337,7 +337,7 @@ class NotificationNotifier extends Notifier<NotificationState> {
         clearProcessingId: true,
       );
 
-      if (ref.exists(organizationProvider) &&
+      if (ref.read(organizationProvider.exists) &&
           ref.read(organizationProvider).businessId != null) {
         ref.read(organizationProvider.notifier).refresh();
       }

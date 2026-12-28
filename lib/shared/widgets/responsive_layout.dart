@@ -10,8 +10,7 @@ class AppBreakpoints {
   /// Activates Settings master-detail split view (350px master + detail pane).
   static const double split = 840.0;
 
-  /// Activates 2-column form/detail/inventory/kasir grids, 3-col home queue,
-  /// and split Login showcase.
+  /// Activates 2-column form/detail/inventory/kasir grids and 3-col home queue.
   static const double wide = 900.0;
 
   /// Activates 2-column Bulk Import split workspace.
@@ -42,10 +41,12 @@ extension ResponsiveContext on BuildContext {
 /// existing mobile [DockClearance] expectations intact.
 class ResponsiveNavigationScope extends InheritedWidget {
   final bool hasBottomDock;
+  final bool isSplitDetail;
 
   const ResponsiveNavigationScope({
     super.key,
     required this.hasBottomDock,
+    this.isSplitDetail = false,
     required super.child,
   });
 
@@ -55,9 +56,16 @@ class ResponsiveNavigationScope extends InheritedWidget {
     return scope?.hasBottomDock ?? true;
   }
 
+  static bool isSplitDetailOf(BuildContext context) {
+    final scope = context
+        .dependOnInheritedWidgetOfExactType<ResponsiveNavigationScope>();
+    return scope?.isSplitDetail ?? false;
+  }
+
   @override
   bool updateShouldNotify(ResponsiveNavigationScope oldWidget) =>
-      hasBottomDock != oldWidget.hasBottomDock;
+      hasBottomDock != oldWidget.hasBottomDock ||
+      isSplitDetail != oldWidget.isSplitDetail;
 }
 
 /// Centers content on tablet/wide viewports with a bounded max-width.
@@ -117,7 +125,13 @@ class ResponsiveSplitView extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        if (context.isTallPhoneAspect || constraints.maxWidth < breakpoint) {
+        // Match Stitch CSS `@media (min-width: ...)` viewport breakpoints while
+        // still preventing narrow embedded sheets/cards from splitting.
+        final shouldSplit =
+            !context.isTallPhoneAspect &&
+            context.screenWidth >= breakpoint &&
+            constraints.maxWidth >= 560;
+        if (!shouldSplit) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
@@ -148,6 +162,7 @@ class ResponsiveWrapGrid extends StatelessWidget {
   final int columns;
   final double spacing;
   final double runSpacing;
+  final bool equalHeightRows;
 
   const ResponsiveWrapGrid({
     super.key,
@@ -155,6 +170,7 @@ class ResponsiveWrapGrid extends StatelessWidget {
     required this.columns,
     this.spacing = 12,
     this.runSpacing = 12,
+    this.equalHeightRows = false,
   });
 
   @override
@@ -170,6 +186,36 @@ class ResponsiveWrapGrid extends StatelessWidget {
             children[i],
           ],
         ],
+      );
+    }
+
+    if (equalHeightRows) {
+      final colCount = columns.clamp(1, 4);
+      final rows = <Widget>[];
+      for (var i = 0; i < children.length; i += colCount) {
+        if (i > 0 && runSpacing > 0) rows.add(SizedBox(height: runSpacing));
+        rows.add(
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var c = 0; c < colCount; c++) ...[
+                  if (c > 0) SizedBox(width: spacing),
+                  Expanded(
+                    child: (i + c) < children.length
+                        ? children[i + c]
+                        : const SizedBox.shrink(),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        );
+      }
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: rows,
       );
     }
 

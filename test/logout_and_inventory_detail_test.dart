@@ -168,7 +168,9 @@ void main() {
 
       // Populate business state as if a user was logged in
       final businessNotifier = container.read(businessProvider.notifier);
-      await businessNotifier.selectBusiness({'id': 99, 'name': 'Active Rental Biz'});
+      await businessNotifier.selectContext(
+        business: {'id': 99, 'name': 'Active Rental Biz'},
+      );
 
       expect(container.read(businessProvider).activeBusinessId, 99);
 
@@ -226,6 +228,8 @@ void main() {
         200,
         scrollable: find.byType(Scrollable).first,
       );
+      await tester.ensureVisible(logoutTile);
+      await tester.pumpAndSettle();
       expect(logoutTile, findsOneWidget);
       await tester.tap(logoutTile);
       await tester.pumpAndSettle();

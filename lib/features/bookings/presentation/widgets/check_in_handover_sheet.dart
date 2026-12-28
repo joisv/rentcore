@@ -52,6 +52,7 @@ class _CheckInHandoverSheetState extends ConsumerState<CheckInHandoverSheet> {
   bool _isSubmitting = false;
   bool _keepOriginalEndAt = false;
   String? _attemptKey;
+  String? _attemptKeySignature;
 
   bool get _isFloating => widget.booking['asset_unit_id'] == null;
 
@@ -159,23 +160,11 @@ class _CheckInHandoverSheetState extends ConsumerState<CheckInHandoverSheet> {
     final baseTotalBill = CurrencyFormatter.parse(
       booking['total_bill'] ?? booking['total_amount'] ?? 0,
     );
-    double baseRemaining;
-    if (booking['remaining_balance'] != null) {
-      baseRemaining = CurrencyFormatter.parse(
-        booking['remaining_balance'],
-      ).clamp(0.0, double.infinity);
-    } else {
-      final paid = calculateNetRentalPaid(booking, fallbackToPaidAmount: true);
-      final paymentStatus =
-          (booking['payment_status'] ?? '').toString().toLowerCase();
-      baseRemaining = (paid <= 0 && paymentStatus == 'paid')
-          ? 0.0
-          : (baseTotalBill - paid).clamp(0.0, double.infinity);
-    }
+    final baseRemaining = calculateBookingRemainingBalance(booking);
 
     final endAt = _scheduledEndAt;
     final startAt = _scheduledStartAt;
-    final baseHours = ((booking['duration_hours'] as num?)?.toInt() ??
+    final baseHours = (int.tryParse(booking['duration_hours']?.toString() ?? '') ??
             ((startAt != null && endAt != null)
                 ? endAt.difference(startAt).inHours
                 : 24))
@@ -218,7 +207,7 @@ class _CheckInHandoverSheetState extends ConsumerState<CheckInHandoverSheet> {
 
     for (final t in tiers) {
       if (t is Map) {
-        final tHours = (t['duration_hours'] as num?)?.toInt();
+        final tHours = int.tryParse(t['duration_hours']?.toString() ?? '');
         final extRate = CurrencyFormatter.parse(t['extension_hourly_rate'] ?? 0);
         if (extRate > 0) {
           if (tHours == baseHours) {
@@ -234,8 +223,9 @@ class _CheckInHandoverSheetState extends ConsumerState<CheckInHandoverSheet> {
       }
     }
     hourlyRate = matchedBaseTierRate ?? fallbackExtRate ?? hourlyRate;
-    newPrimarySub ??= primarySub + (extraHours * hourlyRate);
-    final extraFee = (newPrimarySub - primarySub).clamp(0.0, double.infinity);
+    newPrimarySub ??= (primarySub + (extraHours * hourlyRate)).roundToDouble();
+    final extraFee =
+        (newPrimarySub - primarySub).clamp(0.0, double.infinity).roundToDouble();
 
     return (
       remainingAmount: baseRemaining + extraFee,
@@ -361,6 +351,7 @@ class _CheckInHandoverSheetState extends ConsumerState<CheckInHandoverSheet> {
   }
 
   Future<void> _submitCheckIn() async {
+    if (_isSubmitting) return;
     final bookingId = (widget.booking['id'] as num?)?.toInt();
     if (bookingId == null) return;
     if (!_validateHandoverInputs()) return;
@@ -373,7 +364,23 @@ class _CheckInHandoverSheetState extends ConsumerState<CheckInHandoverSheet> {
     final resolved = _resolveHandoverCollateral();
     final collateralEnabled = resolved['enabled'] == true;
     final deposit = collateralEnabled ? resolved['deposit'] as double : 0.0;
-    _attemptKey ??= IdempotencyHelper.generateUuidV4();
+    final sig = [
+      bookingId,
+      _selectedUnitId,
+      _isEarlyPickup,
+      _keepOriginalEndAt,
+      collateralEnabled,
+      resolved['typeId'],
+      resolved['slot'],
+      deposit.round(),
+    ].join('|');
+    final resolvedKey = IdempotencyHelper.resolveForSignature(
+      currentKey: _attemptKey,
+      currentSignature: _attemptKeySignature,
+      signature: sig,
+    );
+    _attemptKey = resolvedKey.key;
+    _attemptKeySignature = resolvedKey.signature;
 
     try {
       final res = await ref.read(bookingRepositoryProvider).checkInBooking(
@@ -397,6 +404,7 @@ class _CheckInHandoverSheetState extends ConsumerState<CheckInHandoverSheet> {
             branchId: _bookingBranchId,
           );
       _attemptKey = null;
+      _attemptKeySignature = null;
       if (!mounted) return;
       Navigator.pop(context);
       widget.onCompleted();

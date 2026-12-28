@@ -185,10 +185,17 @@ class AuthRepository {
           ? int.tryParse(affiliate['id']?.toString() ?? '')
           : int.tryParse(user['affiliate_id']?.toString() ?? '');
       final hasAssignedBranch = assignedBranchId != null && assignedBranchId > 0;
+      final assignedBranchBelongsToBiz =
+          hasAssignedBranch &&
+          branches is List &&
+          branches.any(
+            (b) =>
+                b is Map &&
+                int.tryParse(b['id']?.toString() ?? '') == assignedBranchId,
+          );
       if (branches is List && branches.isNotEmpty) {
-        // Keep the staff member's assigned branch; fall back to the first
-        // business branch only when no affiliate branch was returned.
-        if (!hasAssignedBranch) {
+        // Keep the staff member's assigned branch only if it belongs to defaultBiz.
+        if (!assignedBranchBelongsToBiz) {
           final firstBranch = branches.first;
           await prefs.setInt('active_branch_id', firstBranch['id'] ?? 0);
           await prefs.setString('branch_name', firstBranch['name'] ?? '');
@@ -198,7 +205,7 @@ class AuthRepository {
             await prefs.remove('branch_code');
           }
         }
-      } else if (!hasAssignedBranch) {
+      } else if (!assignedBranchBelongsToBiz) {
         await prefs.remove('active_branch_id');
         await prefs.remove('branch_name');
         await prefs.remove('branch_code');
@@ -526,13 +533,6 @@ class AuthRepository {
     );
   }
 
-  Future<void> updateMemberRole(int businessId, int memberId, String role) async {
-    await _dio.put(
-      ApiConstants.businessMember(businessId, memberId),
-      data: {'role': role},
-    );
-  }
-
   Future<void> removeMember(int businessId, int memberId) async {
     await _dio.delete(
       ApiConstants.businessMember(businessId, memberId),
@@ -560,18 +560,17 @@ class AuthRepository {
     );
   }
 
-  Future<void> revokeManagerPin(int businessId, int memberId) async {
+  Future<void> revokeManagerPin(
+    int businessId,
+    int memberId, {
+    int? branchId,
+  }) async {
     await _dio.delete(
       ApiConstants.memberManagerPin(businessId, memberId),
+      options: branchId != null
+          ? Options(headers: {'X-Branch-Id': branchId.toString()})
+          : null,
     );
-  }
-
-  Future<Map<String, dynamic>?> fetchResignStatus(int businessId) async {
-    final response = await _dio.get(
-      ApiConstants.resignStatus(businessId),
-    );
-    final data = response.data['data'];
-    return data is Map<String, dynamic> ? data : (data is Map ? Map<String, dynamic>.from(data) : null);
   }
 
   Future<List<dynamic>> fetchResignationRequests(int businessId, {String? status}) async {
@@ -706,6 +705,7 @@ class AuthRepository {
         try {
           await SecureTokenStorage().clearToken();
         } catch (_) {}
+        await _clearStaleSessionPrefs(prefs);
         return null;
       }
       // Preserve cached session on network/timeout/5xx drops so offline banner handles retry.
@@ -798,7 +798,10 @@ class AuthRepository {
   }
 
   Future<Map<String, dynamic>> fetchBranchBookingRules(int branchId) async {
-    final response = await _dio.get(ApiConstants.branchBookingRules(branchId));
+    final response = await _dio.get(
+      ApiConstants.branchBookingRules(branchId),
+      options: Options(headers: {'X-Branch-Id': branchId.toString()}),
+    );
     final data = response.data['data'];
     return data is Map ? Map<String, dynamic>.from(data) : {};
   }
@@ -810,6 +813,7 @@ class AuthRepository {
     final response = await _dio.put(
       ApiConstants.branchBookingRules(branchId),
       data: payload,
+      options: Options(headers: {'X-Branch-Id': branchId.toString()}),
     );
     final data = response.data['data'];
     return data is Map ? Map<String, dynamic>.from(data) : {};

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../shared/widgets/responsive_layout.dart';
 import '../../../../shared/widgets/branch_target_dropdown.dart';
 import '../../../../shared/widgets/unit_thumbnail.dart';
 import '../../../inventory/providers/asset_provider.dart';
@@ -74,6 +75,7 @@ class DirectRentalStep1UnitSection extends StatelessWidget {
   final VoidCallback onValidateVoucher;
   final String? voucherMessage;
   final double discountAmount;
+  final bool showVoucherSection;
 
   final Widget addonsSectionWidget;
 
@@ -137,6 +139,7 @@ class DirectRentalStep1UnitSection extends StatelessWidget {
     required this.onValidateVoucher,
     required this.voucherMessage,
     required this.discountAmount,
+    this.showVoucherSection = true,
     required this.addonsSectionWidget,
   });
 
@@ -147,7 +150,7 @@ class DirectRentalStep1UnitSection extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (targetBranchId == null) ...[
+          if (targetBranchId == null && availableBranches.isEmpty) ...[
             Container(
               key: const Key('consolidated_branch_booking_warning'),
               margin: const EdgeInsets.only(bottom: 12),
@@ -200,7 +203,10 @@ class DirectRentalStep1UnitSection extends StatelessWidget {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'Mode Semua Cabang aktif. Booking diarahkan ke ${targetBranchName ?? 'cabang terpilih'}.',
+                          targetBranchName != null &&
+                                  targetBranchName!.isNotEmpty
+                              ? 'Mode Semua Cabang aktif. Booking diarahkan ke $targetBranchName.'
+                              : 'Mode Semua Cabang aktif. Pilih cabang tujuan sebelum membuat booking.',
                           style: const TextStyle(
                             fontSize: 12,
                             color: Color(0xFF374151),
@@ -243,15 +249,40 @@ class DirectRentalStep1UnitSection extends StatelessWidget {
               ),
             ),
           ],
-          const Text(
-            'JENIS / MODEL BARANG',
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              letterSpacing: 0.6,
-              color: Color(0xFF6B7280),
+          if (context.isWide)
+            const Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Pilih Unit & Add-on',
+                  style: TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: -0.2,
+                    color: AppColors.inkPrimary,
+                  ),
+                ),
+                Text(
+                  'JENIS / MODEL BARANG',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0.6,
+                    color: AppColors.inkSecondary,
+                  ),
+                ),
+              ],
+            )
+          else
+            const Text(
+              'JENIS / MODEL BARANG',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                letterSpacing: 0.6,
+                color: Color(0xFF6B7280),
+              ),
             ),
-          ),
           const SizedBox(height: 10),
           TextField(
             key: const Key('booking_unit_search_field'),
@@ -572,107 +603,16 @@ class DirectRentalStep1UnitSection extends StatelessWidget {
                     );
                   },
                 ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: SizedBox(
-                        height: 44,
-                        child: TextField(
-                          controller: voucherController,
-                          enabled: isUnitSelected,
-                          textCapitalization: TextCapitalization.characters,
-                          onChanged: (_) => onVoucherInputChanged(),
-                          style: const TextStyle(
-                            fontSize: 13.5,
-                            color: Color(0xFF0F172A),
-                          ),
-                          decoration: InputDecoration(
-                            hintText: 'Kode voucher...',
-                            hintStyle: const TextStyle(
-                              fontSize: 13.5,
-                              color: Color(0xFF94A3B8),
-                            ),
-                            prefixIcon: const Icon(
-                              Icons.confirmation_number_outlined,
-                              size: 18,
-                              color: Color(0xFF64748B),
-                            ),
-                            isDense: true,
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 11,
-                            ),
-                            filled: true,
-                            fillColor: AppColors.surface,
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              borderSide: BorderSide.none,
-                            ),
-                            enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              borderSide: BorderSide.none,
-                            ),
-                            disabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              borderSide: BorderSide.none,
-                            ),
-                            focusedBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              borderSide: BorderSide.none,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    SizedBox(
-                      height: 44,
-                      child: TextButton(
-                        style: TextButton.styleFrom(
-                          backgroundColor: AppColors.accentSoft,
-                          foregroundColor: AppColors.accent,
-                          minimumSize: const Size(88, 44),
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                        onPressed: (isUnitSelected && !isValidatingVoucher)
-                            ? onValidateVoucher
-                            : null,
-                        child: isValidatingVoucher
-                            ? const SizedBox(
-                                height: 16,
-                                width: 16,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: AppColors.accent,
-                                ),
-                              )
-                            : const Text(
-                                'Terapkan',
-                                style: TextStyle(
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.accent,
-                                ),
-                              ),
-                      ),
-                    ),
-                  ],
-                ),
-                if (voucherMessage != null) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    voucherMessage!,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: discountAmount > 0
-                          ? AppColors.success
-                          : AppColors.danger,
-                    ),
+                if (showVoucherSection) ...[
+                  const SizedBox(height: 12),
+                  DirectRentalVoucherField(
+                    controller: voucherController,
+                    enabled: isUnitSelected,
+                    onChanged: onVoucherInputChanged,
+                    isValidating: isValidatingVoucher,
+                    onValidate: onValidateVoucher,
+                    message: voucherMessage,
+                    discountAmount: discountAmount,
                   ),
                 ],
               ],

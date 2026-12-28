@@ -324,7 +324,7 @@ class _BusinessSelectorSheetState extends ConsumerState<BusinessSelectorSheet> {
   }) {
     final isSelected = normalizeEntityId(biz['id']) ==
         normalizeEntityId(businessState.activeBusinessId);
-    final role = (biz['role'] ?? 'owner').toString();
+    final role = resolveBusinessRole(biz);
     final branches = (biz['branches'] as List<dynamic>?) ?? [];
     final canManageOrg = role == 'owner' || role == 'admin';
     final rawBizName = (biz['name']?.toString() ?? '').trim();
@@ -417,11 +417,15 @@ class _BusinessSelectorSheetState extends ConsumerState<BusinessSelectorSheet> {
           const SizedBox(height: 6),
           const Divider(height: 1, color: Color(0xFFF1F5F9)),
           InkWell(
-            onTap: () {
+            onTap: () async {
               final targetBizId = parseEntityIntId(biz['id']) ?? 0;
-              Navigator.pop(context);
-              Navigator.push(
-                context,
+              final nav = Navigator.of(context);
+              final bizNotifier = ref.read(businessProvider.notifier);
+              nav.pop();
+              if (!isSelected && targetBizId > 0) {
+                await bizNotifier.selectContext(business: biz);
+              }
+              nav.push(
                 MaterialPageRoute(
                   builder: (_) => ManageOrganizationScreen(
                     businessId: targetBizId,

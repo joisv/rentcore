@@ -11,7 +11,6 @@ import '../../../core/network/api_client.dart';
 import '../../../core/utils/legal_links.dart';
 import '../../../shared/widgets/airy_settings_widgets.dart';
 import '../../../shared/widgets/responsive_layout.dart';
-import '../../onboarding/presentation/intro_onboarding_screen.dart';
 import '../data/auth_repository.dart';
 import '../providers/auth_provider.dart';
 import 'forgot_password_screen.dart';
@@ -500,6 +499,99 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   void _showRegistrationOnboardingSheet() {
+    Widget buildContent(BuildContext ctx, {required bool showHandle}) => Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (showHandle) ...[
+          Center(
+            child: Container(
+              width: 36,
+              height: 4,
+              decoration: BoxDecoration(
+                color: const Color(0xFFCBD5E1),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+          const SizedBox(height: 18),
+        ],
+        const Text(
+          'Daftar Akun Usaha Gratis',
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+            color: Color(0xFF0F172A),
+            letterSpacing: -0.3,
+          ),
+        ),
+        const SizedBox(height: 8),
+        const Text(
+          'Buat workspace rental baru dalam 3 langkah singkat: pilih akun Google Anda, isi profil usaha & cabang utama, lalu pilih preset katalog awal.',
+          style: TextStyle(
+            fontSize: 13.5,
+            height: 1.5,
+            color: Color(0xFF64748B),
+          ),
+        ),
+        const SizedBox(height: 20),
+        ElevatedButton.icon(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: const Color(0xFF0F172A),
+            foregroundColor: Colors.white,
+            elevation: 0,
+            minimumSize: const Size(double.infinity, 48),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+          onPressed: () {
+            Navigator.pop(ctx);
+            _handleGoogleSignIn();
+          },
+          icon: const Icon(Icons.g_mobiledata_rounded, size: 22),
+          label: const Text(
+            'Daftar dengan Google',
+            style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600),
+          ),
+        ),
+        const SizedBox(height: 8),
+        TextButton(
+          onPressed: () => Navigator.pop(ctx),
+          child: const Text(
+            'Nanti Saja',
+            style: TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w600,
+              color: Color(0xFF64748B),
+            ),
+          ),
+        ),
+      ],
+    );
+
+    if (context.isWide) {
+      showDialog<void>(
+        context: context,
+        builder: (ctx) => Dialog(
+          backgroundColor: Colors.white,
+          surfaceTintColor: Colors.transparent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: const BorderSide(color: AppColors.hairlineBorder),
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: buildContent(ctx, showHandle: false),
+            ),
+          ),
+        ),
+      );
+      return;
+    }
+
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.white,
@@ -511,74 +603,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         top: false,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(24, 14, 24, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFCBD5E1),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 18),
-              const Text(
-                'Daftar Akun Usaha Gratis',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
-                  color: Color(0xFF0F172A),
-                  letterSpacing: -0.3,
-                ),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'Buat workspace rental baru dalam 3 langkah singkat: pilih akun Google Anda, isi profil usaha & cabang utama, lalu pilih preset katalog awal.',
-                style: TextStyle(
-                  fontSize: 13.5,
-                  height: 1.5,
-                  color: Color(0xFF64748B),
-                ),
-              ),
-              const SizedBox(height: 20),
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF0F172A),
-                  foregroundColor: Colors.white,
-                  elevation: 0,
-                  minimumSize: const Size(double.infinity, 48),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                onPressed: () {
-                  Navigator.pop(ctx);
-                  _handleGoogleSignIn();
-                },
-                icon: const Icon(Icons.g_mobiledata_rounded, size: 22),
-                label: const Text(
-                  'Daftar dengan Google',
-                  style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600),
-                ),
-              ),
-              const SizedBox(height: 8),
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text(
-                  'Nanti Saja',
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w600,
-                    color: Color(0xFF64748B),
-                  ),
-                ),
-              ),
-            ],
-          ),
+          child: buildContent(ctx, showHandle: true),
         ),
       ),
     );
@@ -723,221 +748,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     );
   }
 
-  int _tabletSlideIndex = 0;
-
-  Widget _buildTabletShowcasePane() {
-    const slides = IntroOnboardingScreen.slides;
-    final slide = slides[_tabletSlideIndex];
-    return Container(
-      key: const Key('login_tablet_showcase_pane'),
-      decoration: const BoxDecoration(
-        color: AppColors.surface,
-        border: Border(
-          right: BorderSide(color: AppColors.hairlineBorder, width: 1),
-        ),
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 48, vertical: 36),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: AppColors.accent,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    alignment: Alignment.center,
-                    child: const Text(
-                      'SK',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  const Text(
-                    'SewaKasir',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.inkPrimary,
-                      letterSpacing: -0.3,
-                    ),
-                  ),
-                ],
-              ),
-              Text(
-                '${_tabletSlideIndex + 1} / ${slides.length}',
-                style: const TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.inkMuted,
-                  fontFeatures: [FontFeature.tabularFigures()],
-                ),
-              ),
-            ],
-          ),
-          Expanded(
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 440),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      width: double.infinity,
-                      height: 260,
-                      padding: const EdgeInsets.all(20),
-                      decoration: BoxDecoration(
-                        color: AppColors.canvas,
-                        borderRadius: BorderRadius.circular(22),
-                        border: Border.all(color: AppColors.hairlineBorder),
-                      ),
-                      child: Image.asset(
-                        slide.imageAsset,
-                        fit: BoxFit.contain,
-                        errorBuilder: (_, _, _) => const Icon(
-                          Icons.storefront_rounded,
-                          size: 64,
-                          color: AppColors.accent,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 22),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 11,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.accentSoft,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        slide.label,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.accent,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      slide.title,
-                      style: const TextStyle(
-                        fontSize: 24,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.inkPrimary,
-                        letterSpacing: -0.5,
-                        height: 1.22,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      slide.description,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        color: AppColors.inkSecondary,
-                        height: 1.55,
-                      ),
-                    ),
-                    const SizedBox(height: 22),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 11,
-                            vertical: 7,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.canvas,
-                            borderRadius: BorderRadius.circular(999),
-                            border: Border.all(color: AppColors.hairlineBorder),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              for (var i = 0; i < slides.length; i++)
-                                GestureDetector(
-                                  onTap: () =>
-                                      setState(() => _tabletSlideIndex = i),
-                                  child: Container(
-                                    width: i == _tabletSlideIndex ? 18 : 7,
-                                    height: 7,
-                                    margin: EdgeInsets.only(
-                                      left: i == 0 ? 0 : 7,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: i == _tabletSlideIndex
-                                          ? AppColors.accent
-                                          : const Color(0xFFCBD5E1),
-                                      borderRadius: BorderRadius.circular(999),
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            IconButton(
-                              onPressed: _tabletSlideIndex > 0
-                                  ? () => setState(() => _tabletSlideIndex--)
-                                  : null,
-                              style: IconButton.styleFrom(
-                                backgroundColor: AppColors.canvas,
-                                side: const BorderSide(
-                                  color: AppColors.hairlineBorder,
-                                ),
-                              ),
-                              icon: const Icon(
-                                Icons.arrow_back_rounded,
-                                size: 18,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            IconButton(
-                              onPressed: _tabletSlideIndex < slides.length - 1
-                                  ? () => setState(() => _tabletSlideIndex++)
-                                  : null,
-                              style: IconButton.styleFrom(
-                                backgroundColor: AppColors.canvas,
-                                side: const BorderSide(
-                                  color: AppColors.hairlineBorder,
-                                ),
-                              ),
-                              icon: const Icon(
-                                Icons.arrow_forward_rounded,
-                                size: 18,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final authState = ref.watch(authProvider);
@@ -950,13 +760,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         child: ConstrainedBox(
           constraints: BoxConstraints(minHeight: constraints.maxHeight),
           child: Center(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: isWide ? 400 : 430),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 24,
-                  vertical: 24,
-                ),
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: isWide ? 48 : 24,
+                vertical: isWide ? 44 : 24,
+              ),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: isWide ? 400 : 430),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -1259,17 +1069,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       value: SystemUiOverlayStyle.dark,
       child: Scaffold(
         backgroundColor: const Color(0xFFFFFFFF),
-        body: SafeArea(
-          child: isWide
-              ? Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(flex: 105, child: _buildTabletShowcasePane()),
-                    Expanded(flex: 95, child: formPane),
-                  ],
-                )
-              : formPane,
-        ),
+        body: SafeArea(child: formPane),
       ),
     );
   }

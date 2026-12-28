@@ -623,12 +623,15 @@ class _HomeActiveQueueSectionState
         ? Icons.inventory_2_outlined
         : categoryIcon;
 
+    final isTablet = context.isTablet;
     return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(16),
+      margin: isTablet ? EdgeInsets.zero : const EdgeInsets.only(bottom: 12),
+      padding: isTablet
+          ? const EdgeInsets.symmetric(horizontal: 14, vertical: 12)
+          : const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: const Color(0xFFFFFFFF),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(isTablet ? 14 : 16),
         border: Border.all(
           color: isOverdue ? const Color(0xFFFCA5A5) : const Color(0xFFE2E8F0),
           width: 1.0,
@@ -636,7 +639,11 @@ class _HomeActiveQueueSectionState
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
           // 1. Top Header Row: Tabular Monospace Booking Code, Optional Branch Pill & Soft Status Badge
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -822,7 +829,12 @@ class _HomeActiveQueueSectionState
               ),
             ],
           ),
+            ],
+          ),
 
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
           const Divider(height: 24, thickness: 1, color: Color(0xFFF1F5F9)),
 
           // 4. Flat Total Row + Prominent Sisa Tagihan Pill (when unpaid balance > 0)
@@ -1016,12 +1028,15 @@ class _HomeActiveQueueSectionState
                     RentalQueueActions.openReturnWizard(context, ref, booking);
               }
 
+              final actionHeight = isTablet ? 36.0 : 40.0;
+              final actionGap = isTablet ? 6.0 : 8.0;
+              final actionFontSize = isTablet ? 12.0 : 12.5;
               return Row(
                 children: [
                   Expanded(
                     flex: 4,
                     child: SizedBox(
-                      height: 40,
+                      height: actionHeight,
                       child: OutlinedButton(
                         style: OutlinedButton.styleFrom(
                           backgroundColor: const Color(0xFFFFFFFF),
@@ -1040,21 +1055,21 @@ class _HomeActiveQueueSectionState
                               ref,
                               booking,
                             ),
-                        child: const Text(
+                        child: Text(
                           'Rincian',
                           style: TextStyle(
-                            fontSize: 12.5,
+                            fontSize: actionFontSize,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  SizedBox(width: actionGap),
                   Expanded(
                     flex: 6,
                     child: SizedBox(
-                      height: 40,
+                      height: actionHeight,
                       child: ElevatedButton(
                         style: ElevatedButton.styleFrom(
                           backgroundColor: primaryColor,
@@ -1072,19 +1087,19 @@ class _HomeActiveQueueSectionState
                           primaryLabel,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 12.5,
+                          style: TextStyle(
+                            fontSize: actionFontSize,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  SizedBox(width: actionGap),
                   SizedBox(
                     key: menuButtonKey,
-                    width: 40,
-                    height: 40,
+                    width: actionHeight,
+                    height: actionHeight,
                     child: OutlinedButton(
                       style: OutlinedButton.styleFrom(
                         backgroundColor: const Color(0xFFFFFFFF),
@@ -1110,6 +1125,8 @@ class _HomeActiveQueueSectionState
               );
             },
           ),
+            ],
+          ),
         ],
       ),
     );
@@ -1130,13 +1147,13 @@ class _HomeActiveQueueSectionState
         // Section Header: Antrean Sewa Cabang + Limit Selector
         Row(
           children: [
-            const Expanded(
+            Expanded(
               child: Text(
                 'Antrean Sewa Cabang',
                 style: TextStyle(
-                  fontSize: 16,
+                  fontSize: context.isTablet ? 17 : 16,
                   fontWeight: FontWeight.w700,
-                  color: Color(0xFF0F172A),
+                  color: const Color(0xFF0F172A),
                   letterSpacing: -0.2,
                 ),
                 maxLines: 1,
@@ -1406,13 +1423,15 @@ class _HomeActiveQueueSectionState
                 ? 3
                 : (context.isTablet ? 2 : 1);
 
+            final isTablet = context.isTablet;
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 ResponsiveWrapGrid(
                   columns: queueColumns,
                   spacing: 12,
-                  runSpacing: 0,
+                  runSpacing: isTablet ? 12 : 0,
+                  equalHeightRows: isTablet,
                   children: [
                     for (var i = 0; i < visibleBookings.length; i++)
                       _buildQueueCard(

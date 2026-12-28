@@ -195,7 +195,6 @@ void main() {
       // Read providers
       container.read(authProvider);
       container.read(businessProvider);
-      container.read(businessProfileProvider);
       container.read(onboardingProvider);
       container.read(storeChecklistProvider);
       container.read(customerProvider);
@@ -207,7 +206,6 @@ void main() {
       // Invalidate all
       container.invalidate(authProvider);
       container.invalidate(businessProvider);
-      container.invalidate(businessProfileProvider);
       container.invalidate(onboardingProvider);
       container.invalidate(storeChecklistProvider);
       container.invalidate(customerProvider);
@@ -218,7 +216,6 @@ void main() {
       // Re-read after invalidation: no LateInitializationError or ProviderException
       expect(() => container.read(authProvider), returnsNormally);
       expect(() => container.read(businessProvider), returnsNormally);
-      expect(() => container.read(businessProfileProvider), returnsNormally);
       expect(() => container.read(onboardingProvider), returnsNormally);
       expect(() => container.read(storeChecklistProvider), returnsNormally);
       expect(() => container.read(customerProvider), returnsNormally);

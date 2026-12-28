@@ -76,6 +76,11 @@ class InventoryFileParser {
     }
 
     final archive = ZipDecoder().decodeBytes(bytes);
+    if (archive.files.length > 500) {
+      throw const FormatException(
+        'File Excel mengandung terlalu banyak entri internal.',
+      );
+    }
     final sharedStrings = <String>[];
 
     // 1. Read xl/sharedStrings.xml if present
@@ -570,7 +575,12 @@ class InventoryFileParser {
   }
 
   static String _detectCsvDelimiter(String content) {
-    final firstLine = content.split(RegExp(r'\r?\n')).first;
+    final nl = content.indexOf('\n');
+    final cr = content.indexOf('\r');
+    var end = content.length;
+    if (nl >= 0 && nl < end) end = nl;
+    if (cr >= 0 && cr < end) end = cr;
+    final firstLine = content.substring(0, end);
     var commaCount = 0;
     var semicolonCount = 0;
     var inQuotes = false;
@@ -619,6 +629,11 @@ class InventoryFileParser {
           inQuotes = true;
         } else if (ch == delimiter) {
           currentRow.add(currentCell.toString().trim());
+          if (currentRow.length > maxImportColumns) {
+            throw const FormatException(
+              'Jumlah kolom CSV melebihi batas maksimum 100 kolom.',
+            );
+          }
           currentCell.clear();
         } else if (ch == '\r' || ch == '\n') {
           if (ch == '\r' && i + 1 < content.length && content[i + 1] == '\n') {

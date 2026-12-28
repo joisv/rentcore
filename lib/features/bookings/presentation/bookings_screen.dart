@@ -87,8 +87,9 @@ class _BookingsScreenState extends ConsumerState<BookingsScreen> {
         !_hasMoreBookings) {
       return;
     }
-    if (_scrollController.position.pixels >=
-        _scrollController.position.maxScrollExtent - 250) {
+    final maxExtent = _scrollController.position.maxScrollExtent;
+    if (maxExtent <= 0) return;
+    if (_scrollController.position.pixels >= maxExtent - 250) {
       final bizState = ref.read(businessProvider);
       if (bizState.activeBusinessId == null) return;
       final repo = ref.read(bookingRepositoryProvider);
@@ -241,22 +242,22 @@ class _BookingsScreenState extends ConsumerState<BookingsScreen> {
     super.dispose();
   }
 
-  List<SpotlightStep> _buildBookingsSpotlightSteps() {
+  List<SpotlightTourStep> _buildBookingsSpotlightTourSteps() {
     return [
-      SpotlightStep(
+      SpotlightTourStep(
         targetKey: _filterTabsSpotlightKey,
         title: 'Filter Jadwal & Status Sewa',
         description:
             'Saring antrean berdasarkan status sewa aktif, jadwal booking, keterlambatan, atau transaksi yang sudah selesai.',
       ),
-      SpotlightStep(
+      SpotlightTourStep(
         targetKey: _rentalCardSpotlightKey,
         candidateKeys: [_bookingsListAreaSpotlightKey],
         title: 'Pantau Batas Kembali & Denda',
         description:
             'Lihat sisa waktu sewa, indikator jatuh tempo, serta estimasi denda keterlambatan setiap pelanggan secara otomatis.',
       ),
-      SpotlightStep(
+      SpotlightTourStep(
         targetKey: _cardQuickActionsSpotlightKey,
         candidateKeys: [_newBookingActionSpotlightKey],
         title: 'Perpanjang, Tukar Unit, & Pengembalian',
@@ -272,7 +273,7 @@ class _BookingsScreenState extends ConsumerState<BookingsScreen> {
       ScreenTourManager.startTour(
         context,
         screenKey: ScreenTourManager.bookingsKey,
-        steps: _buildBookingsSpotlightSteps(),
+        steps: _buildBookingsSpotlightTourSteps(),
         force: true,
       );
       return;
@@ -281,7 +282,7 @@ class _BookingsScreenState extends ConsumerState<BookingsScreen> {
       context,
       screenKey: ScreenTourManager.bookingsKey,
       expectedGenerationId: expectedGen,
-      steps: _buildBookingsSpotlightSteps(),
+      steps: _buildBookingsSpotlightTourSteps(),
     ).then((started) async {
       if (!started && mounted) {
         final seen =
@@ -574,9 +575,13 @@ class _BookingsScreenState extends ConsumerState<BookingsScreen> {
                   }
                 }
                 final now = DateTime.now();
-                combinedBookings.sort(
-                  (a, b) => bookingPriorityComparator(a, b, now),
+                final sortedBookings = sortBookingsByPriority(
+                  combinedBookings,
+                  now,
                 );
+                combinedBookings
+                  ..clear()
+                  ..addAll(sortedBookings);
 
                 bool hasOverflowMenuButton(Map<String, dynamic> b) {
                   final s = (b['status'] ?? '').toString().toLowerCase();
@@ -683,10 +688,14 @@ class _BookingsScreenState extends ConsumerState<BookingsScreen> {
                       if (primaryItem == null &&
                           items.isNotEmpty &&
                           items.first is Map) {
-                        primaryItem = Map<String, dynamic>.from(
-                          items.first as Map,
-                        );
-                        addonItems.remove(primaryItem);
+                        final firstRaw = items.first as Map;
+                        primaryItem = Map<String, dynamic>.from(firstRaw);
+                        final firstId = primaryItem['id'];
+                        if (firstId != null) {
+                          addonItems.removeWhere((a) => a['id'] == firstId);
+                        } else if (addonItems.isNotEmpty) {
+                          addonItems.removeAt(0);
+                        }
                       }
 
                       final activeAsset =
@@ -1858,15 +1867,11 @@ class _BookingsScreenState extends ConsumerState<BookingsScreen> {
     BuildContext context,
     Map<String, dynamic> booking,
   ) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => PosTransactionDetailSheet(
-        booking: booking,
-        onPaymentRequested: (activeBooking) =>
-            RentalQueueActions.openPosPaymentModal(context, ref, activeBooking),
-      ),
+    PosTransactionDetailSheet.show(
+      context,
+      booking: booking,
+      onPaymentRequested: (activeBooking) =>
+          RentalQueueActions.openPosPaymentModal(context, ref, activeBooking),
     );
   }
 

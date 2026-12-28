@@ -179,6 +179,7 @@ void main() {
             userRole: 'owner',
             branches: [
               {'id': 1, 'name': 'Pusat', 'code': 'PST', 'is_central': true},
+              {'id': 2, 'name': 'Cabang Denpasar', 'code': 'DPS', 'is_central': false},
             ],
             members: [
               {

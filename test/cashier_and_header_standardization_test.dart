@@ -12,7 +12,6 @@ import 'package:sewakasir/features/auth/providers/business_provider.dart';
 import 'package:sewakasir/features/bookings/data/booking_repository.dart';
 import 'package:sewakasir/features/bookings/providers/booking_provider.dart';
 import 'package:sewakasir/features/cashier/data/cashier_repository.dart';
-import 'package:sewakasir/features/cashier/presentation/cashier_screen.dart';
 import 'package:sewakasir/features/cashier/presentation/financial_hub_screen.dart';
 import 'package:sewakasir/features/cashier/providers/cashier_provider.dart';
 import 'package:sewakasir/features/home/presentation/home_screen.dart';
@@ -171,7 +170,7 @@ void main() {
           ],
           child: MaterialApp(
             theme: AppTheme.lightTheme,
-            home: const CashierScreen(),
+            home: const FinancialHubScreen(initialTabIndex: 1),
           ),
         ),
       );
@@ -198,7 +197,7 @@ void main() {
           ],
           child: MaterialApp(
             theme: AppTheme.lightTheme,
-            home: const CashierScreen(),
+            home: const FinancialHubScreen(initialTabIndex: 1),
           ),
         ),
       );
@@ -225,7 +224,7 @@ void main() {
           ],
           child: MaterialApp(
             theme: AppTheme.lightTheme,
-            home: const CashierScreen(),
+            home: const FinancialHubScreen(initialTabIndex: 1),
           ),
         ),
       );

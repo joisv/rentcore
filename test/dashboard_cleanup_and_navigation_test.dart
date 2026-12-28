@@ -315,7 +315,7 @@ void main() {
         expect(find.text('PERANGKAT & DATA'), findsOneWidget);
         expect(find.text('Printer Thermal'), findsOneWidget);
         expect(find.text('Direktori Pelanggan & Blacklist'), findsOneWidget);
-        expect(find.text('Mutasi Unit'), findsOneWidget);
+        expect(find.text('Mutasi Unit'), findsNothing);
 
         expect(find.text('BANTUAN & LEGAL'), findsOneWidget);
         expect(find.text('Panduan & Tur Aplikasi'), findsOneWidget);

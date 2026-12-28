@@ -4,10 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sewakasir/core/theme/app_theme.dart';
 import 'package:sewakasir/features/auth/providers/business_provider.dart';
 import 'package:sewakasir/features/cashier/data/cashier_repository.dart';
-import 'package:sewakasir/features/cashier/presentation/cashier_screen.dart';
 import 'package:sewakasir/features/cashier/presentation/financial_hub_screen.dart';
 import 'package:sewakasir/features/cashier/presentation/pos_transaction_detail_sheet.dart';
-import 'package:sewakasir/features/cashier/presentation/revenue_report_screen.dart';
 import 'package:sewakasir/features/cashier/providers/cashier_provider.dart';
 import 'package:sewakasir/features/home/presentation/home_screen.dart';
 import 'package:sewakasir/features/home/providers/dashboard_provider.dart';
@@ -209,7 +207,7 @@ void main() {
           ],
           child: MaterialApp(
             theme: AppTheme.lightTheme,
-            home: const RevenueReportScreen(),
+            home: const FinancialHubScreen(initialTabIndex: 0),
           ),
         ),
       );
@@ -237,7 +235,7 @@ void main() {
           ],
           child: MaterialApp(
             theme: AppTheme.lightTheme,
-            home: const RevenueReportScreen(),
+            home: const FinancialHubScreen(initialTabIndex: 0),
           ),
         ),
       );
@@ -267,7 +265,7 @@ void main() {
           ],
           child: MaterialApp(
             theme: AppTheme.lightTheme,
-            home: const RevenueReportScreen(),
+            home: const FinancialHubScreen(initialTabIndex: 0),
           ),
         ),
       );
@@ -294,7 +292,7 @@ void main() {
           ],
           child: MaterialApp(
             theme: AppTheme.lightTheme,
-            home: const RevenueReportScreen(),
+            home: const FinancialHubScreen(initialTabIndex: 0),
           ),
         ),
       );
@@ -316,7 +314,7 @@ void main() {
           ],
           child: MaterialApp(
             theme: AppTheme.lightTheme,
-            home: const RevenueReportScreen(),
+            home: const FinancialHubScreen(initialTabIndex: 0),
           ),
         ),
       );
@@ -338,7 +336,7 @@ void main() {
           ],
           child: MaterialApp(
             theme: AppTheme.lightTheme,
-            home: const RevenueReportScreen(),
+            home: const FinancialHubScreen(initialTabIndex: 0),
           ),
         ),
       );
@@ -370,7 +368,7 @@ void main() {
           ],
           child: MaterialApp(
             theme: AppTheme.lightTheme,
-            home: const RevenueReportScreen(),
+            home: const FinancialHubScreen(initialTabIndex: 0),
           ),
         ),
       );
@@ -389,8 +387,8 @@ void main() {
     });
   });
 
-  group('Cleaned ShiftScreen (CashierScreen) Active Shift Suite', () {
-    testWidgets('ShiftScreen displays "Kasir & Shift" title and strictly Drawer duties', (tester) async {
+  group('FinancialHubScreen Kasir Active Shift Suite', () {
+    testWidgets('FinancialHubScreen Kasir tab displays "Laporan" title and strictly Drawer duties', (tester) async {
       final fakeRepo = _FakeRevenueRepo();
 
       await tester.pumpWidget(
@@ -401,14 +399,15 @@ void main() {
           ],
           child: MaterialApp(
             theme: AppTheme.lightTheme,
-            home: const CashierScreen(),
+            home: const FinancialHubScreen(initialTabIndex: 1),
           ),
         ),
       );
       await tester.pumpAndSettle();
 
-      // Title is Kasir & Shift with flat Kasir & Riwayat Shift tabs
-      expect(find.text('Kasir & Shift'), findsOneWidget);
+      // Title is Laporan with flat Omset, Kasir & Riwayat Shift tabs
+      expect(find.text('Laporan'), findsOneWidget);
+      expect(find.text('Omset'), findsOneWidget);
       expect(find.text('Kasir'), findsOneWidget);
       expect(find.text('Riwayat Shift'), findsOneWidget);
 
@@ -439,10 +438,6 @@ void main() {
       // Inline action row has [ Cetak Struk ] and [ Tutup Shift ]
       expect(find.text('Cetak Struk'), findsOneWidget);
       expect(find.text('Tutup Shift'), findsOneWidget);
-    });
-
-    testWidgets('ShiftScreen typedef alias works interchangeably with CashierScreen', (tester) async {
-      expect(ShiftScreen, equals(CashierScreen));
     });
   });
 

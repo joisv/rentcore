@@ -5,6 +5,7 @@ import '../../../core/network/api_client.dart';
 import '../../../core/widgets/skeleton_loading.dart';
 import '../../../shared/widgets/airy_settings_widgets.dart';
 import '../../../shared/widgets/rentcore_app_bar.dart';
+import '../../../shared/widgets/responsive_layout.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../auth/providers/business_provider.dart';
 import '../../onboarding/providers/onboarding_provider.dart';
@@ -115,7 +116,10 @@ class _StoreProfileScreenState extends ConsumerState<StoreProfileScreen> {
             backgroundColor: AppColors.success,
           ),
         );
-        Navigator.of(context).pop(true);
+        if (!ResponsiveNavigationScope.isSplitDetailOf(context) &&
+            Navigator.of(context).canPop()) {
+          Navigator.of(context).pop(true);
+        }
       }
     } catch (e) {
       if (mounted) {

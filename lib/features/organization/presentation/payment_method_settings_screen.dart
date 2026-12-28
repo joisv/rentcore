@@ -464,8 +464,8 @@ class _PaymentMethodSettingsScreenState
                   ),
                 ),
 
-              // 2. Branch Scope Selector
-              if (branches.isNotEmpty) ...[
+              // 2. Branch Scope Selector (only for multi-branch businesses)
+              if (branches.length > 1) ...[
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
                   child: Column(
@@ -655,6 +655,9 @@ class _PaymentMethodSettingsScreenState
                                             )
                                           : AuthenticatedNetworkImage(
                                               url: _qrisImageDisplayUrl!,
+                                              branchId: _selectedBranchId,
+                                              omitBranchHeader:
+                                                  _selectedBranchId == null,
                                               fit: BoxFit.contain,
                                               loadingBuilder:
                                                   (

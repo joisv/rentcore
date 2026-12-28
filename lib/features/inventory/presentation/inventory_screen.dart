@@ -9,6 +9,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/debounced_search_controller.dart';
 import '../../../core/widgets/skeleton_loading.dart';
 import '../../../core/widgets/spotlight_tour_overlay.dart';
+import '../../../shared/widgets/business_selector_sheet.dart';
 import '../../../shared/widgets/responsive_layout.dart';
 import '../../auth/providers/business_provider.dart';
 import '../../bookings/presentation/rental_queue_actions.dart';
@@ -421,23 +422,23 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
     super.dispose();
   }
 
-  List<SpotlightStep> _buildInventorySpotlightSteps() {
+  List<SpotlightTourStep> _buildInventorySpotlightTourSteps() {
     return [
-      SpotlightStep(
+      SpotlightTourStep(
         targetKey: _emptyStepsStripSpotlightKey,
         candidateKeys: [_populatedModelConceptSpotlightKey],
         title: 'Bedakan Model & Unit Fisik',
         description:
             'Model menyimpan nama barang & paket tarif sewa, sedangkan Unit adalah stok fisik nyata lengkap dengan kode stiker atau plat nomor.',
       ),
-      SpotlightStep(
+      SpotlightTourStep(
         targetKey: _emptyImportSpotlightKey,
         candidateKeys: [_populatedImportSpotlightKey],
         title: 'Impor Sekaligus dari WA & Excel',
         description:
             'Punya daftar stok di catatan WhatsApp atau file Excel? Tempel teks atau unggah spreadsheet untuk memasukkan puluhan unit dalam 30 detik.',
       ),
-      SpotlightStep(
+      SpotlightTourStep(
         targetKey: _emptyAddModelSpotlightKey,
         candidateKeys: [_populatedAddModelSpotlightKey],
         title: 'Tambah Barang Secara Manual',
@@ -453,7 +454,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
       ScreenTourManager.startTour(
         context,
         screenKey: ScreenTourManager.inventoryKey,
-        steps: _buildInventorySpotlightSteps(),
+        steps: _buildInventorySpotlightTourSteps(),
         force: true,
       );
       return;
@@ -462,7 +463,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
       context,
       screenKey: ScreenTourManager.inventoryKey,
       expectedGenerationId: expectedGen,
-      steps: _buildInventorySpotlightSteps(),
+      steps: _buildInventorySpotlightTourSteps(),
     ).then((started) async {
       if (!started && mounted) {
         final seen =
@@ -600,6 +601,15 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
       },
     );
 
+    final isTablet = context.isTablet;
+    final showBranchChip =
+        bizState.isConsolidated || bizState.activeBranches.length > 1;
+    final tabletBranchLabel = bizState.isConsolidated
+        ? 'Semua Cabang'
+        : (bizState.resolvedBranchName.isNotEmpty
+            ? formatReportBranchName(bizState.resolvedBranchName)
+            : 'Pilih Cabang');
+
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: hasBusiness
@@ -610,30 +620,87 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
               surfaceTintColor: Colors.transparent,
               centerTitle: false,
               automaticallyImplyLeading: false,
-              titleSpacing: 16,
+              titleSpacing: isTablet ? 28 : 16,
               toolbarHeight: 62,
               title: Row(
                 children: [
-                  const Expanded(
-                    child: Text(
-                      'Daftar Aset',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 20,
-                        color: Color(0xFF0F172A),
-                        letterSpacing: -0.4,
-                      ),
+                  Expanded(
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Flexible(
+                          child: Text(
+                            'Daftar Aset',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 20,
+                              color: Color(0xFF0F172A),
+                              letterSpacing: -0.4,
+                            ),
+                          ),
+                        ),
+                        if (isTablet && showBranchChip) ...[
+                          const SizedBox(width: 10),
+                          Material(
+                            color: AppColors.surface,
+                            borderRadius: BorderRadius.circular(8),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(8),
+                              onTap: () => BusinessSelectorSheet.show(context),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 5,
+                                ),
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(
+                                    color: AppColors.hairlineBorder,
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(
+                                      Icons.storefront_outlined,
+                                      size: 14,
+                                      color: AppColors.inkSecondary,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      tabletBranchLabel,
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w500,
+                                        color: AppColors.inkSecondary,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 3),
+                                    const Icon(
+                                      Icons.keyboard_arrow_down_rounded,
+                                      size: 15,
+                                      color: AppColors.inkMuted,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
-                  const SizedBox(width: 4),
-                  Flexible(
-                    flex: 2,
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
+                  const SizedBox(width: 8),
+                  Expanded(
+                    flex: isTablet ? 1 : 2,
+                    child: Align(
                       alignment: Alignment.centerRight,
-                      child: Row(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
+                        child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           ScreenTourManager.buildHelpActionButton(
@@ -773,6 +840,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                         ],
                       ),
                     ),
+                    ),
                   ),
                 ],
               ),
@@ -782,8 +850,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
           ? const InventoryNoBusinessView()
           : Column(
               children: [
-                if (bizState.isConsolidated ||
-                    bizState.activeBranches.length > 1)
+                if (!isTablet && showBranchChip)
                   InventoryBranchBar(bizState: bizState),
                 if (!bizState.canRegisterUnits)
                   const InventoryOwnerOnlyPolicyBanner(),
@@ -896,12 +963,51 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
     );
 
     final categories = _resolveCategories(categoriesAsync, allGroups);
+    final useTabletToolbar = context.isWide;
+
+    int totalUnitsCount = 0;
+    int readyUnitsCount = 0;
+    int rentedUnitsCount = 0;
+    int maintenanceUnitsCount = 0;
+    for (final a in deduplicatedAssets) {
+      totalUnitsCount++;
+      final st = (a['status'] ?? '').toString().toLowerCase();
+      if (st == 'ready' || st == 'available') {
+        readyUnitsCount++;
+      } else if (st == 'rented' || st == 'booked' || st == 'reserved') {
+        rentedUnitsCount++;
+      } else if (st == 'maintenance' || st == 'quarantine') {
+        maintenanceUnitsCount++;
+      }
+    }
 
     return Column(
       children: [
-        ResponsiveContentBox(
-          maxWidth: 1120,
-          child: KeyedSubtree(
+        if (useTabletToolbar)
+          KeyedSubtree(
+            key: _populatedModelConceptSpotlightKey,
+            child: InventoryTabletFilterToolbar(
+              searchController: _searchController,
+              activeStatusFilter: statusFilter,
+              activeCategoryId: categoryFilter,
+              categories: categories,
+              totalUnits: totalUnitsCount,
+              readyUnits: readyUnitsCount,
+              rentedUnits: rentedUnitsCount,
+              maintenanceUnits: maintenanceUnitsCount,
+              onSearchChanged: _onSearchChanged,
+              onClearSearch: _clearSearch,
+              onSelectStatus: (st) => ref
+                  .read(selectedAssetStatusFilterProvider.notifier)
+                  .setFilter(st),
+              onSelectCategory: (catId) => ref
+                  .read(selectedAssetCategoryFilterProvider.notifier)
+                  .setFilter(catId),
+              onOpenFilterModal: () => _openFilterModal(context),
+            ),
+          )
+        else ...[
+          KeyedSubtree(
             key: _populatedModelConceptSpotlightKey,
             child: InventorySearchAndFilterBar(
               searchController: _searchController,
@@ -911,18 +1017,15 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
               onOpenFilterModal: () => _openFilterModal(context),
             ),
           ),
-        ),
-        if (categories.isNotEmpty)
-          ResponsiveContentBox(
-            maxWidth: 1120,
-            child: InventoryCategoryQuickFilterStrip(
+          if (categories.isNotEmpty)
+            InventoryCategoryQuickFilterStrip(
               categories: categories,
               activeCategoryId: categoryFilter,
               onSelectCategory: (catId) => ref
                   .read(selectedAssetCategoryFilterProvider.notifier)
                   .setFilter(catId),
             ),
-          ),
+        ],
         Expanded(
           child: _buildGroupsContent(
             context: context,
@@ -1213,43 +1316,39 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
     final isWide = context.isWide;
     final isTablet = context.isTablet;
     final hasDock = ResponsiveNavigationScope.hasBottomDockOf(context);
-    final items = <Widget>[
-      if (showEmptyBranchCard) _buildEmptyBranchCard(context, bizState),
-      if (isWide)
-        ResponsiveWrapGrid(
-          columns: 2,
-          spacing: 14,
-          runSpacing: 0,
-          children: [for (final group in branchStockGroups) buildModelCard(group)],
-        )
-      else
-        for (final group in branchStockGroups) buildModelCard(group),
-      if (showCatalogSection)
-        _buildZeroUnitCatalogHeader(zeroUnitCatalogGroups.length),
-      if (showCatalogSection && _isZeroUnitCatalogExpanded)
-        if (isWide)
-          ResponsiveWrapGrid(
-            columns: 2,
-            spacing: 14,
-            runSpacing: 0,
-            children: [
-              for (final group in zeroUnitCatalogGroups) buildModelCard(group),
-            ],
-          )
-        else
-          for (final group in zeroUnitCatalogGroups) buildModelCard(group),
-      if (_isLoadingMoreAssets)
-        const Center(
-          child: Padding(
-            padding: EdgeInsets.symmetric(vertical: 16),
-            child: SizedBox(
-              width: 24,
-              height: 24,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            ),
+    final int stockRowCount = isWide
+        ? (branchStockGroups.length + 1) ~/ 2
+        : branchStockGroups.length;
+    final int zeroRowCount = (showCatalogSection && _isZeroUnitCatalogExpanded)
+        ? (isWide
+            ? (zeroUnitCatalogGroups.length + 1) ~/ 2
+            : zeroUnitCatalogGroups.length)
+        : 0;
+
+    // Build lazily per row so 500+ models virtualize cleanly even in 2-col tablet grid.
+    Widget buildGridRow(List<InventoryModelAssetGroup> list, int rowIdx) {
+      if (!isWide) return buildModelCard(list[rowIdx]);
+      final firstIdx = rowIdx * 2;
+      final secondIdx = firstIdx + 1;
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(child: buildModelCard(list[firstIdx])),
+          const SizedBox(width: 16),
+          Expanded(
+            child: secondIdx < list.length
+                ? buildModelCard(list[secondIdx])
+                : const SizedBox.shrink(),
           ),
-        ),
-    ];
+        ],
+      );
+    }
+
+    final int emptyBranchOffset = showEmptyBranchCard ? 1 : 0;
+    final int catalogHeaderOffset = emptyBranchOffset + stockRowCount;
+    final int zeroRowsOffset = catalogHeaderOffset + (showCatalogSection ? 1 : 0);
+    final int loaderOffset = zeroRowsOffset + zeroRowCount;
+    final int totalRows = loaderOffset + (_isLoadingMoreAssets ? 1 : 0);
 
     return RefreshIndicator(
       onRefresh: () async => _refreshAll(),
@@ -1262,11 +1361,31 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
           isTablet ? 28 : 20,
           hasDock ? 96 : 28,
         ),
-        itemCount: items.length,
-        itemBuilder: (context, index) => ResponsiveContentBox(
-          maxWidth: 1120,
-          child: items[index],
-        ),
+        itemCount: totalRows,
+        itemBuilder: (context, index) {
+          if (showEmptyBranchCard && index == 0) {
+            return _buildEmptyBranchCard(context, bizState);
+          }
+          if (index < catalogHeaderOffset) {
+            return buildGridRow(branchStockGroups, index - emptyBranchOffset);
+          }
+          if (showCatalogSection && index == catalogHeaderOffset) {
+            return _buildZeroUnitCatalogHeader(zeroUnitCatalogGroups.length);
+          }
+          if (index < loaderOffset) {
+            return buildGridRow(zeroUnitCatalogGroups, index - zeroRowsOffset);
+          }
+          return const Center(
+            child: Padding(
+              padding: EdgeInsets.symmetric(vertical: 16),
+              child: SizedBox(
+                width: 24,
+                height: 24,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            ),
+          );
+        },
       ),
     );
   }
@@ -1589,16 +1708,9 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
   }
 
   Future<void> _openAddProductSheet(BuildContext context) async {
-    final createdProduct = await showModalBottomSheet<Map<String, dynamic>>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      useRootNavigator: true,
-      backgroundColor: AppColors.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.zero,
-      ),
-      builder: (ctx) => AddProductSheet(onSuccess: _refreshAll),
+    final createdProduct = await AddProductSheet.show(
+      context,
+      onSuccess: _refreshAll,
     );
 
     if (createdProduct != null && context.mounted) {
@@ -1624,17 +1736,10 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
     BuildContext context,
     Map<String, dynamic> product,
   ) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      useRootNavigator: true,
-      backgroundColor: AppColors.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.zero,
-      ),
-      builder: (ctx) =>
-          AddProductSheet(initialProduct: product, onSuccess: _refreshAll),
+    AddProductSheet.show(
+      context,
+      initialProduct: product,
+      onSuccess: _refreshAll,
     );
   }
 

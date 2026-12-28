@@ -17,7 +17,10 @@ class CurrencyFormatter {
     if (value is String) {
       var cleaned = value
           .trim()
-          .replaceFirst(RegExp(r'^Rp\.?\s*', caseSensitive: false), '')
+          .replaceFirstMapped(
+            RegExp(r'^(-?)\s*Rp\.?\s*', caseSensitive: false),
+            (m) => m.group(1) ?? '',
+          )
           .replaceAll(' ', '');
       if (cleaned.isEmpty) return 0.0;
       if (_idDotThousands.hasMatch(cleaned)) {

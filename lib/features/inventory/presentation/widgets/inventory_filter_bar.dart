@@ -353,3 +353,288 @@ class InventoryCategoryQuickFilterStrip extends StatelessWidget {
     );
   }
 }
+
+/// Unified Stitch tablet filter toolbar (`InventoryTablet.html`):
+/// `#F8FAFC` rounded card housing the search box, inline status filter chips,
+/// and inline category pills in one cohesive block.
+class InventoryTabletFilterToolbar extends StatelessWidget {
+  final TextEditingController searchController;
+  final String? activeStatusFilter;
+  final int? activeCategoryId;
+  final List<Map<String, dynamic>> categories;
+  final int totalUnits;
+  final int readyUnits;
+  final int rentedUnits;
+  final int maintenanceUnits;
+  final ValueChanged<String> onSearchChanged;
+  final VoidCallback onClearSearch;
+  final ValueChanged<String?> onSelectStatus;
+  final ValueChanged<int?> onSelectCategory;
+  final VoidCallback onOpenFilterModal;
+
+  const InventoryTabletFilterToolbar({
+    super.key,
+    required this.searchController,
+    required this.activeStatusFilter,
+    required this.activeCategoryId,
+    required this.categories,
+    required this.totalUnits,
+    required this.readyUnits,
+    required this.rentedUnits,
+    required this.maintenanceUnits,
+    required this.onSearchChanged,
+    required this.onClearSearch,
+    required this.onSelectStatus,
+    required this.onSelectCategory,
+    required this.onOpenFilterModal,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final hasAnyFilter =
+        activeStatusFilter != null || activeCategoryId != null;
+
+    Widget buildStatusChip(String label, String? statusValue) {
+      final active = activeStatusFilter == statusValue;
+      return Material(
+        color: active ? AppColors.inkPrimary : AppColors.canvas,
+        borderRadius: BorderRadius.circular(9),
+        child: InkWell(
+          key: Key('inventory_tablet_status_${statusValue ?? 'all'}'),
+          borderRadius: BorderRadius.circular(9),
+          onTap: () => onSelectStatus(statusValue),
+          child: Container(
+            height: 32,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(9),
+              border: Border.all(
+                color: active ? AppColors.inkPrimary : AppColors.hairlineBorder,
+              ),
+            ),
+            child: Center(
+              widthFactor: 1,
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                  color: active ? Colors.white : AppColors.inkSecondary,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    Widget buildCatPill(String label, int? catId) {
+      final active = activeCategoryId == catId;
+      return Material(
+        color: active ? AppColors.accentSoft : Colors.transparent,
+        borderRadius: BorderRadius.circular(8),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: () => onSelectCategory(active && catId != null ? null : catId),
+          child: Container(
+            height: 28,
+            padding: const EdgeInsets.symmetric(horizontal: 11),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: active ? AppColors.accentBorder : Colors.transparent,
+              ),
+            ),
+            child: Center(
+              widthFactor: 1,
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                  color: active ? AppColors.accentPressed : AppColors.inkSecondary,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    final searchField = SizedBox(
+      height: 36,
+      child: TextField(
+        key: const Key('inventory_unified_search_field'),
+        controller: searchController,
+        style: const TextStyle(
+          fontSize: 13,
+          color: AppColors.inkPrimary,
+        ),
+        decoration: InputDecoration(
+          hintText: 'Cari model, kode SKU, atau nomor seri...',
+          hintStyle: const TextStyle(
+            fontSize: 13,
+            color: AppColors.inkMuted,
+          ),
+          prefixIcon: const Icon(
+            Icons.search_rounded,
+            size: 18,
+            color: AppColors.inkMuted,
+          ),
+          suffixIcon: searchController.text.isNotEmpty
+              ? IconButton(
+                  icon: const Icon(
+                    Icons.clear_rounded,
+                    size: 16,
+                    color: AppColors.inkMuted,
+                  ),
+                  onPressed: onClearSearch,
+                )
+              : null,
+          filled: true,
+          fillColor: AppColors.canvas,
+          isDense: true,
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 12,
+            vertical: 9,
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide: const BorderSide(
+              color: AppColors.hairlineBorder,
+            ),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide: const BorderSide(
+              color: AppColors.inkPrimary,
+              width: 1.3,
+            ),
+          ),
+        ),
+        onChanged: onSearchChanged,
+      ),
+    );
+
+    final statusChipChildren = <Widget>[
+      buildStatusChip('Semua ($totalUnits)', null),
+      buildStatusChip('Tersedia ($readyUnits)', 'ready'),
+      buildStatusChip('Disewa ($rentedUnits)', 'rented'),
+      buildStatusChip('Perawatan ($maintenanceUnits)', 'maintenance'),
+      Material(
+        color: AppColors.canvas,
+        borderRadius: BorderRadius.circular(9),
+        child: InkWell(
+          key: const Key('inventory_filter_button'),
+          onTap: onOpenFilterModal,
+          borderRadius: BorderRadius.circular(9),
+          child: Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(9),
+              border: Border.all(
+                color: hasAnyFilter
+                    ? AppColors.inkPrimary
+                    : AppColors.hairlineBorder,
+              ),
+            ),
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Icon(
+                  Icons.tune_rounded,
+                  size: 16,
+                  color: hasAnyFilter
+                      ? AppColors.inkPrimary
+                      : AppColors.inkSecondary,
+                ),
+                if (hasAnyFilter)
+                  Positioned(
+                    top: 5,
+                    right: 5,
+                    child: Container(
+                      key: const Key('inventory_filter_active_dot'),
+                      width: 6,
+                      height: 6,
+                      decoration: const BoxDecoration(
+                        color: Color(0xFF10B981),
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ];
+
+    return Container(
+      key: const Key('inventory_tablet_filter_toolbar'),
+      margin: const EdgeInsets.fromLTRB(28, 4, 28, 12),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.hairlineBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            spacing: 12,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            alignment: WrapAlignment.spaceBetween,
+            children: [
+              ConstrainedBox(
+                constraints: const BoxConstraints(
+                  minWidth: 200,
+                  maxWidth: 340,
+                ),
+                child: searchField,
+              ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: statusChipChildren,
+              ),
+            ],
+          ),
+          if (categories.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                const Padding(
+                  padding: EdgeInsets.only(right: 4),
+                  child: Text(
+                    'Kategori:',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.inkMuted,
+                    ),
+                  ),
+                ),
+                buildCatPill('Semua', null),
+                for (final cat in categories)
+                  if (int.tryParse('${cat['id'] ?? ''}') != null &&
+                      (cat['name']?.toString().trim().isNotEmpty ?? false))
+                    buildCatPill(
+                      cat['name'].toString().trim(),
+                      int.parse('${cat['id']}'),
+                    ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}

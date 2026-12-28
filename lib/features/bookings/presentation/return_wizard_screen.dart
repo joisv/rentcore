@@ -47,6 +47,7 @@ class _ReturnWizardScreenState extends ConsumerState<ReturnWizardScreen> {
   String _conditionGrade = 'A';
   bool _isSubmitting = false;
   String? _returnIdempotencyKey;
+  String? _returnIdempotencySignature;
   bool _payPenaltyNow = true;
   bool _enableWaiver = false;
   final _waiverAmountController = TextEditingController();
@@ -479,6 +480,94 @@ class _ReturnWizardScreenState extends ConsumerState<ReturnWizardScreen> {
         : '';
 
     final unitSummary = _resolveUnitSummary(booking);
+    final isWide = context.isWide;
+    final isTablet = context.isTablet;
+    final rawBranchName = ((booking['affiliate'] as Map?)?['name'] ??
+            bizState.resolvedBranchName)
+        .toString()
+        .trim();
+    final branchSuffix = rawBranchName.isNotEmpty
+        ? ' • ${rawBranchName.toLowerCase().startsWith('cabang') || rawBranchName.toLowerCase().startsWith('pusat') ? rawBranchName : 'Cabang $rawBranchName'}'
+        : '';
+
+    Widget buildSubmitCtaBlock() {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (!_allAddonsChecked) ...[
+            const Text(
+              'Centang kelengkapan add-on untuk melanjutkan',
+              key: Key('addon_incomplete_helper'),
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                color: Color(0xFF64748B),
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            const SizedBox(height: 10),
+          ] else if (showCollateral) ...[
+            Text(
+              isNoCollateralRecord(booking)
+                  ? 'Tanpa Jaminan'
+                  : parseCollateralDepositAmount(booking) != null
+                      ? 'Kembalikan deposit: ${formatCollateralSummary(booking)}'
+                      : 'Jaminan fisik: ${formatCollateralSummary(booking)}',
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 12,
+                color: Color(0xFF64748B),
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
+          SizedBox(
+            height: 48,
+            child: ElevatedButton(
+              onPressed: (_isSubmitting || !_canSubmitReturn)
+                  ? null
+                  : () => _processReturn(
+                        penaltyAmount,
+                        calculatedPenalty: calculatedPenalty,
+                        waivedAmount: waivedAmount,
+                      ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF0F172A),
+                foregroundColor: Colors.white,
+                disabledBackgroundColor: const Color(0xFFF1F5F9),
+                disabledForegroundColor: const Color(0xFF94A3B8),
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: _isSubmitting
+                  ? const SizedBox(
+                      height: 20,
+                      width: 20,
+                      child: CircularProgressIndicator(
+                        color: Colors.white,
+                        strokeWidth: 2,
+                      ),
+                    )
+                  : const Text(
+                      'Selesaikan Pengembalian',
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+            ),
+          ),
+        ],
+      );
+    }
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -488,20 +577,65 @@ class _ReturnWizardScreenState extends ConsumerState<ReturnWizardScreen> {
         scrolledUnderElevation: 0,
         surfaceTintColor: Colors.transparent,
         centerTitle: false,
-        leading: const RentCoreBackButton(),
-        titleSpacing: 0,
-        title: Text(
-          'Pengembalian • ${booking['booking_code'] ?? ''}',
-          style: const TextStyle(
-            fontSize: 17,
-            fontWeight: FontWeight.w700,
-            letterSpacing: -0.3,
-            color: Color(0xFF0F172A),
-            fontFeatures: [FontFeature.tabularFigures()],
-          ),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
+        toolbarHeight: isWide ? 68 : kToolbarHeight,
+        leading: isWide
+            ? Center(
+                child: Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: AppColors.canvas,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: AppColors.hairlineBorder),
+                  ),
+                  child: const RentCoreBackButton(),
+                ),
+              )
+            : const RentCoreBackButton(),
+        titleSpacing: isWide ? 8 : 0,
+        title: isWide
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Pengembalian • ${booking['booking_code'] ?? ''}',
+                    style: const TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.35,
+                      color: Color(0xFF0F172A),
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Verifikasi kondisi unit, kelengkapan add-on, dan penyelesaian denda$branchSuffix',
+                    key: const Key('return_tablet_header_subtitle'),
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.inkMuted,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              )
+            : Text(
+                'Pengembalian • ${booking['booking_code'] ?? ''}',
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.3,
+                  color: Color(0xFF0F172A),
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
         bottom: const PreferredSize(
           preferredSize: Size.fromHeight(1),
           child: Divider(
@@ -513,22 +647,79 @@ class _ReturnWizardScreenState extends ConsumerState<ReturnWizardScreen> {
       ),
       body: Builder(
         builder: (context) {
-          final isWide = context.isWide;
-          final isTablet = context.isTablet;
-
-          Widget wrapCardIfWide(Widget child) {
+          Widget wrapCardIfWide(Widget child, {Key? key}) {
             if (!isWide) return child;
             return Container(
+              key: key,
               margin: const EdgeInsets.only(bottom: 16),
               decoration: BoxDecoration(
                 color: AppColors.canvas,
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(16),
                 border: Border.all(color: AppColors.hairlineBorder),
               ),
               clipBehavior: Clip.antiAlias,
               child: child,
             );
           }
+
+          Widget buildKvRow(
+            String label,
+            String value, {
+            FontWeight valueWeight = FontWeight.w600,
+            bool tabular = false,
+          }) {
+            return Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  label,
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    color: AppColors.inkMuted,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Flexible(
+                  child: Text(
+                    value,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: valueWeight,
+                      color: AppColors.inkPrimary,
+                      fontFeatures: tabular
+                          ? const [FontFeature.tabularFigures()]
+                          : null,
+                    ),
+                    textAlign: TextAlign.end,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            );
+          }
+
+          final summaryKvRows = <Widget>[
+            buildKvRow('Penyewa', customer['name'] ?? 'Pelanggan'),
+            if (unitSummary.isNotEmpty)
+              buildKvRow('Unit', unitSummary, tabular: true),
+            if (showCollateral)
+              buildKvRow(
+                'Jaminan',
+                collateralSummary,
+                valueWeight: FontWeight.w500,
+              ),
+            buildKvRow(
+              'Jadwal Kembali',
+              DateFormatter.formatFull(endAt),
+              tabular: true,
+            ),
+            buildKvRow(
+              'Waktu Aktual',
+              DateFormatter.formatFull(now),
+              tabular: true,
+            ),
+          ];
 
           final summarySection = wrapCardIfWide(
             Padding(
@@ -546,145 +737,40 @@ class _ReturnWizardScreenState extends ConsumerState<ReturnWizardScreen> {
                     ),
                   ),
                   const SizedBox(height: 10),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text(
-                        'Penyewa',
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          color: AppColors.inkMuted,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Flexible(
-                        child: Text(
-                          customer['name'] ?? 'Pelanggan',
-                          style: const TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.inkPrimary,
-                          ),
-                          textAlign: TextAlign.end,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (unitSummary.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  if (isWide)
+                    Column(
+                      key: const Key('return_tablet_summary_kv_grid'),
                       children: [
-                        const Text(
-                          'Unit',
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            color: AppColors.inkMuted,
+                        for (int i = 0; i < summaryKvRows.length; i += 2) ...[
+                          if (i > 0) const SizedBox(height: 10),
+                          Row(
+                            children: [
+                              Expanded(child: summaryKvRows[i]),
+                              const SizedBox(width: 24),
+                              Expanded(
+                                child: i + 1 < summaryKvRows.length
+                                    ? summaryKvRows[i + 1]
+                                    : const SizedBox.shrink(),
+                              ),
+                            ],
                           ),
-                        ),
-                        const SizedBox(width: 12),
-                        Flexible(
-                          child: Text(
-                            unitSummary,
-                            style: const TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.inkPrimary,
-                              fontFeatures: [FontFeature.tabularFigures()],
-                            ),
-                            textAlign: TextAlign.end,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
+                        ],
                       ],
-                    ),
-                  ],
-                  if (showCollateral) ...[
-                    const SizedBox(height: 8),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text(
-                          'Jaminan',
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            color: AppColors.inkMuted,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Flexible(
-                          child: Text(
-                            collateralSummary,
-                            style: const TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w500,
-                              color: AppColors.inkPrimary,
-                            ),
-                            textAlign: TextAlign.end,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                  const SizedBox(height: 8),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text(
-                        'Jadwal Kembali',
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          color: AppColors.inkMuted,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Text(
-                          DateFormatter.formatFull(endAt),
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 13.5,
-                            color: AppColors.inkPrimary,
-                            fontFeatures: [FontFeature.tabularFigures()],
-                          ),
-                          textAlign: TextAlign.end,
-                        ),
-                      ),
+                    )
+                  else
+                    for (int i = 0; i < summaryKvRows.length; i++) ...[
+                      if (i > 0) const SizedBox(height: 8),
+                      summaryKvRows[i],
                     ],
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text(
-                        'Waktu Aktual',
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          color: AppColors.inkMuted,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Text(
-                          DateFormatter.formatFull(now),
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 13.5,
-                            color: AppColors.inkPrimary,
-                            fontFeatures: [FontFeature.tabularFigures()],
-                          ),
-                          textAlign: TextAlign.end,
-                        ),
-                      ),
-                    ],
-                  ),
                   if (lateMinutes > 0) ...[
-                    const SizedBox(height: 10),
+                    if (isWide)
+                      const Divider(
+                        height: 20,
+                        thickness: 1,
+                        color: AppColors.borderSubtle,
+                      )
+                    else
+                      const SizedBox(height: 10),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
@@ -834,49 +920,83 @@ class _ReturnWizardScreenState extends ConsumerState<ReturnWizardScreen> {
             ),
           );
 
-          final penaltySection = calculatedPenalty > 0
-              ? wrapCardIfWide(
-                  ReturnPenaltySection(
-                    endAt: endAt,
-                    now: now,
-                    lateMinutes: lateMinutes,
-                    formattedOverdueDuration:
-                        _formatOverdueDuration(lateMinutes),
-                    hourlyLateRate: hourlyLateRate,
-                    rateSourceLabel: rateSourceLabel,
-                    breakdownFormulaText: breakdownFormulaText,
-                    gracePeriodMinutes: gracePeriodMinutes,
-                    graceMode: graceMode,
-                    wasCapped: wasCapped,
-                    dailyRateCap: dailyRateCap,
-                    calculatedPenalty: calculatedPenalty,
-                    penaltyAmount: penaltyAmount,
-                    waivedAmount: waivedAmount,
-                    canWaiveLateFee: canWaiveLateFee,
-                    enableWaiver: _enableWaiver,
-                    payPenaltyNow: _payPenaltyNow,
-                    waiverAmountController: _waiverAmountController,
-                    waiverReasonController: _waiverReasonController,
-                    onToggleWaiver: () => setState(() {
-                      _enableWaiver = !_enableWaiver;
-                      if (!_enableWaiver) {
-                        _waiverAmountController.clear();
-                        _waiverReasonController.clear();
-                      }
-                    }),
-                    onWaiverChanged: () => setState(() {}),
-                    onFullWaive: () => setState(() {
-                      _waiverAmountController.text =
-                          calculatedPenalty.toInt().toString();
-                    }),
-                    onSelectWaiverPreset: (label) => setState(() {
-                      _waiverReasonController.text = label;
-                    }),
-                    onPayPenaltyNowChanged: (val) =>
-                        setState(() => _payPenaltyNow = val),
-                  ),
+          final penaltyContent = calculatedPenalty > 0
+              ? ReturnPenaltySection(
+                  endAt: endAt,
+                  now: now,
+                  lateMinutes: lateMinutes,
+                  formattedOverdueDuration:
+                      _formatOverdueDuration(lateMinutes),
+                  hourlyLateRate: hourlyLateRate,
+                  rateSourceLabel: rateSourceLabel,
+                  breakdownFormulaText: breakdownFormulaText,
+                  gracePeriodMinutes: gracePeriodMinutes,
+                  graceMode: graceMode,
+                  wasCapped: wasCapped,
+                  dailyRateCap: dailyRateCap,
+                  calculatedPenalty: calculatedPenalty,
+                  penaltyAmount: penaltyAmount,
+                  waivedAmount: waivedAmount,
+                  canWaiveLateFee: canWaiveLateFee,
+                  enableWaiver: _enableWaiver,
+                  payPenaltyNow: _payPenaltyNow,
+                  waiverAmountController: _waiverAmountController,
+                  waiverReasonController: _waiverReasonController,
+                  onToggleWaiver: () => setState(() {
+                    _enableWaiver = !_enableWaiver;
+                    if (!_enableWaiver) {
+                      _waiverAmountController.clear();
+                      _waiverReasonController.clear();
+                    }
+                  }),
+                  onWaiverChanged: () => setState(() {}),
+                  onFullWaive: () => setState(() {
+                    _waiverAmountController.text =
+                        calculatedPenalty.toInt().toString();
+                  }),
+                  onSelectWaiverPreset: (label) => setState(() {
+                    _waiverReasonController.text = label;
+                  }),
+                  onPayPenaltyNowChanged: (val) =>
+                      setState(() => _payPenaltyNow = val),
+                  showTopDivider: !isWide,
                 )
               : null;
+
+          final tabletSettlementCard = wrapCardIfWide(
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (penaltyContent != null) ...[
+                  penaltyContent,
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 20),
+                    child: Divider(
+                      height: 1,
+                      thickness: 1,
+                      color: AppColors.borderSubtle,
+                    ),
+                  ),
+                ] else
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(20, 16, 20, 0),
+                    child: Text(
+                      'Konfirmasi Pengembalian',
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.inkPrimary,
+                      ),
+                    ),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 18),
+                  child: buildSubmitCtaBlock(),
+                ),
+              ],
+            ),
+            key: const Key('return_tablet_submit_card'),
+          );
 
           return SingleChildScrollView(
             padding: EdgeInsets.fromLTRB(
@@ -898,14 +1018,14 @@ class _ReturnWizardScreenState extends ConsumerState<ReturnWizardScreen> {
                         children: [
                           summarySection,
                           inspectionSection,
+                          notesSection,
                         ],
                       ),
                       right: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           ?addonSection,
-                          notesSection,
-                          ?penaltySection,
+                          tabletSettlementCard,
                         ],
                       ),
                     )
@@ -926,103 +1046,30 @@ class _ReturnWizardScreenState extends ConsumerState<ReturnWizardScreen> {
                         ),
                         ?addonSection,
                         notesSection,
-                        ?penaltySection,
+                        ?penaltyContent,
                       ],
                     ),
             ),
           );
         },
       ),
-      bottomNavigationBar: Container(
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          border: Border(
-            top: BorderSide(color: Color(0xFFF1F5F9), width: 1),
-          ),
-        ),
-        child: SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (!_allAddonsChecked) ...[
-                  const Text(
-                    'Centang kelengkapan add-on untuk melanjutkan',
-                    key: Key('addon_incomplete_helper'),
-                    textAlign: TextAlign.center,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: Color(0xFF64748B),
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                ] else if (showCollateral) ...[
-                  Text(
-                    isNoCollateralRecord(booking)
-                        ? 'Tanpa Jaminan'
-                        : parseCollateralDepositAmount(booking) != null
-                            ? 'Kembalikan deposit: ${formatCollateralSummary(booking)}'
-                            : 'Jaminan fisik: ${formatCollateralSummary(booking)}',
-                    textAlign: TextAlign.center,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: Color(0xFF64748B),
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                ],
-                SizedBox(
-                  height: 48,
-                  child: ElevatedButton(
-                    onPressed: (_isSubmitting || !_canSubmitReturn)
-                        ? null
-                        : () => _processReturn(
-                              penaltyAmount,
-                              calculatedPenalty: calculatedPenalty,
-                              waivedAmount: waivedAmount,
-                            ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF0F172A),
-                      foregroundColor: Colors.white,
-                      disabledBackgroundColor: const Color(0xFFF1F5F9),
-                      disabledForegroundColor: const Color(0xFF94A3B8),
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    child: _isSubmitting
-                        ? const SizedBox(
-                            height: 20,
-                            width: 20,
-                            child: CircularProgressIndicator(
-                              color: Colors.white,
-                              strokeWidth: 2,
-                            ),
-                          )
-                        : const Text(
-                            'Selesaikan Pengembalian',
-                            style: TextStyle(
-                              fontSize: 14.5,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                  ),
+      bottomNavigationBar: isWide
+          ? null
+          : Container(
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                border: Border(
+                  top: BorderSide(color: Color(0xFFF1F5F9), width: 1),
                 ),
-              ],
+              ),
+              child: SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+                  child: buildSubmitCtaBlock(),
+                ),
+              ),
             ),
-          ),
-        ),
-      ),
     );
   }
 
@@ -1072,6 +1119,23 @@ class _ReturnWizardScreenState extends ConsumerState<ReturnWizardScreen> {
     }
 
     final inspectionTime = DateTime.now();
+    // Recompute late fee against inspectionTime so preview drift never disagrees with returned_at.
+    final bizStateNow = ref.read(businessProvider);
+    final freshLateFee = ReturnLateFeeCalculator.calculate(
+      booking: widget.booking,
+      activeBusiness: bizStateNow.activeBusiness,
+      liveBreakdown: _liveBreakdown,
+      isCurrentUserOwner: bizStateNow.isCurrentUserOwner,
+      enableWaiver: _enableWaiver,
+      requestedWaiverAmount: CurrencyFormatter.parse(
+        _waiverAmountController.text.trim(),
+      ),
+      now: inspectionTime,
+    );
+    penaltyAmount = freshLateFee.penaltyAmount;
+    calculatedPenalty = freshLateFee.calculatedPenalty;
+    waivedAmount = freshLateFee.waivedAmount;
+
     final isApple = _category == RentalDeviceCategory.apple;
     final isMobile = _category == RentalDeviceCategory.mobile;
 
@@ -1142,11 +1206,30 @@ class _ReturnWizardScreenState extends ConsumerState<ReturnWizardScreen> {
       if (isApple || isMobile) 'account_removed': _accountCleared,
     };
 
+    final returnSig = [
+      widget.booking['id'],
+      _bookingBranchId ?? '',
+      _conditionGrade,
+      _payPenaltyNow,
+      penaltyAmount.round(),
+      waivedAmount.round(),
+      waiveReason,
+      _staffNotesController.text.trim(),
+      returnedAddonIds.join(','),
+      _accountCleared,
+    ].join('|');
+
     if (penaltyAmount > 0 && _payPenaltyNow) {
       if (_isSubmitting) return;
       final container = ProviderScope.containerOf(context, listen: false);
       setState(() => _isSubmitting = true);
-      _returnIdempotencyKey ??= IdempotencyHelper.generateUuidV4();
+      final resolvedKey = IdempotencyHelper.resolveForSignature(
+        currentKey: _returnIdempotencyKey,
+        currentSignature: _returnIdempotencySignature,
+        signature: returnSig,
+      );
+      _returnIdempotencyKey = resolvedKey.key;
+      _returnIdempotencySignature = resolvedKey.signature;
       try {
         // 1. Counter settlement: Launch Shared Payment Page FIRST to settle penalty atomically.
         final result = await Navigator.push<PaymentResult>(
@@ -1186,18 +1269,48 @@ class _ReturnWizardScreenState extends ConsumerState<ReturnWizardScreen> {
         }
 
         _returnIdempotencyKey = null;
+        _returnIdempotencySignature = null;
         // Succeeded: Unit returned and penalty paid atomically in one transaction
         RentalQueueActions.invalidatePostTransactionProvidersWithContainer(
           container,
         );
         if (!mounted) return;
 
+        final rawResp = result.responseData;
+        final serverInspection = (rawResp?['inspection'] is Map
+                ? rawResp!['inspection']
+                : (rawResp?['return_inspection'] is Map
+                    ? rawResp!['return_inspection']
+                    : (rawResp?['data'] is Map &&
+                            (rawResp!['data'] as Map)['inspection'] is Map
+                        ? (rawResp['data'] as Map)['inspection']
+                        : rawResp?['data'])))
+            as Map?;
+        final resolvedPenalty = serverInspection?['total_penalty'] != null
+            ? CurrencyFormatter.parse(serverInspection!['total_penalty'])
+            : penaltyAmount;
+        final resolvedCalculated =
+            serverInspection?['calculated_late_fee'] != null
+                ? CurrencyFormatter.parse(
+                    serverInspection!['calculated_late_fee'],
+                  )
+                : calculatedPenalty;
+        final resolvedWaived = serverInspection?['waived_late_fee'] != null
+            ? CurrencyFormatter.parse(serverInspection!['waived_late_fee'])
+            : waivedAmount;
+        final resolvedReason =
+            (serverInspection?['late_fee_waiver_reason'] ??
+                    serverInspection?['late_fee_waive_reason'] ??
+                    waiveReason)
+                .toString()
+                .trim();
+
         _showReturnSuccessDialog(
-          penaltyAmount,
+          resolvedPenalty,
           true,
-          calculatedPenalty: calculatedPenalty,
-          waivedAmount: waivedAmount,
-          waiveReason: waiveReason,
+          calculatedPenalty: resolvedCalculated,
+          waivedAmount: resolvedWaived,
+          waiveReason: resolvedReason,
         );
       } finally {
         if (mounted && _isSubmitting) {
@@ -1208,9 +1321,16 @@ class _ReturnWizardScreenState extends ConsumerState<ReturnWizardScreen> {
     }
 
     // 2. On-time return (penaltyAmount <= 0) OR explicit cashier deferral (_payPenaltyNow == false)
+    if (_isSubmitting) return;
     final container = ProviderScope.containerOf(context, listen: false);
     setState(() => _isSubmitting = true);
-    _returnIdempotencyKey ??= IdempotencyHelper.generateUuidV4();
+    final resolvedKey = IdempotencyHelper.resolveForSignature(
+      currentKey: _returnIdempotencyKey,
+      currentSignature: _returnIdempotencySignature,
+      signature: returnSig,
+    );
+    _returnIdempotencyKey = resolvedKey.key;
+    _returnIdempotencySignature = resolvedKey.signature;
 
     try {
       final inspection = await runWithShiftRecovery<Map<String, dynamic>>(
@@ -1229,6 +1349,7 @@ class _ReturnWizardScreenState extends ConsumerState<ReturnWizardScreen> {
         ),
       );
       _returnIdempotencyKey = null;
+      _returnIdempotencySignature = null;
       RentalQueueActions.invalidatePostTransactionProvidersWithContainer(
         container,
       );

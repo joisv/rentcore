@@ -204,7 +204,7 @@ class OrganizationResignationActions {
         );
     if (!context.mounted) return;
     if (success) {
-      if (ref.exists(notificationProvider)) {
+      if (ref.read(notificationProvider.exists)) {
         ref
             .read(notificationProvider.notifier)
             .fetchNotifications(refresh: true);

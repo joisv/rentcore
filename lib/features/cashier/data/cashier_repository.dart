@@ -651,16 +651,17 @@ class CashierRepository {
 
   Future<Map<String, dynamic>> fetchShiftSchedule({int? branchId}) async {
     final queryParams = <String, dynamic>{};
-    final headers = <String, dynamic>{};
+    final headers = <String, dynamic>{
+      'X-Branch-Id': branchId != null ? branchId.toString() : '',
+    };
     if (branchId != null) {
       queryParams['branch_id'] = branchId;
-      headers['X-Branch-Id'] = branchId.toString();
     }
 
     final response = await _dio.get(
       ApiConstants.shiftSchedule,
       queryParameters: queryParams.isNotEmpty ? queryParams : null,
-      options: headers.isNotEmpty ? Options(headers: headers) : null,
+      options: Options(headers: headers),
     );
     final data = response.data['data'];
     if (data is Map) {
@@ -680,9 +681,13 @@ class CashierRepository {
     final response = await _dio.put(
       ApiConstants.shiftSchedule,
       data: payload,
-      options: effectiveBranchId != null
-          ? Options(headers: {'X-Branch-Id': effectiveBranchId.toString()})
-          : null,
+      options: Options(
+        headers: {
+          'X-Branch-Id': effectiveBranchId != null
+              ? effectiveBranchId.toString()
+              : '',
+        },
+      ),
     );
     final data = response.data['data'];
     if (data is Map) {

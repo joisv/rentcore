@@ -10,6 +10,14 @@ import '../../organization/providers/organization_provider.dart';
 import '../data/auth_repository.dart';
 import 'auth_repository_provider.dart';
 
+/// Fail-closed business role resolver (`owner`, `admin`, or `staff`).
+String resolveBusinessRole(Map? biz) {
+  final raw = biz?['role'] ??
+      (biz?['membership'] is Map ? (biz!['membership'] as Map)['role'] : null);
+  final normalized = (raw?.toString() ?? '').trim().toLowerCase();
+  return normalized.isNotEmpty ? normalized : 'staff';
+}
+
 String? normalizeEntityId(dynamic raw) {
   if (raw == null) return null;
   final text = raw.toString().trim();
@@ -99,13 +107,20 @@ class BusinessState {
         .toList();
   }
 
+  /// True only when the business operates 2 or more active outlets (pusat + cabang).
+  bool get hasMultipleBranches =>
+      activeBranchCount > 1 || activeBranches.length > 1;
+
   /// Whether opening a cashier shift is enforced before cash/payment mutations.
+  /// Defaults to off for single-location stores without extra branches.
   bool get shiftEnforcementEnabled {
-    final raw = currentBusiness?['shift_enforcement_enabled'];
+    final biz = currentBusiness;
+    if (biz == null) return true;
+    final raw = biz['shift_enforcement_enabled'];
     if (raw is bool) return raw;
     if (raw is num) return raw != 0;
     if (raw is String) return raw.toLowerCase() != 'false' && raw != '0';
-    return true;
+    return hasMultipleBranches;
   }
 
   /// Business-wide active non-trashed branch count (even for single-branch staff).
@@ -117,14 +132,7 @@ class BusinessState {
     return activeBranches.length;
   }
 
-  String get currentUserRole {
-    final raw = currentBusiness?['role'] ??
-        (currentBusiness?['membership'] is Map
-            ? (currentBusiness!['membership'] as Map)['role']
-            : null);
-    final normalized = (raw?.toString() ?? '').trim().toLowerCase();
-    return normalized.isNotEmpty ? normalized : 'staff';
-  }
+  String get currentUserRole => resolveBusinessRole(currentBusiness);
 
   /// True strictly when the active business membership is `owner`.
   bool get isCurrentUserOwner => currentUserRole == 'owner';
@@ -495,8 +503,18 @@ class BusinessNotifier extends Notifier<BusinessState> {
     }
 
     final previousBusinessId = state.activeBusinessId;
+    final previousBranchId = state.activeBranchId;
     final businessChanged = previousBusinessId != null &&
         normalizeEntityId(previousBusinessId) != normalizeEntityId(bizId);
+    final branchChanged =
+        normalizeEntityId(previousBranchId) != normalizeEntityId(branchId);
+
+    if (businessChanged || branchChanged) {
+      ApiClient.bumpSessionEpoch();
+      try {
+        PaintingBinding.instance.imageCache.clear();
+      } catch (_) {}
+    }
 
     await _repository.setActiveContext(
       businessId: bizId,
@@ -535,28 +553,17 @@ class BusinessNotifier extends Notifier<BusinessState> {
     // Only reset/invalidate imperative notifiers that do not watch businessProvider directly;
     // reactive providers watching businessProvider (e.g. customerProvider, voucherProvider)
     // rebuild automatically on activeBusinessId change.
-    if (ref.exists(organizationProvider)) {
+    if (ref.read(organizationProvider.exists)) {
       try { ref.read(organizationProvider.notifier).reset(); } catch (_) {}
       ref.invalidate(organizationProvider);
     }
-    if (ref.exists(notificationProvider)) {
+    if (ref.read(notificationProvider.exists)) {
       try { ref.invalidate(notificationProvider); } catch (_) {}
     }
-    if (ref.exists(onboardingProvider)) {
+    if (ref.read(onboardingProvider.exists)) {
       try { ref.read(onboardingProvider.notifier).checkStatus(); } catch (_) {}
     }
   }
-
-  Future<void> selectBusiness(
-    Map<String, dynamic> business, {
-    Map<String, dynamic>? branch,
-    bool isConsolidated = false,
-  }) =>
-      selectContext(
-        business: business,
-        branch: branch,
-        isConsolidated: isConsolidated,
-      );
 
   Future<void> selectBranch(Map<String, dynamic>? branch) {
     final current = state.currentBusiness;
@@ -763,6 +770,3 @@ class BusinessNotifier extends Notifier<BusinessState> {
 }
 
 final businessProvider = NotifierProvider<BusinessNotifier, BusinessState>(BusinessNotifier.new);
-
-/// Alias for businessProfileProvider
-final businessProfileProvider = businessProvider;

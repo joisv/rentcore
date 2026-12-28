@@ -1,5 +1,3 @@
-import 'currency_formatter.dart';
-
 /// Helper utility to generate dynamic, practical Indonesian Rupiah cash payment
 /// suggestions based on the actual amount due and commonly used banknote denominations.
 class CashPaymentSuggestionHelper {
@@ -108,10 +106,5 @@ class CashPaymentSuggestionHelper {
   static double calculateShortage({required num amountDue, required num cashReceived}) {
     if (cashReceived >= amountDue) return 0.0;
     return (amountDue - cashReceived).toDouble();
-  }
-
-  /// Formats an amount using standard Indonesian Rupiah notation.
-  static String format(num amount) {
-    return CurrencyFormatter.format(amount);
   }
 }

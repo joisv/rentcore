@@ -11,6 +11,8 @@ class AuthenticatedNetworkImage extends StatefulWidget {
   final double? width;
   final double? height;
   final BoxFit fit;
+  final int? branchId;
+  final bool omitBranchHeader;
   final ImageLoadingBuilder? loadingBuilder;
   final ImageErrorWidgetBuilder? errorBuilder;
 
@@ -20,6 +22,8 @@ class AuthenticatedNetworkImage extends StatefulWidget {
     this.width,
     this.height,
     this.fit = BoxFit.contain,
+    this.branchId,
+    this.omitBranchHeader = false,
     this.loadingBuilder,
     this.errorBuilder,
   });
@@ -69,7 +73,9 @@ class _AuthenticatedNetworkImageState extends State<AuthenticatedNetworkImage> {
   @override
   void didUpdateWidget(covariant AuthenticatedNetworkImage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.url != widget.url) {
+    if (oldWidget.url != widget.url ||
+        oldWidget.branchId != widget.branchId ||
+        oldWidget.omitBranchHeader != widget.omitBranchHeader) {
       _headersFuture = _needsAuthHeaders ? _loadHeaders() : null;
     }
   }
@@ -82,12 +88,14 @@ class _AuthenticatedNetworkImageState extends State<AuthenticatedNetworkImage> {
     }
     final prefs = await SharedPreferences.getInstance();
     final businessId = prefs.getInt('active_business_id');
-    final branchId = prefs.getInt('active_branch_id');
+    final effectiveBranchId = widget.omitBranchHeader
+        ? null
+        : (widget.branchId ?? prefs.getInt('active_branch_id'));
     if (businessId != null && businessId > 0) {
       headers['X-Business-Id'] = '$businessId';
     }
-    if (branchId != null && branchId > 0) {
-      headers['X-Branch-Id'] = '$branchId';
+    if (effectiveBranchId != null && effectiveBranchId > 0) {
+      headers['X-Branch-Id'] = '$effectiveBranchId';
     }
     return headers;
   }

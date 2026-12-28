@@ -5,7 +5,7 @@ import 'package:sewakasir/core/utils/cash_suggestion_helper.dart';
 import 'package:sewakasir/core/utils/currency_formatter.dart';
 import 'package:sewakasir/features/auth/providers/business_provider.dart';
 import 'package:sewakasir/features/cashier/data/cashier_repository.dart';
-import 'package:sewakasir/features/cashier/presentation/cashier_screen.dart';
+import 'package:sewakasir/features/cashier/presentation/financial_hub_screen.dart';
 import 'package:sewakasir/features/cashier/providers/cashier_provider.dart';
 
 class _FakeCashierRepoForSuggestions extends CashierRepository {
@@ -256,7 +256,7 @@ void main() {
           ],
           child: const MaterialApp(
             home: Scaffold(
-              body: CashierScreen(),
+              body: FinancialHubScreen(initialTabIndex: 1),
             ),
           ),
         ),
@@ -324,7 +324,7 @@ void main() {
           ],
           child: const MaterialApp(
             home: Scaffold(
-              body: CashierScreen(),
+              body: FinancialHubScreen(initialTabIndex: 1),
             ),
           ),
         ),

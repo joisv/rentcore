@@ -246,7 +246,7 @@ void showReturnSuccessDialog({
                           showCollateralInfo: showCollateral,
                           showPenaltyDetails: true,
                           qrData: bookingCode,
-                        );
+                        ).applySettings(printerSettings, business: bizState);
 
                         showDialog(
                           context: context,

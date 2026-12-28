@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/utils/collateral_helper.dart';
 import '../../../../core/utils/currency_formatter.dart';
+import '../../../../core/utils/date_formatter.dart';
 import '../../../../core/utils/string_formatter.dart';
+import '../../../auth/providers/business_provider.dart';
 
 enum ScheduledPaymentOption { full, dp, payLater }
 
@@ -311,4 +314,187 @@ String? checkTurnaroundBufferConflict({
   }
 
   return null;
+}
+
+String resolveEffectiveCollateralTypeId({
+  required BusinessState bizState,
+  required String selectedCollateralTypeId,
+}) {
+  final activeTypes = bizState.activeCollateralTypes;
+  if (selectedCollateralTypeId == CollateralInputMode.none &&
+      !bizState.requireCollateral) {
+    return CollateralInputMode.none;
+  }
+  if (activeTypes.any((t) => t.id == selectedCollateralTypeId)) {
+    return selectedCollateralTypeId;
+  }
+  if (activeTypes.isNotEmpty) {
+    return activeTypes.first.id;
+  }
+  return bizState.requireCollateral ? 'ektp' : CollateralInputMode.none;
+}
+
+CollateralTypeOption? resolveEffectiveCollateralOption({
+  required BusinessState bizState,
+  required String selectedCollateralTypeId,
+}) {
+  final id = resolveEffectiveCollateralTypeId(
+    bizState: bizState,
+    selectedCollateralTypeId: selectedCollateralTypeId,
+  );
+  if (id == CollateralInputMode.none) return null;
+  for (final opt in bizState.activeCollateralTypes) {
+    if (opt.id == id) return opt;
+  }
+  return bizState.activeCollateralTypes.isNotEmpty
+      ? bizState.activeCollateralTypes.first
+      : null;
+}
+
+Map<String, dynamic> buildDirectRentalCollateralPayload({
+  required BusinessState bizState,
+  required String selectedCollateralTypeId,
+  required String cashDepositText,
+  required String noteText,
+  required String vaultSlotText,
+}) {
+  if (!bizState.isCollateralEnabled) {
+    return const {};
+  }
+  final typeId = resolveEffectiveCollateralTypeId(
+    bizState: bizState,
+    selectedCollateralTypeId: selectedCollateralTypeId,
+  );
+  if (typeId == CollateralInputMode.none) {
+    return {
+      'collateral_type_id': CollateralInputMode.none,
+      'collateral_type_name': 'Tanpa Jaminan',
+      'collateral_type': 'Tanpa Jaminan',
+    };
+  }
+  final option = resolveEffectiveCollateralOption(
+    bizState: bizState,
+    selectedCollateralTypeId: selectedCollateralTypeId,
+  );
+  final mode = option?.inputMode ?? CollateralInputMode.vaultSlot;
+  final name = option?.name ?? 'e-KTP';
+  if (mode == CollateralInputMode.cashDeposit) {
+    final depositVal = CurrencyFormatter.parse(cashDepositText);
+    return {
+      'collateral_type_id': typeId,
+      'collateral_type_name': name,
+      'collateral_type': name,
+      if (depositVal > 0) 'collateral_deposit_amount': depositVal,
+    };
+  }
+  if (mode == CollateralInputMode.noteOnly) {
+    return {
+      'collateral_type_id': typeId,
+      'collateral_type_name': name,
+      'collateral_type': name,
+      'collateral_storage_slot': noteText.trim(),
+    };
+  }
+  return {
+    'collateral_type_id': typeId,
+    'collateral_type_name': name,
+    'collateral_type': name,
+    'collateral_storage_slot': vaultSlotText.trim(),
+  };
+}
+
+Map<String, dynamic> buildDirectRentalBookingPayload({
+  required BusinessState bizState,
+  required int? activeBranchId,
+  required dynamic customerId,
+  required String customerName,
+  required String customerPhone,
+  required String customerAddress,
+  required bool isScheduledBooking,
+  required DateTime? scheduledStartAt,
+  required ScheduledPaymentOption scheduledPaymentOption,
+  required double dpAmount,
+  required bool isFloating,
+  required int? effectiveModelId,
+  required int? selectedAssetId,
+  required List<Map<String, dynamic>> selectedAddons,
+  required double Function(Map<String, dynamic>) computeAddonPrice,
+  required int? totalHours,
+  required String durationUnit,
+  required int totalDurationValue,
+  required int durationMultiplier,
+  required int? selectedTierId,
+  required double basePrice,
+  required double addonSubtotal,
+  required double discountAmount,
+  required String voucherCode,
+  required Map<String, dynamic> collateralPayload,
+}) {
+  final totalPayable =
+      (basePrice + addonSubtotal - discountAmount).clamp(0.0, double.infinity);
+
+  final payload = <String, dynamic>{
+    if (customerId != null)
+      'customer_id': customerId is int
+          ? customerId
+          : int.tryParse(customerId.toString()),
+    'customer_name': customerName.trim(),
+    'customer_phone': customerPhone.trim(),
+    'customer_address': customerAddress.trim(),
+    if (isScheduledBooking && scheduledStartAt != null) ...{
+      'is_scheduled': true,
+      'booking_mode': 'scheduled',
+      'status': 'booked',
+      'start_at': DateFormatter.formatIsoWithOffset(scheduledStartAt),
+      'asset_model_id': ?effectiveModelId,
+      if (scheduledPaymentOption == ScheduledPaymentOption.payLater)
+        'paid_amount': 0
+      else if (scheduledPaymentOption == ScheduledPaymentOption.dp) ...{
+        'paid_amount': dpAmount,
+        'dp_amount': dpAmount,
+      } else
+        'paid_amount': totalPayable,
+    } else ...{
+      'is_scheduled': false,
+      'booking_mode': 'direct',
+      'start_at': null,
+    },
+    if (!isFloating && selectedAssetId != null) 'asset_ids': [selectedAssetId],
+    if (selectedAddons.isNotEmpty)
+      'addon_asset_ids': selectedAddons.map((a) => a['id']).toList(),
+    'duration_hours': totalHours,
+    'duration_unit': durationUnit,
+    'duration_value': totalDurationValue,
+    'duration_multiplier': durationMultiplier,
+    'quantity': durationMultiplier,
+    'rate_id': ?selectedTierId,
+    ...collateralPayload,
+    'voucher_code': discountAmount > 0 ? voucherCode.trim() : null,
+    'unit_prices': {
+      if (isFloating && effectiveModelId != null)
+        'model_$effectiveModelId': basePrice
+      else if (selectedAssetId != null)
+        selectedAssetId.toString(): basePrice,
+      for (final a in selectedAddons)
+        if (a['id'] != null) a['id'].toString(): computeAddonPrice(a),
+    },
+  };
+  if (activeBranchId != null) {
+    payload['branch_id'] = activeBranchId;
+    payload['affiliate_id'] = activeBranchId;
+  }
+  return payload;
+}
+
+String buildScheduledSubmitSignature(Map<String, dynamic> payload) {
+  return [
+    payload['branch_id'],
+    payload['customer_id'],
+    payload['customer_phone'],
+    payload['asset_model_id'],
+    payload['asset_ids'],
+    payload['start_at'],
+    payload['duration_hours'],
+    payload['voucher_code'],
+  ].join('|');
 }

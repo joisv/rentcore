@@ -45,7 +45,7 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final bState = ref.read(businessProvider);
-      final role = (bState.currentBusiness?['role'] ?? 'owner').toString();
+      final role = bState.currentUserRole;
       if (bState.activeBusinessId != null && role != 'owner') {
         final storeLabel = bState.resolvedStoreName.isNotEmpty
             ? bState.resolvedStoreName
@@ -586,7 +586,7 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
                 final orgState = ref.watch(organizationProvider);
                 final userId = ref.watch(authProvider).user?['id'];
                 final currentBiz = bState.currentBusiness;
-                final bizRole = (currentBiz?['role'] ?? 'owner').toString();
+                final bizRole = bState.currentUserRole;
                 if (bState.activeBusinessId == null || bizRole == 'owner') {
                   return const SizedBox.shrink();
                 }

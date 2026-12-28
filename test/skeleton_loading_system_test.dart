@@ -10,7 +10,7 @@ import 'package:sewakasir/features/bookings/presentation/bookings_screen.dart';
 import 'package:sewakasir/features/bookings/providers/booking_provider.dart';
 import 'package:sewakasir/features/inventory/presentation/inventory_screen.dart';
 import 'package:sewakasir/features/inventory/providers/asset_provider.dart';
-import 'package:sewakasir/features/cashier/presentation/cashier_screen.dart';
+import 'package:sewakasir/features/cashier/presentation/financial_hub_screen.dart';
 import 'package:sewakasir/features/cashier/providers/cashier_provider.dart';
 import 'package:sewakasir/features/auth/providers/business_provider.dart';
 import 'package:sewakasir/features/organization/presentation/payment_method_settings_screen.dart';
@@ -318,7 +318,7 @@ void main() {
             shiftHistoryProvider.overrideWith((ref) => Completer<List<Map<String, dynamic>>>().future),
           ],
           child: const MaterialApp(
-            home: CashierScreen(),
+            home: FinancialHubScreen(initialTabIndex: 1),
           ),
         ),
       );

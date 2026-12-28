@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 class _EmvTlvNode {
   final String tag;
   String value;
@@ -23,14 +25,14 @@ class QrisService {
     return true;
   }
 
-  /// Calculates CRC-16/CCITT-FALSE checksum.
+  /// Calculates CRC-16/CCITT-FALSE checksum over UTF-8 bytes.
   /// Polynomial: 0x1021, Initial: 0xFFFF, Reflect: false, XOR Out: 0x0000.
   static String calculateCrc16(String data) {
     int crc = 0xFFFF;
-    final codeUnits = data.codeUnits;
+    final bytes = utf8.encode(data);
 
-    for (int i = 0; i < codeUnits.length; i++) {
-      crc ^= (codeUnits[i] << 8);
+    for (int i = 0; i < bytes.length; i++) {
+      crc ^= (bytes[i] << 8);
       for (int j = 0; j < 8; j++) {
         if ((crc & 0x8000) != 0) {
           crc = ((crc << 1) ^ 0x1021) & 0xFFFF;
@@ -57,18 +59,22 @@ class QrisService {
   static final RegExp _twoDigits = RegExp(r'^\d{2}$');
 
   static List<_EmvTlvNode>? _parseRootTlv(String body) {
+    final bytes = utf8.encode(body);
     final nodes = <_EmvTlvNode>[];
     int offset = 0;
-    while (offset < body.length) {
-      if (offset + 4 > body.length) return null;
-      final tag = body.substring(offset, offset + 2);
-      final lenStr = body.substring(offset + 2, offset + 4);
+    while (offset < bytes.length) {
+      if (offset + 4 > bytes.length) return null;
+      final tag = utf8.decode(bytes.sublist(offset, offset + 2), allowMalformed: false);
+      final lenStr = utf8.decode(bytes.sublist(offset + 2, offset + 4), allowMalformed: false);
       if (!_twoDigits.hasMatch(tag) || !_twoDigits.hasMatch(lenStr)) {
         return null;
       }
       final valLen = int.parse(lenStr);
-      if (offset + 4 + valLen > body.length) return null;
-      final value = body.substring(offset + 4, offset + 4 + valLen);
+      if (offset + 4 + valLen > bytes.length) return null;
+      final value = utf8.decode(
+        bytes.sublist(offset + 4, offset + 4 + valLen),
+        allowMalformed: false,
+      );
       nodes.add(_EmvTlvNode(tag, value));
       offset += 4 + valLen;
     }
@@ -136,7 +142,8 @@ class QrisService {
 
       final buffer = StringBuffer();
       for (final node in mutated) {
-        final lenStr = node.value.length.toString().padLeft(2, '0');
+        final byteLen = utf8.encode(node.value).length;
+        final lenStr = byteLen.toString().padLeft(2, '0');
         buffer.write('${node.tag}$lenStr${node.value}');
       }
       buffer.write('6304');

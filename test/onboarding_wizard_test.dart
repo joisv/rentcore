@@ -92,7 +92,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(
-        find.textContaining('sewakasir.online/katalog/lensa-nusantara-jember'),
+        find.textContaining('192.168.1.101:8000/katalog/lensa-nusantara-jember'),
         findsOneWidget,
       );
       expect(tester.widget<ElevatedButton>(nextBtnFinder).onPressed, isNull);

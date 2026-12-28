@@ -87,9 +87,7 @@ class ApiConstants {
   static String deleteProduct(dynamic id) => '/products/$id';
   static String restoreProduct(dynamic id) => '/products/$id/restore';
   static String forceDeleteProduct(dynamic id) => '/products/$id/force';
-  static String productRates(dynamic id) => '/products/$id/rates';
   static const String calculatePrice = '/pricing/calculate';
-  static String assetAvailability(dynamic id) => '/assets/$id/availability';
 
   // Trash & Restore (Soft Delete)
   static const String trash = '/trash';
@@ -99,7 +97,6 @@ class ApiConstants {
   static String restoreVoucher(dynamic id) => '/vouchers/$id/restore';
   static String forceDeleteVoucher(dynamic id) => '/vouchers/$id/force';
   static const String validateVoucher = '/vouchers/validate';
-  static String printVoucherSlip(String code) => '/vouchers/$code/print-slip';
 
   // Bookings
   static const String bookings = '/bookings';

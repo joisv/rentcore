@@ -127,21 +127,21 @@ class _CashierShiftViewState extends ConsumerState<CashierShiftView> {
     super.dispose();
   }
 
-  List<SpotlightStep> _buildCashierSpotlightSteps() {
+  List<SpotlightTourStep> _buildCashierSpotlightTourSteps() {
     return [
-      SpotlightStep(
+      SpotlightTourStep(
         targetKey: _shiftStatusSpotlightKey,
         title: 'Buka & Pantau Saldo Shift',
         description:
             'Mulai shift kasir dengan mencatat modal kas awal di laci dan pantau saldo tunai maupun non-tunai secara real-time.',
       ),
-      SpotlightStep(
+      SpotlightTourStep(
         targetKey: _expenseActionSpotlightKey,
         title: 'Catat Pengeluaran Operasional',
         description:
             'Ambil uang dari laci kasir untuk biaya operasional cabang? Catat di sini agar perhitungan kas akhir shift tetap akurat.',
       ),
-      SpotlightStep(
+      SpotlightTourStep(
         targetKey: _closeShiftActionSpotlightKey,
         title: 'Tutup Shift & Cocokkan Laci Kas',
         description:
@@ -156,7 +156,7 @@ class _CashierShiftViewState extends ConsumerState<CashierShiftView> {
       ScreenTourManager.startTour(
         context,
         screenKey: ScreenTourManager.cashierKey,
-        steps: _buildCashierSpotlightSteps(),
+        steps: _buildCashierSpotlightTourSteps(),
         force: true,
       );
       return;
@@ -165,7 +165,7 @@ class _CashierShiftViewState extends ConsumerState<CashierShiftView> {
       context,
       screenKey: ScreenTourManager.cashierKey,
       expectedGenerationId: expectedGen,
-      steps: _buildCashierSpotlightSteps(),
+      steps: _buildCashierSpotlightTourSteps(),
     ).then((started) async {
       if (!started && mounted) {
         final seen =
@@ -323,17 +323,15 @@ class _CashierShiftViewState extends ConsumerState<CashierShiftView> {
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: EdgeInsets.fromLTRB(
-            context.isTablet ? 12 : 0,
-            16,
-            context.isTablet ? 12 : 0,
-            (ResponsiveNavigationScope.hasBottomDockOf(context) ? 104 : 28) +
+            context.isTablet ? 28 : 0,
+            context.isTablet ? 18 : 16,
+            context.isTablet ? 28 : 0,
+            (ResponsiveNavigationScope.hasBottomDockOf(context) ? 104 : 36) +
                 MediaQuery.paddingOf(context).bottom,
           ),
-          child: ResponsiveContentBox(
-            maxWidth: 1120,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
               if (needsExplicitBranchPicker)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
@@ -498,14 +496,9 @@ class _CashierShiftViewState extends ConsumerState<CashierShiftView> {
                   final effectiveShift = currentShiftData ?? activeShift;
                   final hasActiveShift = effectiveShift != null &&
                       effectiveShift['status'] == 'open';
-                  final hasShiftPolicyInPayload = shiftPayload != null &&
-                      (shiftPayload.containsKey('shift_enforcement_enabled') ||
-                          (shiftPayload['data'] is Map &&
-                              (shiftPayload['data'] as Map)
-                                  .containsKey('shift_enforcement_enabled')));
-                  final shiftEnforced = hasShiftPolicyInPayload
-                      ? isShiftEnforcementEnabledFromPayload(shiftPayload)
-                      : bizState.shiftEnforcementEnabled;
+                  final shiftEnforced =
+                      isShiftEnforcementEnabledFromPayload(shiftPayload) ??
+                      bizState.shiftEnforcementEnabled;
 
                   final cashExp = CurrencyFormatter.parse(
                     recon['cash_drawer_expenses'] ?? data['cash_drawer_expenses'],
@@ -567,7 +560,13 @@ class _CashierShiftViewState extends ConsumerState<CashierShiftView> {
                   final openedAt = effectiveShift?['opened_at'] ??
                       effectiveShift?['created_at'];
 
+                  final isTablet = context.isTablet;
+                  final isWide = context.isWide;
+
                   final shiftSessionCard = ReportHairlineCard(
+                    margin: isTablet
+                        ? EdgeInsets.zero
+                        : const EdgeInsets.symmetric(horizontal: 16),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -798,14 +797,44 @@ class _CashierShiftViewState extends ConsumerState<CashierShiftView> {
                       );
 
                   // 2. CLEAN DRAWER RECONCILIATION CARD
-                  final reconciliationColumn = Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const ReportSectionHeader(
-                        title: 'Rekonsiliasi Kas Laci & Beban',
-                      ),
-                      ReportHairlineCard(
-                        child: isBlindClose
+                  final reconciliationCard = ReportHairlineCard(
+                    margin: isTablet
+                        ? EdgeInsets.zero
+                        : const EdgeInsets.symmetric(horizontal: 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (isWide) ...[
+                          const Padding(
+                            padding: EdgeInsets.fromLTRB(18, 16, 18, 12),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.account_balance_wallet_outlined,
+                                  size: 18,
+                                  color: AppColors.inkPrimary,
+                                ),
+                                SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    'Rekonsiliasi Kas Laci & Beban',
+                                    style: TextStyle(
+                                      fontSize: 14.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.inkPrimary,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const Divider(
+                            height: 1,
+                            thickness: 1,
+                            color: AppColors.borderSubtle,
+                          ),
+                        ],
+                        isBlindClose
                             ? Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
@@ -1112,45 +1141,57 @@ class _CashierShiftViewState extends ConsumerState<CashierShiftView> {
                                   ),
                                 ],
                               ),
-                      ),
-                    ],
+                      ],
+                    ),
                   );
 
-                  // 3. CASH EXPENSE & OPEN-SHIFT ACTIONS
-                  final shiftActionsWidgets = <Widget>[
-                    if (hasActiveShift || !shiftEnforced) ...[
-                      const SizedBox(height: 16),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: SizedBox(
-                          key: _expenseActionSpotlightKey,
-                          height: 46,
-                          width: double.infinity,
-                          child: OutlinedButton(
-                            style: OutlinedButton.styleFrom(
-                              backgroundColor: Colors.white,
-                              foregroundColor: const Color(0xFF0F172A),
-                              side: const BorderSide(
-                                color: Color(0xFFE2E8F0),
-                                width: 1,
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
+                  final reconciliationColumn = isWide
+                      ? reconciliationCard
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            ReportSectionHeader(
+                              title: 'Rekonsiliasi Kas Laci & Beban',
+                              padding: isTablet
+                                  ? const EdgeInsets.fromLTRB(0, 18, 0, 8)
+                                  : const EdgeInsets.fromLTRB(16, 18, 16, 8),
                             ),
-                            onPressed: () =>
-                                _openAddExpenseModal(context, effBranch),
-                            child: const Text(
-                              '+ Catat Kas Keluar',
-                              style: TextStyle(
-                                fontWeight: FontWeight.w600,
-                                fontSize: 13.5,
-                              ),
+                            reconciliationCard,
+                          ],
+                        );
+
+                  // 3. CASH EXPENSE & OPEN-SHIFT ACTIONS
+                  final hasShiftActions =
+                      hasActiveShift || !shiftEnforced;
+                  final actionButtonsContent = <Widget>[
+                    if (hasActiveShift || !shiftEnforced)
+                      SizedBox(
+                        key: _expenseActionSpotlightKey,
+                        height: 44,
+                        width: double.infinity,
+                        child: OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            backgroundColor: Colors.white,
+                            foregroundColor: const Color(0xFF0F172A),
+                            side: const BorderSide(
+                              color: Color(0xFFE2E8F0),
+                              width: 1,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                          onPressed: () =>
+                              _openAddExpenseModal(context, effBranch),
+                          child: const Text(
+                            '+ Catat Kas Keluar',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 13.5,
                             ),
                           ),
                         ),
                       ),
-                    ],
                     if (hasActiveShift) ...[
                       const SizedBox(height: 10),
                       KeyedSubtree(
@@ -1162,22 +1203,33 @@ class _CashierShiftViewState extends ConsumerState<CashierShiftView> {
                           expectedCash: expectedCash,
                           branchId: effBranch,
                           isBlindClose: isBlindClose,
+                          flush: true,
                         ),
                       ),
                     ],
                   ];
 
-                  if (context.isWide) {
+                  if (isWide) {
                     return ResponsiveSplitView(
                       breakpoint: AppBreakpoints.wide,
                       leftFlex: 100,
                       rightFlex: 115,
-                      gap: 8,
+                      gap: 18,
                       left: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           shiftSessionCard,
-                          ...shiftActionsWidgets,
+                          if (hasShiftActions) ...[
+                            const SizedBox(height: 16),
+                            ReportHairlineCard(
+                              margin: EdgeInsets.zero,
+                              padding: const EdgeInsets.all(16),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: actionButtonsContent,
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                       right: reconciliationColumn,
@@ -1189,13 +1241,23 @@ class _CashierShiftViewState extends ConsumerState<CashierShiftView> {
                     children: [
                       shiftSessionCard,
                       reconciliationColumn,
-                      ...shiftActionsWidgets,
+                      if (hasShiftActions) ...[
+                        const SizedBox(height: 16),
+                        Padding(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: isTablet ? 0 : 16,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: actionButtonsContent,
+                          ),
+                        ),
+                      ],
                     ],
                   );
                 },
               ),
-              ],
-            ),
+            ],
           ),
         ),
       ),
@@ -1253,9 +1315,10 @@ class _CashierShiftViewState extends ConsumerState<CashierShiftView> {
     required double expectedCash,
     required int? branchId,
     required bool isBlindClose,
+    bool flush = false,
   }) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: EdgeInsets.symmetric(horizontal: flush ? 0 : 16),
       child: Row(
         children: [
           Expanded(

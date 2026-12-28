@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/date_formatter.dart';
+import '../../../../shared/widgets/responsive_layout.dart';
 import 'direct_rental_helpers.dart';
 
 class DirectRentalReceiptMetaRow extends StatelessWidget {
@@ -478,6 +479,7 @@ class DirectRentalStep3SummarySection extends StatelessWidget {
   final TextEditingController dpAmountController;
   final ValueChanged<ScheduledPaymentOption> onPaymentOptionSelected;
   final VoidCallback onDpChanged;
+  final Widget? voucherSection;
 
   const DirectRentalStep3SummarySection({
     super.key,
@@ -504,23 +506,32 @@ class DirectRentalStep3SummarySection extends StatelessWidget {
     required this.dpAmountController,
     required this.onPaymentOptionSelected,
     required this.onDpChanged,
+    this.voucherSection,
   });
 
   @override
   Widget build(BuildContext context) {
+    final isWide = context.isWide;
     return Padding(
-      padding: const EdgeInsets.only(top: 4),
+      padding: EdgeInsets.only(top: isWide ? 0 : 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(
-            'RINGKASAN',
-            style: TextStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.5,
-              color: AppColors.inkMuted,
-            ),
+          Text(
+            isWide ? 'Ringkasan' : 'RINGKASAN',
+            style: isWide
+                ? const TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: -0.2,
+                    color: AppColors.inkPrimary,
+                  )
+                : const TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.5,
+                    color: AppColors.inkMuted,
+                  ),
           ),
           const SizedBox(height: 12),
           Row(
@@ -663,17 +674,50 @@ class DirectRentalStep3SummarySection extends StatelessWidget {
               valueColor: const Color(0xFF059669),
               valueWeight: FontWeight.w600,
             ),
-          const SizedBox(height: 8),
-          DirectRentalReceiptTotalRow(
-            label: 'Total Tagihan',
-            value: CurrencyFormatter.format(totalPayable),
-            labelColor: const Color(0xFF0F172A),
-            valueColor: const Color(0xFF0F172A),
-            labelWeight: FontWeight.w700,
-            valueWeight: FontWeight.w700,
-            labelSize: 15,
-            valueSize: 18,
-          ),
+          if (voucherSection != null) ...[
+            const SizedBox(height: 14),
+            const Text(
+              'Kode Voucher (Opsional)',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: AppColors.inkSecondary,
+              ),
+            ),
+            const SizedBox(height: 6),
+            voucherSection!,
+          ],
+          const SizedBox(height: 12),
+          if (isWide)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppColors.hairlineBorder),
+              ),
+              child: DirectRentalReceiptTotalRow(
+                label: 'Total Tagihan',
+                value: CurrencyFormatter.format(totalPayable),
+                labelColor: AppColors.inkPrimary,
+                valueColor: AppColors.inkPrimary,
+                labelWeight: FontWeight.w600,
+                valueWeight: FontWeight.w700,
+                labelSize: 13.5,
+                valueSize: 18,
+              ),
+            )
+          else
+            DirectRentalReceiptTotalRow(
+              label: 'Total Tagihan',
+              value: CurrencyFormatter.format(totalPayable),
+              labelColor: const Color(0xFF0F172A),
+              valueColor: const Color(0xFF0F172A),
+              labelWeight: FontWeight.w700,
+              valueWeight: FontWeight.w700,
+              labelSize: 15,
+              valueSize: 18,
+            ),
           if (isScheduledBooking) ...[
             const SizedBox(height: 20),
             DirectRentalScheduledPaymentSelector(

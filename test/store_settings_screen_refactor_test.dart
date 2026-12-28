@@ -50,8 +50,19 @@ class _MockOrganizationNotifier extends OrganizationNotifier {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  Widget buildSettingsWidget({String role = 'owner'}) {
+  Widget buildSettingsWidget({
+    Key? scopeKey,
+    String role = 'owner',
+    bool multiBranch = false,
+    bool? shiftEnforcementEnabled,
+  }) {
+    final branches = <Map<String, dynamic>>[
+      {'id': 10, 'name': 'Cabang Utama', 'is_central': true},
+      if (multiBranch)
+        {'id': 11, 'name': 'Cabang Selatan', 'is_central': false},
+    ];
     return ProviderScope(
+      key: scopeKey,
       overrides: [
         authProvider.overrideWith(
           () => _MockAuthNotifier(
@@ -78,9 +89,8 @@ void main() {
                   'id': 1,
                   'name': 'RentCore Pusat',
                   'role': role,
-                  'branches': [
-                    {'id': 10, 'name': 'Cabang Utama', 'is_central': true},
-                  ],
+                  'shift_enforcement_enabled': ?shiftEnforcementEnabled,
+                  'branches': branches,
                 },
               ],
             ),
@@ -134,11 +144,11 @@ void main() {
       expect(find.text('Jaminan & Deposit'), findsOneWidget);
       expect(find.text('Voucher & Promo'), findsOneWidget);
 
-      // Section 2: PERANGKAT & DATA
+      // Section 2: PERANGKAT & DATA (single-location store hides branch-only Mutasi Unit)
       expect(find.text('PERANGKAT & DATA'), findsOneWidget);
       expect(find.text('Printer Thermal'), findsOneWidget);
       expect(find.text('Direktori Pelanggan & Blacklist'), findsOneWidget);
-      expect(find.text('Mutasi Unit'), findsOneWidget);
+      expect(find.text('Mutasi Unit'), findsNothing);
 
       // Section 3: BANTUAN & LEGAL
       expect(find.text('BANTUAN & LEGAL'), findsOneWidget);
@@ -170,7 +180,7 @@ void main() {
       expect(find.byKey(const Key('late_pickup_policy_card')), findsNothing);
       expect(find.byKey(const Key('late_fee_policy_card')), findsNothing);
 
-      expect(find.text('SewaKasir • Versi 1.0.0+1'), findsOneWidget);
+      expect(find.text('SewaKasir • Versi 1.0.0'), findsOneWidget);
 
       // Chevrons & compact bottom clearance (16-20px above the bottom dock)
       expect(find.byIcon(Icons.chevron_right_rounded), findsWidgets);
@@ -389,14 +399,14 @@ void main() {
       },
     );
 
-    testWidgets('navigates to TransfersScreen when tapping Mutasi Unit', (
+    testWidgets('navigates to TransfersScreen when tapping Mutasi Unit on multi-branch store', (
       tester,
     ) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
 
-      await tester.pumpWidget(buildSettingsWidget());
+      await tester.pumpWidget(buildSettingsWidget(multiBranch: true));
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('Mutasi Unit'));
@@ -405,6 +415,31 @@ void main() {
 
       expect(find.byType(TransfersScreen), findsOneWidget);
     });
+
+    testWidgets(
+      'single-location store defaults shift enforcement off and honors explicit opt-in',
+      (tester) async {
+        tester.view.physicalSize = const Size(1080, 2400);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+
+        await tester.pumpWidget(buildSettingsWidget(multiBranch: false));
+        await tester.pumpAndSettle();
+        expect(find.text('Mutasi Unit'), findsNothing);
+        expect(find.text('Opsional'), findsOneWidget);
+        expect(find.text('Aktif • Wajib buka/tutup shift'), findsNothing);
+
+        await tester.pumpWidget(
+          buildSettingsWidget(
+            scopeKey: const ValueKey('single_opt_in'),
+            multiBranch: false,
+            shiftEnforcementEnabled: true,
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Aktif • Wajib buka/tutup shift'), findsOneWidget);
+      },
+    );
 
     testWidgets(
       'navigates to ManageOrganizationScreen when tapping Kelola Tim & Staf',

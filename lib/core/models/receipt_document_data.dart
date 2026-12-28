@@ -771,7 +771,8 @@ class ReceiptDocumentData {
       for (int i = payments.length - 1; i >= 0; i--) {
         final p = payments[i];
         if (p is Map) {
-          if (p['status']?.toString().toLowerCase() == 'void') continue;
+          final status = p['status']?.toString().toLowerCase();
+          if (status == 'void' || status == 'voided') continue;
           final method = p['payment_method'];
           if (method is Map) {
             final name = method['name']?.toString() ?? method['code']?.toString();

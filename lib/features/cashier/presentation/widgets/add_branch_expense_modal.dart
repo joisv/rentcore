@@ -39,6 +39,7 @@ class _AddBranchExpenseModalState extends ConsumerState<AddBranchExpenseModal> {
   bool _isLoading = false;
   String? _errorMessage;
   String? _expenseIdempotencyKey;
+  String? _expenseIdempotencySignature;
 
   static const List<Map<String, String>> _categories = [
     {'key': 'operational', 'label': 'Operasional Toko'},
@@ -115,7 +116,25 @@ class _AddBranchExpenseModalState extends ConsumerState<AddBranchExpenseModal> {
       return;
     }
 
-    _expenseIdempotencyKey ??= IdempotencyHelper.generateUuidV4();
+    if (_isLoading) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final trimmedTitle = _titleController.text.trim();
+    final trimmedNotes = _notesController.text.trim();
+    final pin = _requiresManagerPin ? _pinController.text.trim() : null;
+    final resolvedKey = IdempotencyHelper.resolveForSignature(
+      currentKey: _expenseIdempotencyKey,
+      currentSignature: _expenseIdempotencySignature,
+      signature: [
+        effectiveBranch ?? '',
+        trimmedTitle,
+        _currentAmount.round(),
+        _selectedCategory,
+        _selectedPaymentSource,
+        trimmedNotes,
+      ].join('|'),
+    );
+    _expenseIdempotencyKey = resolvedKey.key;
+    _expenseIdempotencySignature = resolvedKey.signature;
     setState(() {
       _isLoading = true;
       _errorMessage = null;
@@ -131,19 +150,18 @@ class _AddBranchExpenseModalState extends ConsumerState<AddBranchExpenseModal> {
           if (mounted) setState(() => _isLoading = !isModalOpen);
         },
         action: () => repo.createExpense(
-          title: _titleController.text.trim(),
+          title: trimmedTitle,
           amount: _currentAmount,
           category: _selectedCategory,
           paymentSource: _selectedPaymentSource,
           branchId: effectiveBranch,
-          notes: _notesController.text.trim().isEmpty
-              ? null
-              : _notesController.text.trim(),
-          managerPin: _requiresManagerPin ? _pinController.text.trim() : null,
+          notes: trimmedNotes.isEmpty ? null : trimmedNotes,
+          managerPin: pin,
           idempotencyKey: _expenseIdempotencyKey,
         ),
       );
       _expenseIdempotencyKey = null;
+      _expenseIdempotencySignature = null;
 
       if (!mounted) return;
 
@@ -159,7 +177,7 @@ class _AddBranchExpenseModalState extends ConsumerState<AddBranchExpenseModal> {
 
       Navigator.pop(context);
 
-      ScaffoldMessenger.of(context).showSnackBar(
+      messenger.showSnackBar(
         const SnackBar(
           content: Text('Pengeluaran cabang berhasil dicatat.'),
           backgroundColor: AppColors.success,

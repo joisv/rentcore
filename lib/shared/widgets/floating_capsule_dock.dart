@@ -217,7 +217,6 @@ class TabletNavigationRail extends StatelessWidget {
           decoration: BoxDecoration(
             color: AppColors.accent,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: AppColors.accentBorder, width: 2),
           ),
           alignment: Alignment.center,
           child: const Icon(
@@ -251,7 +250,7 @@ class TabletNavigationRail extends StatelessWidget {
           width: double.infinity,
           padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 10),
           decoration: BoxDecoration(
-            color: isSelected ? AppColors.surface : Colors.transparent,
+            color: Colors.transparent,
             borderRadius: BorderRadius.circular(12),
           ),
           child: Column(

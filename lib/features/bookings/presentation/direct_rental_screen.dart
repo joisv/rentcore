@@ -7,7 +7,6 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/utils/collateral_helper.dart';
 import '../../../core/utils/currency_formatter.dart';
-import '../../../core/utils/date_formatter.dart';
 import '../../../core/utils/debounced_search_controller.dart';
 import '../../../core/utils/idempotency_helper.dart';
 import '../../../shared/widgets/rentcore_app_bar.dart';
@@ -97,8 +96,10 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
   String _unitSearchQuery = '';
   bool _showAllUnits = false;
   String? _scheduledSubmitIdempotencyKey;
+  String? _scheduledSubmitSignature;
   String? _bookingPaymentIdempotencyKey;
   String? _bookingPaymentSignature;
+  int _voucherValidationSeq = 0;
 
   // Unit Selection initially null
   bool _isScheduledBooking = false;
@@ -685,8 +686,9 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
       );
     }
 
-    final userAffiliateId = _parseId(authState.user?['affiliate_id']);
-    final userAssignedBranch = findBranchById(userAffiliateId);
+    final userAssignedBranchId = _parseId(authState.user?['affiliate_id']) ??
+        _parseId(authState.user?['branch_id']);
+    final userAssignedBranch = findBranchById(userAssignedBranchId);
     if (userAssignedBranch != null) {
       return (
         branchId: _parseId(userAssignedBranch['id']),
@@ -696,10 +698,11 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
       );
     }
 
-    final firstBranch = availableBranches.isNotEmpty ? availableBranches.first : null;
+    // Never silently fall back to availableBranches.first on consolidated writes:
+    // require explicit branch selection (or a physical unit / assigned staff branch).
     return (
-      branchId: _parseId(firstBranch?['id']),
-      branchName: firstBranch?['name']?.toString(),
+      branchId: null,
+      branchName: null,
       isConsolidatedFallback: true,
       availableBranches: availableBranches,
     );
@@ -1268,6 +1271,10 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
       return;
     }
 
+    _applyScheduledStartAt(pickedDateTime);
+  }
+
+  void _applyScheduledStartAt(DateTime startAt) {
     final bizState = ref.read(businessProvider);
     final floatingAllowed = _isFloatingAllowedForActiveBranch(bizState);
     final rawAssetModel = _selectedAsset?['model'];
@@ -1279,7 +1286,7 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
         _parseId(assetModelMap?['id']);
 
     setState(() {
-      _scheduledStartAt = pickedDateTime;
+      _scheduledStartAt = startAt;
       _isScheduledBooking = true;
       _scheduleValidationError = null;
       _assetValidationError = null;
@@ -1470,6 +1477,7 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
   }
 
   void _clearVoucherDiscount() {
+    _voucherValidationSeq++;
     _discountAmount = 0.0;
     _voucherMessage = null;
   }
@@ -1491,6 +1499,7 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
   void _validateVoucher() async {
     final code = _voucherController.text.trim();
     final combinedSubtotal = _basePrice + _addonSubtotal;
+    final reqSeq = ++_voucherValidationSeq;
     if (code.isEmpty || combinedSubtotal <= 0) {
       if (_discountAmount > 0 || _voucherMessage != null) {
         setState(_clearVoucherDiscount);
@@ -1516,9 +1525,17 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
         branchId: activeBranchId,
         customerId: customerId,
       );
-      if (!mounted) return;
+      if (!mounted || reqSeq != _voucherValidationSeq) return;
+      final latestSubtotal = _basePrice + _addonSubtotal;
+      if (_voucherController.text.trim() != code ||
+          latestSubtotal <= 0 ||
+          latestSubtotal != combinedSubtotal) {
+        return;
+      }
       setState(() {
-        _discountAmount = CurrencyFormatter.parse(result['calculated_discount']);
+        _discountAmount = CurrencyFormatter.parse(
+          result['calculated_discount'],
+        ).clamp(0.0, latestSubtotal);
         final rawPct = result['discount_percentage'];
         final pctSuffix =
             (rawPct != null && rawPct.toString().trim().isNotEmpty)
@@ -1528,13 +1545,13 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
             'Voucher aktif: Hemat ${CurrencyFormatter.format(_discountAmount)}$pctSuffix';
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || reqSeq != _voucherValidationSeq) return;
       setState(() {
         _discountAmount = 0.0;
         _voucherMessage = ApiClient.extractErrorMessage(e);
       });
     } finally {
-      if (mounted) {
+      if (mounted && reqSeq == _voucherValidationSeq) {
         setState(() => _isValidatingVoucher = false);
       }
     }
@@ -1607,6 +1624,22 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
   }
 
   bool _validateScheduleBeforeSubmit() {
+    final bizState = ref.read(businessProvider);
+    final targetBranch = _resolveTargetBranch(
+      bizState,
+      ref.read(authProvider),
+    );
+    if (bizState.activeBusinessId != null &&
+        targetBranch.isConsolidatedFallback &&
+        targetBranch.branchId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Pilih cabang tujuan terlebih dahulu.'),
+          backgroundColor: AppColors.danger,
+        ),
+      );
+      return false;
+    }
     if (!_isScheduledBooking) {
       if (_scheduleValidationError != null) {
         setState(() => _scheduleValidationError = null);
@@ -1776,142 +1809,62 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
     final bizState = ref.read(businessProvider);
     final authState = ref.read(authProvider);
     final activeBranchId = _resolveTargetBranch(bizState, authState).branchId;
-    final address = _addressController.text.trim();
-    final customerId = _selectedCustomerId ?? _foundCustomer?['id'];
-    final totalHours = _selectedDuration;
-    final totalDurationValue = _totalDurationValue;
     final totalPayable =
         (_basePrice + _addonSubtotal - _discountAmount).clamp(0.0, double.infinity);
-    final floatingAllowed = _isFloatingAllowedForActiveBranch(bizState, resolvedBranchId: activeBranchId);
+    final floatingAllowed = _isFloatingAllowedForActiveBranch(
+      bizState,
+      resolvedBranchId: activeBranchId,
+    );
     final isFloating =
         _isScheduledBooking && floatingAllowed && !_pinSpecificUnit;
-
     final effectiveModelId =
         _selectedModelId ??
         (_selectedAsset?['model_id'] as num?)?.toInt() ??
         (_selectedAsset?['model']?['id'] as num?)?.toInt();
 
-    final payload = <String, dynamic>{
-      if (customerId != null)
-        'customer_id': customerId is int
-            ? customerId
-            : int.tryParse(customerId.toString()),
-      'customer_name': _nameController.text.trim(),
-      'customer_phone': _phoneController.text.trim(),
-      'customer_address': address,
-      if (_isScheduledBooking && _scheduledStartAt != null) ...{
-        'is_scheduled': true,
-        'booking_mode': 'scheduled',
-        'status': 'booked',
-        'start_at': DateFormatter.formatIsoWithOffset(_scheduledStartAt!),
-        'asset_model_id': ?effectiveModelId,
-        if (_scheduledPaymentOption == ScheduledPaymentOption.payLater)
-          'paid_amount': 0
-        else if (_scheduledPaymentOption == ScheduledPaymentOption.dp) ...{
-          'paid_amount': _effectiveDpAmount(totalPayable),
-          'dp_amount': _effectiveDpAmount(totalPayable),
-        } else
-          'paid_amount': totalPayable,
-      } else ...{
-        'is_scheduled': false,
-        'booking_mode': 'direct',
-        'start_at': null,
-      },
-      if (!isFloating && _selectedAssetId != null)
-        'asset_ids': [_selectedAssetId],
-      if (_selectedAddons.isNotEmpty)
-        'addon_asset_ids': _selectedAddons.map((a) => a['id']).toList(),
-      'duration_hours': totalHours,
-      'duration_unit': _selectedDurationUnit,
-      'duration_value': totalDurationValue,
-      'duration_multiplier': _durationMultiplier,
-      'quantity': _durationMultiplier,
-      if (_selectedTierId != null) 'rate_id': _selectedTierId,
-      ..._buildCollateralPayload(bizState),
-      'voucher_code': _discountAmount > 0 ? _voucherController.text.trim() : null,
-      'unit_prices': {
-        if (isFloating && effectiveModelId != null)
-          'model_$effectiveModelId': _basePrice
-        else if (_selectedAssetId != null)
-          _selectedAssetId.toString(): _basePrice,
-        for (final a in _selectedAddons)
-          if (a['id'] != null) a['id'].toString(): _computeAddonPrice(a),
-      },
-    };
-    if (activeBranchId != null) {
-      payload['branch_id'] = activeBranchId;
-      payload['affiliate_id'] = activeBranchId;
-    }
-    return payload;
+    return buildDirectRentalBookingPayload(
+      bizState: bizState,
+      activeBranchId: activeBranchId,
+      customerId: _selectedCustomerId ?? _foundCustomer?['id'],
+      customerName: _nameController.text,
+      customerPhone: _phoneController.text,
+      customerAddress: _addressController.text,
+      isScheduledBooking: _isScheduledBooking,
+      scheduledStartAt: _scheduledStartAt,
+      scheduledPaymentOption: _scheduledPaymentOption,
+      dpAmount: _effectiveDpAmount(totalPayable),
+      isFloating: isFloating,
+      effectiveModelId: effectiveModelId,
+      selectedAssetId: _selectedAssetId,
+      selectedAddons: _selectedAddons,
+      computeAddonPrice: _computeAddonPrice,
+      totalHours: _selectedDuration,
+      durationUnit: _selectedDurationUnit,
+      totalDurationValue: _totalDurationValue,
+      durationMultiplier: _durationMultiplier,
+      selectedTierId: _selectedTierId,
+      basePrice: _basePrice,
+      addonSubtotal: _addonSubtotal,
+      discountAmount: _discountAmount,
+      voucherCode: _voucherController.text,
+      collateralPayload: _buildCollateralPayload(bizState),
+    );
   }
 
-  String _effectiveCollateralTypeId(BusinessState bizState) {
-    final activeTypes = bizState.activeCollateralTypes;
-    if (_selectedCollateralTypeId == CollateralInputMode.none &&
-        !bizState.requireCollateral) {
-      return CollateralInputMode.none;
-    }
-    if (activeTypes.any((t) => t.id == _selectedCollateralTypeId)) {
-      return _selectedCollateralTypeId;
-    }
-    if (activeTypes.isNotEmpty) {
-      return activeTypes.first.id;
-    }
-    return bizState.requireCollateral ? 'ektp' : CollateralInputMode.none;
-  }
-
-  CollateralTypeOption? _effectiveCollateralOption(BusinessState bizState) {
-    final id = _effectiveCollateralTypeId(bizState);
-    if (id == CollateralInputMode.none) return null;
-    for (final opt in bizState.activeCollateralTypes) {
-      if (opt.id == id) return opt;
-    }
-    return bizState.activeCollateralTypes.isNotEmpty
-        ? bizState.activeCollateralTypes.first
-        : null;
-  }
-
-  Map<String, dynamic> _buildCollateralPayload(BusinessState bizState) {
-    if (!bizState.isCollateralEnabled) {
-      return const {};
-    }
-    final typeId = _effectiveCollateralTypeId(bizState);
-    if (typeId == CollateralInputMode.none) {
-      return {
-        'collateral_type_id': CollateralInputMode.none,
-        'collateral_type_name': 'Tanpa Jaminan',
-        'collateral_type': 'Tanpa Jaminan',
-      };
-    }
-    final option = _effectiveCollateralOption(bizState);
-    final mode = option?.inputMode ?? CollateralInputMode.vaultSlot;
-    final name = option?.name ?? 'e-KTP';
-    if (mode == CollateralInputMode.cashDeposit) {
-      final depositVal = CurrencyFormatter.parse(
-        _collateralDepositController.text,
+  String _effectiveCollateralTypeId(BusinessState bizState) =>
+      resolveEffectiveCollateralTypeId(
+        bizState: bizState,
+        selectedCollateralTypeId: _selectedCollateralTypeId,
       );
-      return {
-        'collateral_type_id': typeId,
-        'collateral_type_name': name,
-        'collateral_type': name,
-        if (depositVal > 0) 'collateral_deposit_amount': depositVal,
-      };
-    }
-    if (mode == CollateralInputMode.noteOnly) {
-      return {
-        'collateral_type_id': typeId,
-        'collateral_type_name': name,
-        'collateral_type': name,
-        'collateral_storage_slot': _collateralNoteController.text.trim(),
-      };
-    }
-    return {
-      'collateral_type_id': typeId,
-      'collateral_type_name': name,
-      'collateral_type': name,
-      'collateral_storage_slot': _slotController.text.trim(),
-    };
-  }
+
+  Map<String, dynamic> _buildCollateralPayload(BusinessState bizState) =>
+      buildDirectRentalCollateralPayload(
+        bizState: bizState,
+        selectedCollateralTypeId: _selectedCollateralTypeId,
+        cashDepositText: _collateralDepositController.text,
+        noteText: _collateralNoteController.text,
+        vaultSlotText: _slotController.text,
+      );
 
   /// Stable per-payload key: a retry after a timeout reuses it, but editing the
   /// booking rotates it so the backend never replays a stale 2xx booking.
@@ -1986,14 +1939,22 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
   }
 
   Future<void> _submitScheduledWithoutPayment() async {
+    if (_isSubmittingScheduled || _isValidatingVoucher) return;
     if (!_validateScheduleBeforeSubmit()) return;
     setState(() => _isSubmittingScheduled = true);
     final container = ProviderScope.containerOf(context, listen: false);
     final messenger = ScaffoldMessenger.of(context);
-    _scheduledSubmitIdempotencyKey ??= IdempotencyHelper.generateUuidV4();
     try {
       final payload = _buildBookingPayload();
       payload['paid_amount'] = 0;
+      final sig = buildScheduledSubmitSignature(payload);
+      final resolvedKey = IdempotencyHelper.resolveForSignature(
+        currentKey: _scheduledSubmitIdempotencyKey,
+        currentSignature: _scheduledSubmitSignature,
+        signature: sig,
+      );
+      _scheduledSubmitIdempotencyKey = resolvedKey.key;
+      _scheduledSubmitSignature = resolvedKey.signature;
       final activeBranchId = _parseId(payload['branch_id']);
 
       final created = await runWithShiftRecovery<Map<String, dynamic>>(
@@ -2010,6 +1971,7 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
         ),
       );
       _scheduledSubmitIdempotencyKey = null;
+      _scheduledSubmitSignature = null;
       final createdId = _parseId(
         created['id'] ??
             created['booking_id'] ??
@@ -2275,6 +2237,16 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
       resolvedBranchId: targetBranch.branchId,
     );
 
+    final isWide = context.isWide;
+    final canPopRoute = ModalRoute.of(context)?.canPop ?? false;
+    final formattedBranch =
+        targetBranch.branchName != null && targetBranch.branchName!.isNotEmpty
+            ? _formatBranchTitle(targetBranch.branchName!)
+            : null;
+    final wideSubtitle = _isScheduledBooking
+        ? 'Booking terjadwal${formattedBranch != null ? ' • Cabang $formattedBranch' : ''}'
+        : 'Transaksi sewa di meja kasir${formattedBranch != null ? ' • Cabang $formattedBranch' : ''}';
+
     return PopScope(
       canPop: !_hasUnsavedInput,
       onPopInvokedWithResult: (didPop, result) {
@@ -2285,26 +2257,44 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
         backgroundColor: const Color(0xFFFFFFFF),
         appBar: widget.showAppBar
             ? RentCoreAppBar(
+                backgroundColor: isWide ? AppColors.canvas : AppColors.surface,
+                showBottomBorder: isWide,
+                leading: (isWide && canPopRoute)
+                    ? Center(
+                        child: Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: AppColors.canvas,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: AppColors.hairlineBorder),
+                          ),
+                          child: const RentCoreBackButton(),
+                        ),
+                      )
+                    : null,
                 titleWidget: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      _isScheduledBooking
-                          ? 'Jadwalkan Booking Baru'
-                          : 'Transaksi Sewa Baru di Meja Kasir',
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.3,
-                        color: Color(0xFF0F172A),
+                      isWide
+                          ? 'Sewa Baru'
+                          : (_isScheduledBooking
+                              ? 'Jadwalkan Booking Baru'
+                              : 'Transaksi Sewa Baru di Meja Kasir'),
+                      style: TextStyle(
+                        fontSize: isWide ? 20 : 18,
+                        fontWeight: isWide ? FontWeight.w600 : FontWeight.w700,
+                        letterSpacing: isWide ? -0.35 : -0.3,
+                        color: const Color(0xFF0F172A),
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    if (targetBranch.branchName != null && targetBranch.branchName!.isNotEmpty)
+                    if (isWide || formattedBranch != null)
                       Text(
-                        'Cabang: ${_formatBranchTitle(targetBranch.branchName!)}',
+                        isWide ? wideSubtitle : 'Cabang: $formattedBranch',
                         key: const Key('booking_active_branch_subtitle'),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -2317,6 +2307,26 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
                   ],
                 ),
                 actions: [
+                  if (isWide)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 12),
+                      child: Center(
+                        child: DirectRentalTabletModeTabs(
+                          isScheduledBooking: _isScheduledBooking,
+                          onSelectImmediate: () {
+                            if (_isScheduledBooking) _resetToImmediateRental();
+                          },
+                          onSelectScheduled: () {
+                            if (!_isScheduledBooking) {
+                              _applyScheduledStartAt(
+                                _scheduledStartAt ??
+                                    _defaultSchedulePickerInitialTime(),
+                              );
+                            }
+                          },
+                        ),
+                      ),
+                    ),
                   if (targetBranch.isConsolidatedFallback && targetBranch.availableBranches.length > 1)
                     TextButton.icon(
                       key: const Key('booking_switch_branch_button'),
@@ -2361,34 +2371,25 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
                               breakpoint: AppBreakpoints.wide,
                               leftFlex: 135,
                               rightFlex: 100,
-                              gap: 20,
+                              gap: 18,
                               left: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  _buildStep1UnitAndDuration(
-                                    readyAssetsAsync,
-                                    categoriesAsync,
-                                    isUnitSelected,
+                                  _buildTabletHairlineCard(
+                                    child: _buildStep1UnitAndDuration(
+                                      readyAssetsAsync,
+                                      categoriesAsync,
+                                      isUnitSelected,
+                                      showVoucherSection: false,
+                                    ),
                                   ),
-                                  const SizedBox(height: 18),
-                                  const Divider(
-                                    height: 1,
-                                    thickness: 1,
-                                    color: AppColors.borderSubtle,
+                                  const SizedBox(height: 16),
+                                  _buildTabletHairlineCard(
+                                    child: _buildStep2CustomerAndCollateral(),
                                   ),
-                                  const SizedBox(height: 18),
-                                  _buildStep2CustomerAndCollateral(),
                                 ],
                               ),
-                              right: Container(
-                                padding: const EdgeInsets.all(18),
-                                decoration: BoxDecoration(
-                                  color: AppColors.canvas,
-                                  borderRadius: BorderRadius.circular(14),
-                                  border: Border.all(
-                                    color: AppColors.hairlineBorder,
-                                  ),
-                                ),
+                              right: _buildTabletHairlineCard(
                                 child: Column(
                                   crossAxisAlignment:
                                       CrossAxisAlignment.stretch,
@@ -2396,10 +2397,11 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
                                     _buildStep3SummaryAndPayment(
                                       totalPayable,
                                       isUnitSelected,
+                                      includeVoucherInSummary: true,
                                     ),
                                     const SizedBox(height: 16),
                                     SizedBox(
-                                      height: 48,
+                                      height: 46,
                                       child: ElevatedButton(
                                         key: const Key(
                                           'direct_rental_tablet_submit_button',
@@ -2409,7 +2411,7 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
                                             ? null
                                             : _submitWideTabletBooking,
                                         style: ElevatedButton.styleFrom(
-                                          backgroundColor: AppColors.accent,
+                                          backgroundColor: AppColors.inkPrimary,
                                           foregroundColor: Colors.white,
                                           elevation: 0,
                                           shape: RoundedRectangleBorder(
@@ -2429,12 +2431,14 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
                                                 ),
                                               )
                                             : Text(
-                                                _payLaterScheduled
-                                                    ? 'Simpan Booking Terjadwal'
-                                                    : 'Lanjut ke Pembayaran',
+                                                _isScheduledBooking
+                                                    ? (_payLaterScheduled
+                                                        ? 'Simpan Booking Terjadwal'
+                                                        : 'Simpan Booking')
+                                                    : 'Buat Transaksi Sewa',
                                                 style: const TextStyle(
-                                                  fontSize: 14.5,
-                                                  fontWeight: FontWeight.w700,
+                                                  fontSize: 14,
+                                                  fontWeight: FontWeight.w600,
                                                 ),
                                               ),
                                       ),
@@ -2483,11 +2487,24 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
     );
   }
 
+  Widget _buildTabletHairlineCard({required Widget child}) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+      decoration: BoxDecoration(
+        color: AppColors.canvas,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.hairlineBorder),
+      ),
+      child: child,
+    );
+  }
+
   Widget _buildStep1UnitAndDuration(
     AsyncValue<List<dynamic>> readyAssetsAsync,
     AsyncValue<List<dynamic>> categoriesAsync,
-    bool isUnitSelected,
-  ) {
+    bool isUnitSelected, {
+    bool showVoucherSection = true,
+  }) {
     final bizState = ref.watch(businessProvider);
     final authState = ref.watch(authProvider);
     final targetBranch = _resolveTargetBranch(bizState, authState);
@@ -2627,6 +2644,7 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
       onValidateVoucher: _validateVoucher,
       voucherMessage: _voucherMessage,
       discountAmount: _discountAmount,
+      showVoucherSection: showVoucherSection,
       addonsSectionWidget: _buildAddonsSelectionSection(
         readyAssetsAsync,
         categoriesAsync,
@@ -2725,7 +2743,11 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
     );
   }
 
-  Widget _buildStep3SummaryAndPayment(double totalPayable, bool isUnitSelected) {
+  Widget _buildStep3SummaryAndPayment(
+    double totalPayable,
+    bool isUnitSelected, {
+    bool includeVoucherInSummary = false,
+  }) {
     final bizState = ref.watch(businessProvider);
     final model = (_selectedAsset?['model'] as Map?) ?? _selectedModel;
     final deviceModelName = model?['name']?.toString() ?? 'Unit Sewa';
@@ -2778,6 +2800,21 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
         _syncUnsavedInputState();
       },
       onDpChanged: () => setState(() {}),
+      voucherSection: includeVoucherInSummary
+          ? DirectRentalVoucherField(
+              controller: _voucherController,
+              enabled: isUnitSelected,
+              onChanged: () {
+                if (_discountAmount > 0 || _voucherMessage != null) {
+                  setState(_clearVoucherDiscount);
+                }
+              },
+              isValidating: _isValidatingVoucher,
+              onValidate: _validateVoucher,
+              message: _voucherMessage,
+              discountAmount: _discountAmount,
+            )
+          : null,
     );
   }
 

@@ -117,11 +117,6 @@ class VoucherNotifier extends Notifier<VoucherState> {
     });
   }
 
-  void setBranchFilter(dynamic branchId) {
-    state = state.copyWith(selectedBranchId: branchId, clearBranch: branchId == null);
-    loadVouchers();
-  }
-
   Future<bool> createVoucher(Map<String, dynamic> payload) async {
     state = state.copyWith(isSubmitting: true);
     try {

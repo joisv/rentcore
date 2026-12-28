@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 
+import '../config/app_config.dart';
 import '../network/api_client.dart';
 
 class CatalogSlugCheckResult {
@@ -47,8 +48,14 @@ class CatalogSlugCheckResult {
 class CatalogHelper {
   const CatalogHelper._();
 
-  static const String defaultBaseUrl = 'https://sewakasir.online/katalog';
-  static const String displayBasePrefix = 'sewakasir.online/katalog/';
+  static const String productionBaseUrl = 'https://sewakasir.online/katalog';
+  static const String localBaseUrl = 'http://192.168.1.101:8000/katalog';
+
+  static String get defaultBaseUrl =>
+      AppConfig.isProduction ? productionBaseUrl : localBaseUrl;
+
+  static String get displayBasePrefix =>
+      '${displayUrlWithoutScheme(defaultBaseUrl)}/';
 
   static final RegExp _validSlugRegex = RegExp(r'^[a-z0-9]+(?:-[a-z0-9]+)*$');
   static final RegExp _hasLettersRegex = RegExp(r'[A-Za-z]');
@@ -82,6 +89,26 @@ class CatalogHelper {
   static String? resolveCatalogUrl(String? rawUrl, {String? slug}) {
     final trimmedUrl = rawUrl?.trim();
     if (trimmedUrl != null && trimmedUrl.isNotEmpty) {
+      final uri = Uri.tryParse(trimmedUrl);
+      if (uri != null && uri.hasScheme && uri.host.isNotEmpty) {
+        final hostLower = uri.host.toLowerCase();
+        final isLocalLoopback = hostLower == 'localhost' ||
+            hostLower == '127.0.0.1' ||
+            hostLower == '10.0.2.2' ||
+            hostLower.endsWith('.test') ||
+            hostLower.endsWith('.local');
+        if (isLocalLoopback) {
+          final target = Uri.parse(defaultBaseUrl);
+          return Uri(
+            scheme: target.scheme,
+            host: target.host,
+            port: target.hasPort ? target.port : null,
+            path: uri.path,
+            query: uri.hasQuery ? uri.query : null,
+            fragment: uri.hasFragment ? uri.fragment : null,
+          ).toString();
+        }
+      }
       return trimmedUrl;
     }
     final trimmedSlug = slug?.trim();

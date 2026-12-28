@@ -61,15 +61,16 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
   bool _isProcessing = false;
   bool _methodInitialized = false;
   PaymentResult? _completedResult;
-  late final String _attemptIdempotencyKey;
+  String? _attemptIdempotencyKey;
+  String? _attemptIdempotencySignature;
 
   @override
   void initState() {
     super.initState();
     final ctxKey = widget.paymentContext.idempotencyKey?.trim();
-    _attemptIdempotencyKey = (ctxKey != null && ctxKey.isNotEmpty)
-        ? ctxKey
-        : IdempotencyHelper.generateUuidV4();
+    if (ctxKey != null && ctxKey.isNotEmpty) {
+      _attemptIdempotencyKey = ctxKey;
+    }
     if (widget.initialResult != null) {
       _completedResult = widget.initialResult;
     }
@@ -100,14 +101,9 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
 
   bool _requiresOpenShift(Map<String, dynamic>? data) {
     final bizState = ref.read(businessProvider);
-    final hasPayloadFlag = data != null &&
-        (data.containsKey('shift_enforcement_enabled') ||
-            (data['data'] is Map &&
-                (data['data'] as Map)
-                    .containsKey('shift_enforcement_enabled')));
-    final enforced = hasPayloadFlag
-        ? isShiftEnforcementEnabledFromPayload(data)
-        : bizState.shiftEnforcementEnabled;
+    final enforced =
+        isShiftEnforcementEnabledFromPayload(data) ??
+        bizState.shiftEnforcementEnabled;
     return enforced && !_checkShiftActive(data);
   }
 
@@ -339,6 +335,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
       );
     }
 
+    final isTablet = context.isTablet;
     // Default: The Unified Universal Review & Pay Gateway
     return PopScope<PaymentResult>(
       canPop: false,
@@ -352,23 +349,61 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
       child: Scaffold(
         backgroundColor: Colors.white,
         appBar: AppBar(
-          backgroundColor: AppColors.surface,
+          backgroundColor: isTablet ? AppColors.canvas : AppColors.surface,
           elevation: 0,
           scrolledUnderElevation: 0,
           surfaceTintColor: Colors.transparent,
-          leading: IconButton(
-            icon: const Icon(Icons.arrow_back, color: AppColors.obsidian),
-            tooltip: 'Batalkan Pembayaran',
-            onPressed: _isProcessing
-                ? null
-                : () {
-                    Navigator.pop(
-                      context,
-                      _completedResult ??
-                          const PaymentResult(status: PaymentStatus.cancelled),
-                    );
-                  },
-          ),
+          leading: isTablet
+              ? Center(
+                  child: Tooltip(
+                    message: 'Batalkan Pembayaran',
+                    child: InkWell(
+                      onTap: _isProcessing
+                          ? null
+                          : () {
+                              Navigator.pop(
+                                context,
+                                _completedResult ??
+                                    const PaymentResult(
+                                      status: PaymentStatus.cancelled,
+                                    ),
+                              );
+                            },
+                      borderRadius: BorderRadius.circular(10),
+                      child: Container(
+                        key: const Key('payment_tablet_back_button'),
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(
+                          color: AppColors.canvas,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: AppColors.hairlineBorder),
+                        ),
+                        alignment: Alignment.center,
+                        child: const Icon(
+                          Icons.chevron_left_rounded,
+                          size: 20,
+                          color: AppColors.inkPrimary,
+                        ),
+                      ),
+                    ),
+                  ),
+                )
+              : IconButton(
+                  icon: const Icon(Icons.arrow_back, color: AppColors.obsidian),
+                  tooltip: 'Batalkan Pembayaran',
+                  onPressed: _isProcessing
+                      ? null
+                      : () {
+                          Navigator.pop(
+                            context,
+                            _completedResult ??
+                                const PaymentResult(
+                                  status: PaymentStatus.cancelled,
+                                ),
+                          );
+                        },
+                ),
           title: Text(ctx.pageHeaderTitle),
           centerTitle: false,
         ),
@@ -440,15 +475,15 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
                                   isCashEnabled: isCashEnabled,
                                   paymentMethods: paymentMethods,
                                 ),
-                        borderRadius: BorderRadius.circular(6),
+                        borderRadius: BorderRadius.circular(8),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                           child: Text(
                             ctx.detailLinkText,
-                            style: const TextStyle(
-                              fontSize: 13,
+                            style: TextStyle(
+                              fontSize: isTablet ? 13.5 : 13,
                               fontWeight: FontWeight.w600,
-                              color: Color(0xFF0A93B9),
+                              color: AppColors.accentPressed,
                             ),
                           ),
                         ),
@@ -719,7 +754,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 9.5,
+                fontSize: context.isTablet ? 10.5 : 9.5,
                 fontWeight: FontWeight.w600,
                 color: textColor,
               ),
@@ -773,6 +808,44 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
     );
   }
 
+  void _showAdaptivePaymentModal(
+    BuildContext context, {
+    required WidgetBuilder builder,
+  }) {
+    if (context.isTablet) {
+      showDialog<void>(
+        context: context,
+        builder: (dialogContext) => Dialog(
+          backgroundColor: AppColors.canvas,
+          surfaceTintColor: Colors.transparent,
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 20,
+            vertical: 12,
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+            side: const BorderSide(color: AppColors.hairlineBorder),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 460),
+            child: builder(dialogContext),
+          ),
+        ),
+      );
+      return;
+    }
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(14)),
+      ),
+      builder: builder,
+    );
+  }
+
   // =========================================================================
   // BOTTOM SHEET 1: DETAIL SEWA
   // =========================================================================
@@ -784,13 +857,8 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
     required List<Map<String, dynamic>> paymentMethods,
   }) {
     var submitted = false;
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(14)),
-      ),
+    _showAdaptivePaymentModal(
+      context,
       builder: (sheetContext) => PaymentDetailSheet(
         ctx: ctx,
         amountDue: amountDue,
@@ -836,13 +904,8 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
     double amountDue,
   ) {
     var submitted = false;
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(14)),
-      ),
+    _showAdaptivePaymentModal(
+      context,
       builder: (sheetContext) => PaymentCashSheet(
         ctx: ctx,
         amountDue: amountDue,
@@ -879,20 +942,20 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
     final String? dynamicPayload = isDynamic
         ? QrisService.generateDynamicQris(_qrisRawPayload!, amountDue.round())
         : null;
+    final String? staticPayload =
+        !isDynamic && QrisService.isValidQrisPayload(_qrisRawPayload)
+            ? _qrisRawPayload!.trim()
+            : null;
 
     var submitted = false;
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(14)),
-      ),
+    _showAdaptivePaymentModal(
+      context,
       builder: (sheetContext) => PaymentQrisSheet(
         ctx: ctx,
         amountDue: amountDue,
         isDynamic: isDynamic,
         dynamicPayload: dynamicPayload,
+        staticPayload: staticPayload,
         selectedQrisImageUrl: _selectedQrisImageUrl,
         isProcessing: _isProcessing,
         nonCashReferenceSection: _buildNonCashReferenceSection(),
@@ -926,13 +989,8 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
     required bool isGopayEnabled,
   }) {
     var submitted = false;
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(14)),
-      ),
+    _showAdaptivePaymentModal(
+      context,
       builder: (sheetContext) => PaymentEwalletBankSheet(
         ctx: ctx,
         paymentMethods: paymentMethods,
@@ -1034,7 +1092,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
                    (settingsAsync.value?['data']?['config'] as Map<String, dynamic>?);
     final resolvedBranchMethods =
         ref.read(paymentMethodsForBranchProvider(effectiveBranchId)).value ??
-        (ref.exists(paymentMethodsProvider)
+        (ref.read(paymentMethodsProvider.exists)
             ? ref.read(paymentMethodsProvider).value
             : null) ??
         const <Map<String, dynamic>>[];
@@ -1121,9 +1179,11 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
 
     try {
       final isCash = _selectedMethodCode == 'CASH';
+      final effectiveAmountToPay =
+          isCash ? amountDue.roundToDouble() : amountDue;
       final cashReceived = isCash
           ? CurrencyFormatter.parse(_cashReceivedController.text)
-          : amountDue;
+          : effectiveAmountToPay;
 
       final methods = resolvedBranchMethods;
       int? resolvedMethodId = _selectedMethodId;
@@ -1135,6 +1195,32 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
         resolvedMethodId = match?['id'] as int?;
       }
       final trimmedExternalRef = _externalRefController.text.trim();
+      final trimmedNotes = _notesController.text.trim();
+      final attemptSignature = [
+        widget.paymentContext.transactionType.name,
+        widget.paymentContext.bookingId ?? '',
+        effectiveBranchId ?? '',
+        resolvedMethodId ?? '',
+        _selectedMethodCode,
+        effectiveAmountToPay,
+        cashReceived,
+        trimmedExternalRef,
+        trimmedNotes,
+      ].join('|');
+      // Keep an explicit caller-supplied key on the first attempt, then rotate
+      // via signature if the cashier edits method, amount, or reference after failure.
+      if (_attemptIdempotencySignature == null &&
+          _attemptIdempotencyKey != null) {
+        _attemptIdempotencySignature = attemptSignature;
+      } else {
+        final resolvedKey = IdempotencyHelper.resolveForSignature(
+          currentKey: _attemptIdempotencyKey,
+          currentSignature: _attemptIdempotencySignature,
+          signature: attemptSignature,
+        );
+        _attemptIdempotencyKey = resolvedKey.key;
+        _attemptIdempotencySignature = resolvedKey.signature;
+      }
       final repo = ref.read(paymentRepositoryProvider);
       final result = await runWithShiftRecovery<PaymentResult>(
         context: context,
@@ -1149,18 +1235,18 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
           paymentMethodId: resolvedMethodId,
           paymentMethodCode: _selectedMethodCode,
           paymentMethodName: _selectedMethodName,
-          amountToPay: amountDue,
+          amountToPay: effectiveAmountToPay,
           cashReceived: cashReceived,
-          notes: _notesController.text.trim().isNotEmpty
-              ? _notesController.text.trim()
-              : null,
-          idempotencyKey: _attemptIdempotencyKey,
+          notes: trimmedNotes.isNotEmpty ? trimmedNotes : null,
+          idempotencyKey: _attemptIdempotencyKey!,
           externalReference:
               !isCash && trimmedExternalRef.isNotEmpty
                   ? trimmedExternalRef
                   : null,
         ),
       );
+      _attemptIdempotencyKey = null;
+      _attemptIdempotencySignature = null;
 
       widget.onPaymentSuccess?.call();
 

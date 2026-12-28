@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sewakasir/features/auth/providers/business_provider.dart';
 import 'package:sewakasir/features/cashier/data/cashier_repository.dart';
-import 'package:sewakasir/features/cashier/presentation/revenue_report_screen.dart';
+import 'package:sewakasir/features/cashier/presentation/financial_hub_screen.dart';
 import 'package:sewakasir/features/cashier/providers/cashier_provider.dart';
 
 class _SpyCashierRepository extends CashierRepository {
@@ -131,7 +131,7 @@ void main() {
             businessProvider.overrideWith(() => _TestBusinessNotifier(businessState)),
           ],
           child: const MaterialApp(
-            home: RevenueReportScreen(),
+            home: FinancialHubScreen(initialTabIndex: 0),
           ),
         ),
       );

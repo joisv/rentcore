@@ -5,61 +5,14 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/date_formatter.dart';
 import '../../../core/widgets/skeleton_loading.dart';
+import '../../../shared/widgets/airy_filter_pill.dart';
 import '../../../shared/widgets/dock_aware_scaffold.dart';
 import '../../../shared/widgets/responsive_layout.dart';
 import '../../auth/providers/business_provider.dart';
 import '../providers/cashier_provider.dart';
 import 'widgets/report_shared_widgets.dart';
 
-/// Dedicated Revenue Report Screen (`RevenueReportScreen`) & embeddable `RevenueReportView`.
-///
-/// Provides owner and multi-branch daily revenue analytics (`Omset` tab):
-/// - Date Filter Strip (`Hari Ini`, `Minggu Ini`, `Bulan Ini`, `Kustom`)
-/// - Hero Daily Revenue Card (`#0F172A`, Indonesian date format, Tunai & Non-Tunai split)
-/// - Sumber Pendapatan (hairline card with neutral icons)
-/// - Kontribusi Omset per Cabang (shown when multi-branch & viewing "Semua Cabang")
-/// - Rincian Metode Pembayaran (exclusive to Omset)
-/// - Transaksi Terbaru (exclusive to Omset)
-class RevenueReportScreen extends StatelessWidget {
-  const RevenueReportScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.white,
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        surfaceTintColor: Colors.transparent,
-        titleSpacing: 16,
-        title: const Row(
-          children: [
-            Text(
-              'Laporan Pendapatan',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-                letterSpacing: -0.3,
-                color: Color(0xFF0F172A),
-              ),
-            ),
-            SizedBox(width: 12),
-            Expanded(
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: ReportBranchScopePill(),
-              ),
-            ),
-          ],
-        ),
-      ),
-      body: const RevenueReportView(),
-    );
-  }
-}
-
-/// Embeddable Daily Revenue (`Omset`) view used in [RevenueReportScreen] and [FinancialHubScreen].
+/// Embeddable Daily Revenue (`Omset`) view rendered inside [FinancialHubScreen].
 class RevenueReportView extends ConsumerStatefulWidget {
   final bool embedded;
 
@@ -101,23 +54,21 @@ class _RevenueReportViewState extends ConsumerState<RevenueReportView> {
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: EdgeInsets.fromLTRB(
-            context.isTablet ? 12 : 0,
-            12,
-            context.isTablet ? 12 : 0,
+            context.isTablet ? 28 : 0,
+            context.isTablet ? 18 : 12,
+            context.isTablet ? 28 : 0,
             widget.embedded
                 ? (ResponsiveNavigationScope.hasBottomDockOf(context)
                     ? kDockHeight + 24
-                    : 28)
+                    : 36)
                 : 80,
           ),
-          child: ResponsiveContentBox(
-            maxWidth: 1120,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // 1. TOP HORIZONTAL DATE FILTER STRIP
-                _buildTopFilterBar(dateState),
-                const SizedBox(height: 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // 1. TOP HORIZONTAL DATE FILTER STRIP
+              _buildTopFilterBar(dateState),
+              SizedBox(height: context.isTablet ? 18 : 14),
 
               // 2. MAIN REVENUE CONTENT
               closingAsync.when(
@@ -180,8 +131,7 @@ class _RevenueReportViewState extends ConsumerState<RevenueReportView> {
                   );
                 },
               ),
-              ],
-            ),
+            ],
           ),
         ),
       ),
@@ -199,10 +149,10 @@ class _RevenueReportViewState extends ConsumerState<RevenueReportView> {
       child: SingleChildScrollView(
         key: const Key('omset_date_filter_strip'),
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        padding: EdgeInsets.symmetric(horizontal: context.isTablet ? 0 : 16),
         child: Row(
           children: [
-            ReportFilterPill(
+            AiryFilterPill(
               label: 'Hari Ini',
               isSelected: activeLabel == 'Hari Ini',
               onTap: () {
@@ -215,7 +165,7 @@ class _RevenueReportViewState extends ConsumerState<RevenueReportView> {
               },
             ),
             const SizedBox(width: 8),
-            ReportFilterPill(
+            AiryFilterPill(
               label: 'Minggu Ini',
               isSelected: activeLabel == 'Minggu Ini',
               onTap: () {
@@ -232,7 +182,7 @@ class _RevenueReportViewState extends ConsumerState<RevenueReportView> {
               },
             ),
             const SizedBox(width: 8),
-            ReportFilterPill(
+            AiryFilterPill(
               label: 'Bulan Ini',
               isSelected: activeLabel == 'Bulan Ini',
               onTap: () {
@@ -261,7 +211,7 @@ class _RevenueReportViewState extends ConsumerState<RevenueReportView> {
         activeLabel != 'Minggu Ini' &&
         activeLabel != 'Bulan Ini';
 
-    return ReportFilterPill(
+    return AiryFilterPill(
       label: isCustom ? activeLabel : 'Kustom',
       isSelected: isCustom,
       leadingIcon: Icons.date_range_outlined,
@@ -290,17 +240,16 @@ class _RevenueReportViewState extends ConsumerState<RevenueReportView> {
           },
         );
 
-        if (picked != null) {
-          final sStr = picked.start.toIso8601String().substring(0, 10);
-          final eStr = picked.end.toIso8601String().substring(0, 10);
-          final customLabel =
-              DateFormatter.formatIndonesianRange(picked.start, picked.end);
-          ref.read(posDateRangeProvider.notifier).setDateRange(
-                label: customLabel,
-                startDate: sStr,
-                endDate: eStr,
-              );
-        }
+        if (!mounted || picked == null) return;
+        final sStr = picked.start.toIso8601String().substring(0, 10);
+        final eStr = picked.end.toIso8601String().substring(0, 10);
+        final customLabel =
+            DateFormatter.formatIndonesianRange(picked.start, picked.end);
+        ref.read(posDateRangeProvider.notifier).setDateRange(
+              label: customLabel,
+              startDate: sStr,
+              endDate: eStr,
+            );
       },
     );
   }
@@ -331,11 +280,15 @@ class _RevenueReportViewState extends ConsumerState<RevenueReportView> {
     final nonCashTotal = calculateNonCashBreakdownTotal(breakdown);
     final bool hasMultipleBranches = branches.length > 1;
 
-    final hasRecentTx = data['recent_transactions'] is List &&
-        (data['recent_transactions'] as List).isNotEmpty;
+    final recentTransactions = data['recent_transactions'] is List
+        ? (data['recent_transactions'] as List)
+        : const [];
+    final hasRecentTx = recentTransactions.isNotEmpty;
+    final isWide = context.isWide;
+    final isTablet = context.isTablet;
 
     final leftWidgets = <Widget>[
-      // 1. HERO DAILY REVENUE CARD (#0F172A)
+      // 1. HERO DAILY REVENUE CARD
       _buildHeroRevenueCard(
         totalRev: totalRev,
         totalTx: totalTx,
@@ -344,39 +297,50 @@ class _RevenueReportViewState extends ConsumerState<RevenueReportView> {
         formattedDate: formattedDate,
         isConsolidated: isConsolidated,
         isBlindClose: isBlindClose,
+        flush: isTablet,
       ),
 
       // 2. SUMBER PENDAPATAN (Hairline card with neutral icons)
-      if (data['breakdown_by_type'] is Map)
-        _buildIncomeTypeBreakdown(data['breakdown_by_type'] as Map),
+      if (data['breakdown_by_type'] is Map) ...[
+        if (isWide) const SizedBox(height: 16),
+        _buildIncomeTypeBreakdown(data['breakdown_by_type'] as Map, flush: isTablet),
+      ],
 
       // 3. KONTRIBUSI OMSET PER CABANG (Only when multi-branch & consolidated)
       if (hasMultipleBranches &&
           isConsolidated &&
           data['breakdown_by_branch'] is List &&
-          (data['breakdown_by_branch'] as List).isNotEmpty)
-        _buildBranchContributionBreakdown(data['breakdown_by_branch'] as List),
+          (data['breakdown_by_branch'] as List).isNotEmpty) ...[
+        if (isWide) const SizedBox(height: 16),
+        _buildBranchContributionBreakdown(
+          data['breakdown_by_branch'] as List,
+          flush: isTablet,
+        ),
+      ],
 
       // 4. RINCIAN METODE PEMBAYARAN (Exclusive to Omset)
+      if (isWide) const SizedBox(height: 16),
       ReportPaymentMethodList(
         breakdown: breakdown,
         isBlindClose: isBlindClose,
+        cardHeaderStyle: isTablet,
       ),
     ];
 
-    if (context.isWide && hasRecentTx) {
+    if (isWide) {
       return ResponsiveSplitView(
         breakpoint: AppBreakpoints.wide,
         leftFlex: 100,
         rightFlex: 115,
-        gap: 8,
+        gap: 18,
         left: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: leftWidgets,
         ),
         right: ReportRecentTransactionsList(
-          transactions: data['recent_transactions'] as List,
+          transactions: recentTransactions,
           isConsolidated: isConsolidated,
+          cardHeaderStyle: true,
         ),
       );
     }
@@ -386,11 +350,14 @@ class _RevenueReportViewState extends ConsumerState<RevenueReportView> {
       children: [
         ...leftWidgets,
         // 5. TRANSAKSI TERBARU (Exclusive to Omset)
-        if (hasRecentTx)
+        if (hasRecentTx) ...[
+          if (isTablet) const SizedBox(height: 16),
           ReportRecentTransactionsList(
-            transactions: data['recent_transactions'] as List,
+            transactions: recentTransactions,
             isConsolidated: isConsolidated,
+            cardHeaderStyle: isTablet,
           ),
+        ],
       ],
     );
   }
@@ -404,9 +371,10 @@ class _RevenueReportViewState extends ConsumerState<RevenueReportView> {
     required String formattedDate,
     required bool isConsolidated,
     required bool isBlindClose,
+    bool flush = false,
   }) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: EdgeInsets.symmetric(horizontal: flush ? 0 : 16),
       child: Container(
         padding: const EdgeInsets.all(18),
         decoration: BoxDecoration(
@@ -554,7 +522,7 @@ class _RevenueReportViewState extends ConsumerState<RevenueReportView> {
   }
 
   // --- Sumber Pendapatan (Grouped in #FFFFFF Hairline Card) ---
-  Widget _buildIncomeTypeBreakdown(Map typeMap) {
+  Widget _buildIncomeTypeBreakdown(Map typeMap, {bool flush = false}) {
     final types = [
       'rental',
       'extension',
@@ -571,8 +539,16 @@ class _RevenueReportViewState extends ConsumerState<RevenueReportView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const ReportSectionHeader(title: 'Sumber Pendapatan'),
+        ReportSectionHeader(
+          title: 'Sumber Pendapatan',
+          padding: flush
+              ? const EdgeInsets.fromLTRB(0, 4, 0, 8)
+              : const EdgeInsets.fromLTRB(16, 18, 16, 8),
+        ),
         ReportHairlineCard(
+          margin: flush
+              ? EdgeInsets.zero
+              : const EdgeInsets.symmetric(horizontal: 16),
           child: Column(
             children: [
               for (int i = 0; i < types.length; i++) ...[
@@ -683,12 +659,17 @@ class _RevenueReportViewState extends ConsumerState<RevenueReportView> {
   }
 
   // --- Branch Contribution Breakdown (Grouped in #FFFFFF Hairline Card) ---
-  Widget _buildBranchContributionBreakdown(List branchDataList) {
+  Widget _buildBranchContributionBreakdown(
+    List branchDataList, {
+    bool flush = false,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 18, 16, 8),
+          padding: flush
+              ? const EdgeInsets.fromLTRB(0, 4, 0, 8)
+              : const EdgeInsets.fromLTRB(16, 18, 16, 8),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -717,6 +698,9 @@ class _RevenueReportViewState extends ConsumerState<RevenueReportView> {
           ),
         ),
         ReportHairlineCard(
+          margin: flush
+              ? EdgeInsets.zero
+              : const EdgeInsets.symmetric(horizontal: 16),
           child: Column(
             children: [
               for (int i = 0; i < branchDataList.length; i++) ...[

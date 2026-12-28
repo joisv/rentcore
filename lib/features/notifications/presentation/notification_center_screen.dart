@@ -668,61 +668,79 @@ class _NotificationCenterScreenState extends ConsumerState<NotificationCenterScr
     );
   }
 
-  void _promptRejectResignation(NotificationItem item, int resignationId) {
+  Future<void> _promptRejectResignation(
+    NotificationItem item,
+    int resignationId,
+  ) async {
     final reasonController = TextEditingController();
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        title: const Text(
-          'Tolak Pengajuan Resign',
-          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
-        ),
-        content: TextField(
-          controller: reasonController,
-          maxLines: 2,
-          decoration: InputDecoration(
-            labelText: 'Alasan Penolakan (Opsional)',
-            hintText: 'Contoh: Masih dibutuhkan untuk periode akhir pekan...',
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+    String? submittedReason;
+    try {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          title: const Text(
+            'Tolak Pengajuan Resign',
+            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text(
-              'Batal',
-              style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.textSecondary),
+          content: TextField(
+            controller: reasonController,
+            maxLines: 2,
+            decoration: InputDecoration(
+              labelText: 'Alasan Penolakan (Opsional)',
+              hintText: 'Contoh: Masih dibutuhkan untuk periode akhir pekan...',
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
             ),
           ),
-          ElevatedButton(
-            onPressed: () async {
-              final notifier = ref.read(notificationProvider.notifier);
-              final messenger = ScaffoldMessenger.of(context);
-              final reason = reasonController.text.trim();
-              Navigator.pop(ctx);
-              final err = await notifier.rejectResignationNotification(
-                resignationRequestId: resignationId,
-                notificationId: item.id,
-                rejectionReason: reason.isNotEmpty ? reason : null,
-              );
-              if (!mounted) return;
-              messenger.showSnackBar(
-                SnackBar(
-                  content: Text(err ?? 'Permohonan resign ditolak.'),
-                  backgroundColor: err == null ? AppColors.obsidian : AppColors.danger,
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text(
+                'Batal',
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textSecondary,
                 ),
-              );
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.danger,
-              foregroundColor: Colors.white,
-              elevation: 0,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              ),
             ),
-            child: const Text('Tolak', style: TextStyle(fontWeight: FontWeight.w700)),
-          ),
-        ],
+            ElevatedButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.danger,
+                foregroundColor: Colors.white,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+              child: const Text(
+                'Tolak',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+          ],
+        ),
+      );
+      if (confirmed == true) {
+        submittedReason = reasonController.text.trim();
+      }
+    } finally {
+      reasonController.dispose();
+    }
+
+    if (submittedReason == null || !mounted) return;
+    final notifier = ref.read(notificationProvider.notifier);
+    final messenger = ScaffoldMessenger.of(context);
+    final err = await notifier.rejectResignationNotification(
+      resignationRequestId: resignationId,
+      notificationId: item.id,
+      rejectionReason: submittedReason.isNotEmpty ? submittedReason : null,
+    );
+    if (!mounted) return;
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(err ?? 'Permohonan resign ditolak.'),
+        backgroundColor: err == null ? AppColors.obsidian : AppColors.danger,
       ),
     );
   }
@@ -872,7 +890,8 @@ class _NotificationCenterScreenState extends ConsumerState<NotificationCenterScr
     }
 
     if (_isResignRequested(item) || targetRoute == 'manage_team') {
-      final biz = ref.read(businessProvider).currentBusiness;
+      final bState = ref.read(businessProvider);
+      final biz = bState.currentBusiness;
       final targetBizId =
           (item.actionPayload?['business_id'] as num?)?.toInt() ??
           (biz?['id'] as num?)?.toInt() ??
@@ -884,6 +903,18 @@ class _NotificationCenterScreenState extends ConsumerState<NotificationCenterScr
               : ((biz?['name']?.toString().trim().isNotEmpty == true)
                     ? biz!['name'].toString().trim()
                     : 'Usaha Rental');
+      if (targetBizId != bState.activeBusinessId) {
+        final targetBiz = bState.businesses.cast<Map?>().firstWhere(
+          (b) => parseEntityIntId(b?['id']) == targetBizId,
+          orElse: () => null,
+        );
+        if (targetBiz != null) {
+          await ref
+              .read(businessProvider.notifier)
+              .selectContext(business: Map<String, dynamic>.from(targetBiz));
+          if (!mounted) return;
+        }
+      }
       Navigator.push(
         context,
         MaterialPageRoute(

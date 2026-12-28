@@ -1,4 +1,3 @@
-import 'package:intl/intl.dart';
 import '../../../core/utils/date_formatter.dart';
 
 class NotificationItem {
@@ -64,11 +63,11 @@ class NotificationItem {
       return '${difference.inHours} jam lalu';
     } else if (calendarDays == 1) {
       final tz = _localTimeZoneAbbreviation(localCreatedAt);
-      return 'Kemarin, ${DateFormat('HH:mm').format(localCreatedAt)} $tz';
+      return 'Kemarin, ${DateFormatter.formatTime(localCreatedAt)} $tz';
     } else if (calendarDays < 7) {
       return '$calendarDays hari lalu';
     } else {
-      return DateFormat('d MMM yyyy, HH:mm').format(localCreatedAt);
+      return DateFormatter.formatFull(localCreatedAt);
     }
   }
 

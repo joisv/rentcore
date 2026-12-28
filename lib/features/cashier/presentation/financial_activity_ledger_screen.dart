@@ -143,20 +143,27 @@ class _FinancialActivityLedgerScreenState
                     }
                   }
 
-                  // Sort by parsed local timestamp descending
-                  ledgerItems.sort((a, b) {
-                    final dtA = DateFormatter.parseLocal(a['transacted_at']);
-                    final dtB = DateFormatter.parseLocal(b['transacted_at']);
-                    if (dtA != null && dtB != null) return dtB.compareTo(dtA);
-                    if (dtB != null) return 1;
-                    if (dtA != null) return -1;
-                    final tA = a['transacted_at']?.toString() ?? '';
-                    final tB = b['transacted_at']?.toString() ?? '';
-                    return tB.compareTo(tA);
+                  // Precompute timestamps once (O(n)) before sorting descending
+                  final keyedItems = ledgerItems
+                      .map((item) => (
+                            item: item,
+                            dt: DateFormatter.parseLocal(item['transacted_at']),
+                            raw: item['transacted_at']?.toString() ?? '',
+                          ))
+                      .toList();
+                  keyedItems.sort((a, b) {
+                    if (a.dt != null && b.dt != null) {
+                      return b.dt!.compareTo(a.dt!);
+                    }
+                    if (b.dt != null) return 1;
+                    if (a.dt != null) return -1;
+                    return b.raw.compareTo(a.raw);
                   });
+                  final sortedLedgerItems =
+                      keyedItems.map((e) => e.item).toList();
 
                   // Apply Search & Type Filtering
-                  final filtered = ledgerItems.where((item) {
+                  final filtered = sortedLedgerItems.where((item) {
                     final kind = item['item_kind'];
                     final isTx = kind == 'transaction';
                     final txType = item['type']?.toString().toLowerCase();
@@ -313,13 +320,19 @@ class _FinancialActivityLedgerScreenState
     for (final item in items) {
       final status = (item['status'] ?? '').toString().toLowerCase();
       if (status == 'void' || status == 'voided') continue;
+      if (item['item_kind'] == 'expense' &&
+          (status == 'pending' ||
+              status == 'pending_approval' ||
+              status == 'rejected')) {
+        continue;
+      }
       final amount = CurrencyFormatter.parse(item['amount']);
       final isOutflow =
           item['item_kind'] == 'expense' ||
           item['type'] == 'refund' ||
           item['direction'] == 'outflow';
       if (isOutflow) {
-        expense += amount;
+        expense += amount.abs();
       } else {
         income += amount;
       }
@@ -763,12 +776,25 @@ class _FinancialActivityLedgerScreenState
                       attemptKey ??= IdempotencyHelper.generateUuidV4();
                       try {
                         final repo = container.read(cashierRepositoryProvider);
-                        await repo.voidExpense(
-                          expenseId: expenseId,
-                          reason: reason,
-                          managerPin: pin.isNotEmpty ? pin : null,
-                          idempotencyKey: attemptKey,
+                        await runWithShiftRecovery<void>(
+                          context: ctx,
+                          container: container,
                           branchId: branchId,
+                          onModalVisibilityChanged: (isModalOpen) {
+                            if (ctx.mounted) {
+                              setDialogState(
+                                () => submittingAction =
+                                    isModalOpen ? null : 'void',
+                              );
+                            }
+                          },
+                          action: () => repo.voidExpense(
+                            expenseId: expenseId,
+                            reason: reason,
+                            managerPin: pin.isNotEmpty ? pin : null,
+                            idempotencyKey: attemptKey,
+                            branchId: branchId,
+                          ),
                         );
                         attemptKey = null;
 
@@ -788,6 +814,10 @@ class _FinancialActivityLedgerScreenState
                             backgroundColor: AppColors.success,
                           ),
                         );
+                      } on ShiftRecoveryCancelledException {
+                        if (ctx.mounted) {
+                          setDialogState(() => submittingAction = null);
+                        }
                       } catch (e) {
                         if (ctx.mounted) {
                           setDialogState(() => submittingAction = null);
@@ -855,20 +885,16 @@ class _FinancialActivityLedgerScreenState
       borderRadius: BorderRadius.circular(AppRadius.card),
       onTap: () {
         if (!isExpense && item['booking_id'] != null) {
-          showModalBottomSheet(
-            context: context,
-            isScrollControlled: true,
-            backgroundColor: Colors.transparent,
-            builder: (_) => PosTransactionDetailSheet(
-              booking: item,
-              onPaymentRequested: (activeBooking) {
-                RentalQueueActions.openPosPaymentModal(
-                  context,
-                  ref,
-                  activeBooking,
-                );
-              },
-            ),
+          PosTransactionDetailSheet.show(
+            context,
+            booking: item,
+            onPaymentRequested: (activeBooking) {
+              RentalQueueActions.openPosPaymentModal(
+                context,
+                ref,
+                activeBooking,
+              );
+            },
           );
         } else if (isExpense && !isVoid) {
           _showExpenseOptionsDialog(context, item);

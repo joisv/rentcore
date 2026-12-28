@@ -258,7 +258,9 @@ class _StaffResignationSheetState extends ConsumerState<StaffResignationSheet> {
     final currentBiz = bState.currentBusiness;
     final branches = (currentBiz?['branches'] as List<dynamic>?) ?? [];
 
-    final myRequests = orgState.resignationRequests.where((r) => r['user_id'] == user?['id']).toList();
+    final myRequests = orgState.resignationRequests
+        .where((r) => r['user_id']?.toString() == user?['id']?.toString())
+        .toList();
     final latestRequest = myRequests.isNotEmpty ? myRequests.first as Map<String, dynamic> : null;
     final isPending = latestRequest != null && latestRequest['status'] == 'pending';
     final isRejected = latestRequest != null && latestRequest['status'] == 'rejected';

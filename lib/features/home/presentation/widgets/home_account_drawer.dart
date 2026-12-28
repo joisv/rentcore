@@ -63,9 +63,12 @@ class HomeAccountDrawer extends ConsumerWidget {
     final shiftNumber = shiftObj is Map
         ? shiftObj['shift_number']?.toString()
         : null;
+    final shiftEnforced =
+        isShiftEnforcementEnabledFromPayload(shiftData) ??
+        businessState.shiftEnforcementEnabled;
 
     return Drawer(
-      width: MediaQuery.of(context).size.width * 0.78,
+      width: (MediaQuery.sizeOf(context).width * 0.78).clamp(280.0, 360.0),
       backgroundColor: const Color(0xFFFFFFFF),
       surfaceTintColor: Colors.transparent,
       shape: const RoundedRectangleBorder(
@@ -158,6 +161,8 @@ class HomeAccountDrawer extends ConsumerWidget {
                                   ? const Color(0xFF64748B)
                                   : hasActiveShift
                                   ? const Color(0xFF10B981)
+                                  : !shiftEnforced
+                                  ? const Color(0xFF64748B)
                                   : const Color(0xFFF59E0B),
                               shape: BoxShape.circle,
                             ),
@@ -169,6 +174,8 @@ class HomeAccountDrawer extends ConsumerWidget {
                                   ? 'Mode Semua Cabang'
                                   : hasActiveShift
                                   ? 'Shift Aktif${shiftNumber != null ? ' • $shiftNumber' : ''}'
+                                  : !shiftEnforced
+                                  ? 'Mode Kasir Langsung'
                                   : 'Shift Kasir Belum Dibuka',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,

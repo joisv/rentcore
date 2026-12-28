@@ -41,46 +41,6 @@ class CustomerRepository {
     }
   }
 
-  /// Search customers list with pagination and optional filter.
-  Future<List<Map<String, dynamic>>> searchCustomers({
-    String? query,
-    bool? isBlacklisted,
-    CancelToken? cancelToken,
-  }) async {
-    try {
-      final params = <String, dynamic>{'per_page': 20};
-      if (query != null && query.isNotEmpty) params['search'] = query;
-      if (isBlacklisted != null) params['is_blacklisted'] = isBlacklisted ? 1 : 0;
-
-      final response = await _dio.get(
-        ApiConstants.customers,
-        queryParameters: params,
-        cancelToken: cancelToken,
-      );
-
-      if (response.data['success'] == true) {
-        final list = response.data['data']['data'] as List? ?? [];
-        return list.map((item) => Map<String, dynamic>.from(item)).toList();
-      }
-      return [];
-    } on DioException catch (e) {
-      if (e.type == DioExceptionType.cancel) rethrow;
-      throw Exception(
-        ApiClient.extractErrorMessage(
-          e,
-          fallback: 'Gagal mengambil daftar pelanggan.',
-        ),
-      );
-    } catch (e) {
-      throw Exception(
-        ApiClient.extractErrorMessage(
-          e,
-          fallback: 'Gagal mengambil daftar pelanggan.',
-        ),
-      );
-    }
-  }
-
   /// Paginated customer retrieval for infinite scrolling directory.
   Future<PaginatedResult<Map<String, dynamic>>> fetchCustomersPaginated({
     int page = 1,

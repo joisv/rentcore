@@ -6,6 +6,7 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/idempotency_helper.dart';
+import '../../../../shared/widgets/branch_target_dropdown.dart';
 import '../../../auth/providers/business_provider.dart';
 import '../../providers/cashier_provider.dart';
 
@@ -61,8 +62,10 @@ class _QuickOpenShiftModalState extends ConsumerState<QuickOpenShiftModal> {
   final _focusNode = FocusNode();
 
   bool _isLoading = false;
+  int? _selectedBranchId;
   String? _errorMessage;
   String? _openShiftIdempotencyKey;
+  String? _openShiftIdempotencySignature;
 
   static const List<double> _quickAmounts = [0, 100000, 200000];
 
@@ -120,24 +123,38 @@ class _QuickOpenShiftModalState extends ConsumerState<QuickOpenShiftModal> {
     if (_isLoading) return;
     if (!_formKey.currentState!.validate()) return;
 
+    final bizState = ref.read(businessProvider);
+    final effectiveBranchId = widget.branchId ?? _selectedBranchId;
+    if (effectiveBranchId == null && bizState.isConsolidated) {
+      setState(() => _errorMessage = 'Pilih cabang tujuan terlebih dahulu.');
+      return;
+    }
+
     setState(() {
       _isLoading = true;
       _errorMessage = null;
     });
 
+    final messenger = ScaffoldMessenger.of(context);
     try {
       final repo = ref.read(cashierRepositoryProvider);
-      final rawDigits = _floatController.text.replaceAll(RegExp(r'[^0-9]'), '');
-      final rawFloat = double.tryParse(rawDigits) ?? 0.0;
+      final rawFloat = CurrencyFormatter.parse(_floatController.text);
+      final openKey = IdempotencyHelper.resolveForSignature(
+        currentKey: _openShiftIdempotencyKey,
+        currentSignature: _openShiftIdempotencySignature,
+        signature: '${effectiveBranchId ?? ''}|${rawFloat.round()}',
+      );
+      _openShiftIdempotencyKey = openKey.key;
+      _openShiftIdempotencySignature = openKey.signature;
 
       await repo.openShift(
         openingCashFloat: rawFloat,
-        branchId: widget.branchId,
+        branchId: effectiveBranchId,
         notes: 'Dibuka via Quick-Open dari Layar Transaksi',
-        idempotencyKey: _openShiftIdempotencyKey ??=
-            IdempotencyHelper.generateUuidV4(),
+        idempotencyKey: _openShiftIdempotencyKey,
       );
       _openShiftIdempotencyKey = null;
+      _openShiftIdempotencySignature = null;
 
       if (!mounted) return;
 
@@ -146,8 +163,8 @@ class _QuickOpenShiftModalState extends ConsumerState<QuickOpenShiftModal> {
       ref.invalidate(shiftHistoryProvider);
       if (widget.invalidateShiftProviders) {
         ref.invalidate(currentShiftProvider);
-        if (widget.branchId != null) {
-          ref.invalidate(currentShiftByBranchProvider(widget.branchId));
+        if (effectiveBranchId != null) {
+          ref.invalidate(currentShiftByBranchProvider(effectiveBranchId));
         }
       }
 
@@ -156,7 +173,7 @@ class _QuickOpenShiftModalState extends ConsumerState<QuickOpenShiftModal> {
       Navigator.pop(context, true);
 
       if (widget.showSuccessSnackBar) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        messenger.showSnackBar(
           const SnackBar(
             content: Text(
               'Shift kasir berhasil dibuka! Silakan lanjutkan transaksi.',
@@ -285,6 +302,25 @@ class _QuickOpenShiftModalState extends ConsumerState<QuickOpenShiftModal> {
                             height: 1.35,
                           ),
                         ),
+                        if (widget.branchId == null &&
+                            bizState.isConsolidated &&
+                            bizState.activeBranches.isNotEmpty) ...[
+                          const SizedBox(height: 12),
+                          BranchTargetDropdown(
+                            dropdownKey: const Key(
+                              'quick_open_shift_branch_dropdown',
+                            ),
+                            branches: bizState.activeBranches,
+                            selectedBranchId: _selectedBranchId,
+                            onChanged: (val) {
+                              if (_isLoading) return;
+                              setState(() {
+                                _selectedBranchId = val;
+                                _errorMessage = null;
+                              });
+                            },
+                          ),
+                        ],
                       ],
                     ),
                   ),

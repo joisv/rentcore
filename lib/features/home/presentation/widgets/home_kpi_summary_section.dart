@@ -97,8 +97,10 @@ class HomeKpiSummarySection extends ConsumerWidget {
             clipBehavior: Clip.antiAlias,
             child: Builder(
               builder: (context) {
+                final isTablet = context.isTablet;
                 final cards = [
                   _buildOperationCard(
+                    isTablet: isTablet,
                     label: 'Pendapatan',
                     value: CurrencyFormatter.format(todayRevenue),
                     subtext: 'Hari ini • $todayTxCount transaksi',
@@ -106,6 +108,7 @@ class HomeKpiSummarySection extends ConsumerWidget {
                     onTap: () => onNavigateTab(1),
                   ),
                   _buildOperationCard(
+                    isTablet: isTablet,
                     label: 'Sewa Aktif',
                     value: '$activeRentals Unit',
                     subtext: pendingPickupCount > 0
@@ -115,6 +118,7 @@ class HomeKpiSummarySection extends ConsumerWidget {
                     onTap: () => onScrollToQueue('Semua'),
                   ),
                   _buildOperationCard(
+                    isTablet: isTablet,
                     label: 'Pengembalian',
                     value: '$dueToday Unit',
                     subtext: overdueCount > 0
@@ -131,6 +135,7 @@ class HomeKpiSummarySection extends ConsumerWidget {
                     ),
                   ),
                   _buildOperationCard(
+                    isTablet: isTablet,
                     label: 'Unit Tersedia',
                     value: '$unitsReady Unit Siap',
                     subtext: 'Dari total $totalUnits unit',
@@ -207,6 +212,7 @@ class HomeKpiSummarySection extends ConsumerWidget {
   }
 
   Widget _buildOperationCard({
+    required bool isTablet,
     required String label,
     required String value,
     required String subtext,
@@ -219,7 +225,10 @@ class HomeKpiSummarySection extends ConsumerWidget {
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          padding: EdgeInsets.symmetric(
+            horizontal: isTablet ? 18 : 16,
+            vertical: isTablet ? 16 : 14,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,

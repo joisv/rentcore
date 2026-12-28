@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/utils/string_formatter.dart';
 import '../../../../core/widgets/skeleton_loading.dart';
 import '../../../../shared/widgets/airy_settings_widgets.dart';
 import '../../../auth/providers/business_provider.dart';
@@ -60,22 +61,8 @@ class OrganizationBranchesTab extends ConsumerWidget {
     required this.onEditBranch,
   });
 
-  static String _formatBranchTitle(String raw) {
-    final trimmed = raw.trim();
-    if (trimmed.isEmpty) return '';
-    final isAllUpper =
-        trimmed == trimmed.toUpperCase() && trimmed != trimmed.toLowerCase();
-    return trimmed
-        .split(RegExp(r'\s+'))
-        .map((word) {
-          if (word.isEmpty) return word;
-          if (isAllUpper) {
-            return word[0].toUpperCase() + word.substring(1).toLowerCase();
-          }
-          return word[0].toUpperCase() + word.substring(1);
-        })
-        .join(' ');
-  }
+  static String _formatBranchTitle(String raw) =>
+      StringFormatters.titleCase(raw);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

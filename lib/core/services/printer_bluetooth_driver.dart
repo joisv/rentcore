@@ -182,7 +182,9 @@ class PlatformBluetoothDriver implements PrinterBluetoothDriver {
       if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) {
         return await _fallbackMock.connect(address);
       }
-      final bool result = await PrintBluetoothThermal.connect(macPrinterAddress: address);
+      final bool result = await PrintBluetoothThermal.connect(
+        macPrinterAddress: address,
+      ).timeout(const Duration(seconds: 10), onTimeout: () => false);
       return result;
     } catch (e) {
       if (kDebugMode) {
@@ -220,7 +222,9 @@ class PlatformBluetoothDriver implements PrinterBluetoothDriver {
       if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) {
         return await _fallbackMock.writeBytes(bytes);
       }
-      final bool result = await PrintBluetoothThermal.writeBytes(toPluginPayload(bytes));
+      final bool result = await PrintBluetoothThermal.writeBytes(
+        toPluginPayload(bytes),
+      ).timeout(const Duration(seconds: 10), onTimeout: () => false);
       if (kDebugMode) {
         debugPrint('[PlatformBluetoothDriver] writeBytes(${bytes.length} bytes) -> $result');
       }

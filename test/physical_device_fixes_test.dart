@@ -20,7 +20,7 @@ import 'package:sewakasir/features/bookings/presentation/widgets/direct_rental_h
 import 'package:sewakasir/features/bookings/presentation/widgets/duration_adjustment_sheet.dart';
 import 'package:sewakasir/features/bookings/providers/booking_provider.dart';
 import 'package:sewakasir/features/cashier/data/cashier_repository.dart';
-import 'package:sewakasir/features/cashier/presentation/cashier_screen.dart';
+import 'package:sewakasir/features/cashier/presentation/financial_hub_screen.dart';
 import 'package:sewakasir/features/cashier/presentation/widgets/add_branch_expense_modal.dart';
 import 'package:sewakasir/features/cashier/providers/cashier_provider.dart';
 import 'package:sewakasir/features/home/presentation/widgets/home_active_queue_section.dart';
@@ -604,7 +604,7 @@ void main() {
       expect(find.text('Cabang Tujuan Impor *'), findsOneWidget);
     });
 
-    testWidgets('CashierScreen in consolidated mode shows branch selector pill defaulting to first branch and scopes shift + history', (tester) async {
+    testWidgets('FinancialHubScreen Kasir tab in consolidated mode shows branch picker and scopes shift + history once selected', (tester) async {
       final cashierRepo = _RecordingCashierRepo();
       await tester.pumpWidget(
         ProviderScope(
@@ -612,13 +612,20 @@ void main() {
             businessProvider.overrideWith(() => _StaticBusinessNotifier(_consolidatedOwnerBiz())),
             cashierRepositoryProvider.overrideWithValue(cashierRepo),
           ],
-          child: const MaterialApp(home: CashierScreen()),
+          child: const MaterialApp(home: FinancialHubScreen(initialTabIndex: 1)),
         ),
       );
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('cashier_consolidated_branch_bar')), findsOneWidget);
-      expect(find.byKey(const Key('cashier_branch_selector_pill')), findsOneWidget);
+      expect(find.byKey(const Key('cashier_shift_branch_dropdown')), findsOneWidget);
+
+      // Selecting a branch from the header scope pill scopes both Kasir and Riwayat Shift
+      await tester.tap(find.text('Semua Cabang').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cabang Pusat').last);
+      await tester.pumpAndSettle();
+
       expect(cashierRepo.shiftCalls, contains(10));
 
       // Switch to Riwayat Shift tab -> verifies fetchShiftHistory uses selected branchId 10

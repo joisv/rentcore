@@ -132,6 +132,7 @@ class _OwnerBusinessNotifier extends BusinessNotifier {
           {
             'id': 1,
             'name': 'SewaKasir Demo',
+            'shift_enforcement_enabled': true,
             'membership': {'role': 'owner'},
             'branches': [
               {'id': 1, 'name': 'AwanRental Pusat', 'is_central': true},

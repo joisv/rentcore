@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/constants/app_colors.dart';
 import '../../../../shared/widgets/airy_settings_widgets.dart';
+import '../../../auth/providers/business_provider.dart';
 import '../../providers/organization_provider.dart';
 
 /// Tab 3 of ManageOrganizationScreen: identity limits, add-on quotas, and branch unit registration policy.
@@ -156,6 +157,14 @@ class _OrganizationRentalRulesTabState
 
   @override
   Widget build(BuildContext context) {
+    final bizState = ref.watch(businessProvider);
+    final orgBranches = ref.watch(organizationProvider.select((s) => s.branches));
+    final orgActiveBranchCount = orgBranches
+        .where((b) => b is Map && b['is_active'] != false)
+        .length;
+    final hasMultiBranches =
+        orgActiveBranchCount > 1 || bizState.hasMultipleBranches;
+
     return Column(
       children: [
         Expanded(
@@ -497,60 +506,61 @@ class _OrganizationRentalRulesTabState
                   ),
                 ),
 
-                const Divider(
-                  height: 1,
-                  thickness: 1,
-                  color: Color(0xFFF1F5F9),
-                ),
-
-                // Section 3: Branch Unit Registration Policy
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Kebijakan Registrasi Unit Cabang',
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFF0F172A),
-                          letterSpacing: -0.2,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      const Text(
-                        'Atur kewenangan staf cabang saat menambahkan unit fisik baru ke daftar aset.',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: Color(0xFF64748B),
-                          height: 1.4,
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      _buildUnitRegistrationPolicyOption(
-                        value: 'self_service',
-                        title: 'Bebas Daftarkan Sendiri',
-                        subtitle:
-                            'Cabang dapat langsung menambahkan unit fisik baru ke stok siap sewa.',
-                      ),
-                      const SizedBox(height: 10),
-                      _buildUnitRegistrationPolicyOption(
-                        value: 'require_owner_approval',
-                        title: 'Wajib Persetujuan Owner',
-                        subtitle:
-                            'Unit yang didaftarkan cabang masuk antrean persetujuan sebelum bisa disewakan.',
-                      ),
-                      const SizedBox(height: 10),
-                      _buildUnitRegistrationPolicyOption(
-                        value: 'owner_only',
-                        title: 'Hanya Owner',
-                        subtitle:
-                            'Cabang tidak dapat membuat atau mendaftarkan unit baru.',
-                      ),
-                    ],
+                // Section 3: Branch Unit Registration Policy (only for multi-branch stores)
+                if (hasMultiBranches) ...[
+                  const Divider(
+                    height: 1,
+                    thickness: 1,
+                    color: Color(0xFFF1F5F9),
                   ),
-                ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Kebijakan Registrasi Unit Cabang',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF0F172A),
+                            letterSpacing: -0.2,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        const Text(
+                          'Atur kewenangan staf cabang saat menambahkan unit fisik baru ke daftar aset.',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: Color(0xFF64748B),
+                            height: 1.4,
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        _buildUnitRegistrationPolicyOption(
+                          value: 'self_service',
+                          title: 'Bebas Daftarkan Sendiri',
+                          subtitle:
+                              'Cabang dapat langsung menambahkan unit fisik baru ke stok siap sewa.',
+                        ),
+                        const SizedBox(height: 10),
+                        _buildUnitRegistrationPolicyOption(
+                          value: 'require_owner_approval',
+                          title: 'Wajib Persetujuan Owner',
+                          subtitle:
+                              'Unit yang didaftarkan cabang masuk antrean persetujuan sebelum bisa disewakan.',
+                        ),
+                        const SizedBox(height: 10),
+                        _buildUnitRegistrationPolicyOption(
+                          value: 'owner_only',
+                          title: 'Hanya Owner',
+                          subtitle:
+                              'Cabang tidak dapat membuat atau mendaftarkan unit baru.',
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
 
                 const Divider(
                   height: 1,

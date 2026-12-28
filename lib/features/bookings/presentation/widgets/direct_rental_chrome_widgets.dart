@@ -741,3 +741,211 @@ class DirectRentalStickyBottomNav extends StatelessWidget {
     );
   }
 }
+
+class DirectRentalVoucherField extends StatelessWidget {
+  final TextEditingController controller;
+  final bool enabled;
+  final VoidCallback onChanged;
+  final bool isValidating;
+  final VoidCallback onValidate;
+  final String? message;
+  final double discountAmount;
+
+  const DirectRentalVoucherField({
+    super.key,
+    required this.controller,
+    required this.enabled,
+    required this.onChanged,
+    required this.isValidating,
+    required this.onValidate,
+    required this.message,
+    required this.discountAmount,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: SizedBox(
+                height: 44,
+                child: TextField(
+                  controller: controller,
+                  enabled: enabled,
+                  textCapitalization: TextCapitalization.characters,
+                  onChanged: (_) => onChanged(),
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    color: AppColors.inkPrimary,
+                  ),
+                  decoration: InputDecoration(
+                    hintText: 'Kode voucher...',
+                    hintStyle: const TextStyle(
+                      fontSize: 13.5,
+                      color: AppColors.inkMuted,
+                    ),
+                    prefixIcon: const Icon(
+                      Icons.confirmation_number_outlined,
+                      size: 18,
+                      color: AppColors.inkSecondary,
+                    ),
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 11,
+                    ),
+                    filled: true,
+                    fillColor: AppColors.surface,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide.none,
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide.none,
+                    ),
+                    disabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide.none,
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            SizedBox(
+              height: 44,
+              child: TextButton(
+                style: TextButton.styleFrom(
+                  backgroundColor: AppColors.accentSoft,
+                  foregroundColor: AppColors.accent,
+                  minimumSize: const Size(88, 44),
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                onPressed: (enabled && !isValidating) ? onValidate : null,
+                child: isValidating
+                    ? const SizedBox(
+                        height: 16,
+                        width: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: AppColors.accent,
+                        ),
+                      )
+                    : const Text(
+                        'Terapkan',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.accent,
+                        ),
+                      ),
+              ),
+            ),
+          ],
+        ),
+        if (message != null) ...[
+          const SizedBox(height: 8),
+          Text(
+            message!,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: discountAmount > 0 ? AppColors.success : AppColors.danger,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class DirectRentalTabletModeTabs extends StatelessWidget {
+  final bool isScheduledBooking;
+  final VoidCallback onSelectImmediate;
+  final VoidCallback onSelectScheduled;
+
+  const DirectRentalTabletModeTabs({
+    super.key,
+    required this.isScheduledBooking,
+    required this.onSelectImmediate,
+    required this.onSelectScheduled,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    Widget buildTab({
+      required Key key,
+      required String label,
+      required bool active,
+      required VoidCallback onTap,
+    }) {
+      return Material(
+        color: active ? AppColors.canvas : Colors.transparent,
+        borderRadius: BorderRadius.circular(8),
+        child: InkWell(
+          key: key,
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(8),
+          child: Container(
+            height: 34,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            alignment: Alignment.center,
+            decoration: active
+                ? BoxDecoration(
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: AppColors.hairlineBorder),
+                  )
+                : null,
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                color: active ? AppColors.inkPrimary : AppColors.inkSecondary,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      key: const Key('booking_tablet_mode_tabs'),
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(11),
+        border: Border.all(color: AppColors.hairlineBorder),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          buildTab(
+            key: const Key('booking_mode_direct_tab'),
+            label: 'Sewa Langsung',
+            active: !isScheduledBooking,
+            onTap: onSelectImmediate,
+          ),
+          const SizedBox(width: 2),
+          buildTab(
+            key: const Key('booking_mode_scheduled_tab'),
+            label: 'Booking Terjadwal',
+            active: isScheduledBooking,
+            onTap: onSelectScheduled,
+          ),
+        ],
+      ),
+    );
+  }
+}

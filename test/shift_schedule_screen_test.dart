@@ -177,8 +177,9 @@ void main() {
     // Staff read-only notice should NOT appear
     expect(find.textContaining('Mode Hanya Baca'), findsNothing);
 
-    // Save button should be rendered
+    // Save button should be rendered, and single-branch store hides branch picker
     expect(find.text('Simpan Jadwal Operasional'), findsOneWidget);
+    expect(find.byType(DropdownButtonFormField<int?>), findsNothing);
   });
 
   testWidgets('StoreSettingsScreen contains Shift Schedule tile', (

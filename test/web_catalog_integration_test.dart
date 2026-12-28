@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sewakasir/core/config/app_config.dart';
 import 'package:sewakasir/core/network/api_client.dart';
 import 'package:sewakasir/core/utils/catalog_helper.dart';
 import 'package:sewakasir/features/auth/data/auth_repository.dart';
@@ -204,11 +205,39 @@ void main() {
       );
       expect(
         legacyState.catalogUrl,
-        'https://sewakasir.online/katalog/legacy-shop',
+        'http://192.168.1.101:8000/katalog/legacy-shop',
       );
       expect(legacyState.isCatalogEnabled, isFalse);
       expect(legacyState.whatsappNumber, isNull);
       expect(legacyState.catalogBio, isNull);
+    });
+
+    test('CatalogHelper resolves local 192.168.1.101:8000 in dev and sewakasir.online in prod', () {
+      addTearDown(() => AppConfig.debugEnvironmentOverride = null);
+
+      AppConfig.debugEnvironmentOverride = AppEnvironment.development;
+      expect(CatalogHelper.defaultBaseUrl, 'http://192.168.1.101:8000/katalog');
+      expect(CatalogHelper.displayBasePrefix, '192.168.1.101:8000/katalog/');
+      expect(
+        CatalogHelper.buildFallbackUrl('toko-kamera'),
+        'http://192.168.1.101:8000/katalog/toko-kamera',
+      );
+      expect(
+        CatalogHelper.resolveCatalogUrl('http://localhost:8000/katalog/toko-kamera'),
+        'http://192.168.1.101:8000/katalog/toko-kamera',
+      );
+
+      AppConfig.debugEnvironmentOverride = AppEnvironment.production;
+      expect(CatalogHelper.defaultBaseUrl, 'https://sewakasir.online/katalog');
+      expect(CatalogHelper.displayBasePrefix, 'sewakasir.online/katalog/');
+      expect(
+        CatalogHelper.buildFallbackUrl('toko-kamera'),
+        'https://sewakasir.online/katalog/toko-kamera',
+      );
+      expect(
+        CatalogHelper.resolveCatalogUrl('http://127.0.0.1:8000/katalog/toko-kamera'),
+        'https://sewakasir.online/katalog/toko-kamera',
+      );
     });
   });
 
@@ -566,7 +595,7 @@ void main() {
         expect(fakeRepo.lastUpdatePayload?['slug'], 'lensa-baru');
         expect(
           container.read(businessProvider).catalogUrl,
-          'https://sewakasir.online/katalog/lensa-baru',
+          'http://192.168.1.101:8000/katalog/lensa-baru',
         );
       },
     );
