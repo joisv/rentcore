@@ -252,41 +252,16 @@ class _StoreSettingsScreenState extends ConsumerState<StoreSettingsScreen> {
           : const EdgeInsets.only(top: 4, bottom: 20),
       children: [
         if (isSplit) ...[
-          Padding(
-            padding: const EdgeInsets.only(left: 2, right: 2, bottom: 14),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text(
-                  'Pengaturan',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: -0.4,
-                    color: AppColors.inkPrimary,
-                  ),
-                ),
-                Container(
-                  key: const Key('settings_tablet_version_tag'),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.surface,
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(color: AppColors.hairlineBorder),
-                  ),
-                  child: Text(
-                    'v$appVersion',
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w500,
-                      color: AppColors.inkMuted,
-                    ),
-                  ),
-                ),
-              ],
+          const Padding(
+            padding: EdgeInsets.only(left: 2, right: 2, bottom: 14),
+            child: Text(
+              'Pengaturan',
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.w600,
+                letterSpacing: -0.4,
+                color: AppColors.inkPrimary,
+              ),
             ),
           ),
         ],
@@ -342,9 +317,7 @@ class _StoreSettingsScreenState extends ConsumerState<StoreSettingsScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              roleDisplay.isNotEmpty
-                                  ? '$userName • $roleDisplay'
-                                  : userName,
+                              userName,
                               style: const TextStyle(
                                 fontSize: 13.5,
                                 fontWeight: FontWeight.w600,
@@ -355,7 +328,9 @@ class _StoreSettingsScreenState extends ConsumerState<StoreSettingsScreen> {
                             ),
                             const SizedBox(height: 1),
                             Text(
-                              storeName,
+                              roleDisplay.isNotEmpty
+                                  ? '$roleDisplay • $userEmail'
+                                  : userEmail,
                               style: const TextStyle(
                                 fontSize: 11.5,
                                 color: AppColors.inkMuted,
@@ -445,11 +420,12 @@ class _StoreSettingsScreenState extends ConsumerState<StoreSettingsScreen> {
                   ),
                   const SizedBox(width: 4),
                 ],
-                Icon(
-                  Icons.chevron_right_rounded,
-                  size: isSplit ? 16 : 18,
-                  color: AppColors.inkMuted,
-                ),
+                if (!isSplit)
+                  const Icon(
+                    Icons.chevron_right_rounded,
+                    size: 18,
+                    color: AppColors.inkMuted,
+                  ),
               ],
             ),
           ),
@@ -652,7 +628,27 @@ class _StoreSettingsScreenState extends ConsumerState<StoreSettingsScreen> {
               children: [
                 SizedBox(
                   width: 350,
-                  child: SafeArea(bottom: false, child: masterMenuList),
+                  child: SafeArea(
+                    bottom: false,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(child: masterMenuList),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(26, 8, 16, 18),
+                          child: Text(
+                            'SewaKasir • v$appVersion',
+                            key: const Key('settings_tablet_version_tag'),
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w500,
+                              color: AppColors.inkMuted,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
                 const VerticalDivider(
                   width: 1,
@@ -773,12 +769,12 @@ class _StoreSettingsScreenState extends ConsumerState<StoreSettingsScreen> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    if (subtitle != null && subtitle.isNotEmpty) ...[
-                      SizedBox(height: isSplit ? 1 : 2),
+                    if (!isSplit && subtitle != null && subtitle.isNotEmpty) ...[
+                      const SizedBox(height: 2),
                       Text(
                         subtitle,
                         style: TextStyle(
-                          fontSize: isSplit ? 11 : 12.5,
+                          fontSize: 12.5,
                           color: effectiveSubtitleColor,
                         ),
                         maxLines: 1,

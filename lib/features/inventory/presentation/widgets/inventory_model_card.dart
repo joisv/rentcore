@@ -28,6 +28,7 @@ class InventoryModelAssetGroup {
 class InventoryModelCard extends StatelessWidget {
   final BusinessState bizState;
   final InventoryModelAssetGroup group;
+  final bool isTabletLayout;
   final bool isExpanded;
   final bool forceExpandAll;
   final VoidCallback onToggleExpand;
@@ -45,6 +46,7 @@ class InventoryModelCard extends StatelessWidget {
     super.key,
     required this.bizState,
     required this.group,
+    this.isTabletLayout = false,
     required this.isExpanded,
     required this.forceExpandAll,
     required this.onToggleExpand,
@@ -136,6 +138,43 @@ class InventoryModelCard extends StatelessWidget {
   }
 
   Widget _buildStockPill(int readyCount, int totalCount) {
+    if (isTabletLayout) {
+      final bool isOk = readyCount > 1;
+      final bool isLow = readyCount == 1;
+      final Color bgColor = isOk
+          ? const Color(0xFFECFDF5)
+          : isLow
+              ? const Color(0xFFFFFBEB)
+              : const Color(0xFFF1F5F9);
+      final Color textColor = isOk
+          ? const Color(0xFF047857)
+          : isLow
+              ? const Color(0xFFB45309)
+              : const Color(0xFF64748B);
+      final Color borderColor = isOk
+          ? const Color(0xFFA7F3D0)
+          : isLow
+              ? const Color(0xFFFDE68A)
+              : AppColors.hairlineBorder;
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+        decoration: BoxDecoration(
+          color: bgColor,
+          borderRadius: BorderRadius.circular(7),
+          border: Border.all(color: borderColor),
+        ),
+        child: Text(
+          '$readyCount Tersedia / $totalCount Total',
+          style: TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w600,
+            color: textColor,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+      );
+    }
+
     final hasReady = readyCount > 0;
     final bgColor = hasReady ? const Color(0xFFECFDF5) : const Color(0xFFF1F5F9);
     final textColor =
@@ -164,7 +203,7 @@ class InventoryModelCard extends StatelessWidget {
     final (String label, Color bg, Color text, Color? borderColor) =
         switch (status.toLowerCase()) {
       'ready' || 'siap sewa' => (
-        'Siap Sewa',
+        isTabletLayout ? 'Tersedia' : 'Siap Sewa',
         const Color(0xFFECFDF5),
         const Color(0xFF047857),
         null,
@@ -182,7 +221,7 @@ class InventoryModelCard extends StatelessWidget {
         const Color(0xFFFECACA),
       ),
       'rented' || 'sedang sewa' => (
-        'Sedang Sewa',
+        isTabletLayout ? 'Disewa' : 'Sedang Sewa',
         const Color(0xFFEFF6FF),
         const Color(0xFF1D4ED8),
         null,
@@ -208,10 +247,13 @@ class InventoryModelCard extends StatelessWidget {
     };
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+      padding: EdgeInsets.symmetric(
+        horizontal: isTabletLayout ? 9 : 8,
+        vertical: isTabletLayout ? 3 : 3.5,
+      ),
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(isTabletLayout ? 7 : 6),
         border: borderColor != null
             ? Border.all(color: borderColor, width: 1)
             : null,
@@ -219,7 +261,7 @@ class InventoryModelCard extends StatelessWidget {
       child: Text(
         label,
         style: TextStyle(
-          fontSize: 11.5,
+          fontSize: isTabletLayout ? 11 : 11.5,
           fontWeight: FontWeight.w600,
           color: text,
         ),
@@ -257,9 +299,14 @@ class InventoryModelCard extends StatelessWidget {
         isPendingApproval && bizState.isCurrentUserOwner;
 
     return InkWell(
+      key: isTabletLayout ? Key('inventory_unit_row_${unit['id']}') : null,
       onTap: () => onEditUnit(unit),
+      hoverColor: AppColors.surface,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        padding: EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: isTabletLayout ? 10 : 12,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -271,11 +318,12 @@ class InventoryModelCard extends StatelessWidget {
                     children: [
                       Text(
                         assetCode,
-                        style: const TextStyle(
-                          fontSize: 13,
+                        style: TextStyle(
+                          fontFamily: isTabletLayout ? 'monospace' : null,
+                          fontSize: isTabletLayout ? 12.5 : 13,
                           fontWeight: FontWeight.w600,
-                          color: Color(0xFF0F172A),
-                          fontFeatures: [FontFeature.tabularFigures()],
+                          color: const Color(0xFF0F172A),
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -284,9 +332,9 @@ class InventoryModelCard extends StatelessWidget {
                         const SizedBox(height: 2),
                         Text(
                           specParts.join(' • '),
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: Color(0xFF64748B),
+                          style: TextStyle(
+                            fontSize: isTabletLayout ? 11.5 : 12,
+                            color: const Color(0xFF64748B),
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -297,41 +345,50 @@ class InventoryModelCard extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
                 _buildStatusPill(status),
-                const SizedBox(width: 4),
-                Tooltip(
-                  message: 'Edit Unit',
-                  child: InkWell(
-                    key: Key('edit_unit_btn_${unit['id']}'),
-                    onTap: () => onEditUnit(unit),
-                    borderRadius: BorderRadius.circular(8),
-                    child: const SizedBox(
-                      width: 32,
-                      height: 32,
-                      child: Icon(
-                        Icons.edit_outlined,
-                        size: 17,
-                        color: Color(0xFF64748B),
+                if (isTabletLayout) ...[
+                  const SizedBox(width: 8),
+                  const Icon(
+                    Icons.chevron_right_rounded,
+                    size: 16,
+                    color: AppColors.inkMuted,
+                  ),
+                ] else ...[
+                  const SizedBox(width: 4),
+                  Tooltip(
+                    message: 'Edit Unit',
+                    child: InkWell(
+                      key: Key('edit_unit_btn_${unit['id']}'),
+                      onTap: () => onEditUnit(unit),
+                      borderRadius: BorderRadius.circular(8),
+                      child: const SizedBox(
+                        width: 32,
+                        height: 32,
+                        child: Icon(
+                          Icons.edit_outlined,
+                          size: 17,
+                          color: Color(0xFF64748B),
+                        ),
                       ),
                     ),
                   ),
-                ),
-                Tooltip(
-                  message: 'Hapus Unit',
-                  child: InkWell(
-                    key: Key('delete_unit_btn_${unit['id']}'),
-                    onTap: () => onDeleteUnit(unit),
-                    borderRadius: BorderRadius.circular(8),
-                    child: const SizedBox(
-                      width: 32,
-                      height: 32,
-                      child: Icon(
-                        Icons.delete_outline_rounded,
-                        size: 17,
-                        color: Color(0xFFDC2626),
+                  Tooltip(
+                    message: 'Hapus Unit',
+                    child: InkWell(
+                      key: Key('delete_unit_btn_${unit['id']}'),
+                      onTap: () => onDeleteUnit(unit),
+                      borderRadius: BorderRadius.circular(8),
+                      child: const SizedBox(
+                        width: 32,
+                        height: 32,
+                        child: Icon(
+                          Icons.delete_outline_rounded,
+                          size: 17,
+                          color: Color(0xFFDC2626),
+                        ),
                       ),
                     ),
                   ),
-                ),
+                ],
               ],
             ),
             if (showOwnerApprovalActions) ...[
@@ -426,13 +483,15 @@ class InventoryModelCard extends StatelessWidget {
 
     final visibleUnits = group.visibleUnits;
     final bool effectiveExpanded = forceExpandAll || isExpanded;
-    final bool hasCollapseToggle = !forceExpandAll && visibleUnits.length > 4;
+    final int maxCollapsedUnits = isTabletLayout ? 2 : 4;
+    final bool hasCollapseToggle =
+        !forceExpandAll && visibleUnits.length > maxCollapsedUnits;
     final displayedUnits = (!effectiveExpanded && hasCollapseToggle)
-        ? visibleUnits.take(4).toList()
+        ? visibleUnits.take(maxCollapsedUnits).toList()
         : visibleUnits;
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 14),
+      margin: isTabletLayout ? EdgeInsets.zero : const EdgeInsets.only(bottom: 14),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
@@ -442,136 +501,368 @@ class InventoryModelCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+              Padding(
+                padding: isTabletLayout
+                    ? const EdgeInsets.fromLTRB(16, 16, 16, 14)
+                    : const EdgeInsets.all(16),
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    buildModelThumbnailWidget(name, imageUrl, size: 44),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        buildModelThumbnailWidget(
+                          name,
+                          imageUrl,
+                          size: isTabletLayout ? 48 : 44,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Expanded(
-                                child: Text(
-                                  name,
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.baseline,
+                                textBaseline: TextBaseline.alphabetic,
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      name,
+                                      style: TextStyle(
+                                        fontWeight: isTabletLayout
+                                            ? FontWeight.w600
+                                            : FontWeight.w700,
+                                        fontSize: isTabletLayout ? 15 : 15.5,
+                                        color: const Color(0xFF0F172A),
+                                        letterSpacing: -0.2,
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  if (dailyRateText != null) ...[
+                                    const SizedBox(width: 8),
+                                    Flexible(
+                                      child: Text(
+                                        dailyRateText,
+                                        style: TextStyle(
+                                          fontWeight: isTabletLayout
+                                              ? FontWeight.w600
+                                              : FontWeight.w700,
+                                          fontSize: isTabletLayout ? 13.5 : 14,
+                                          color: const Color(0xFF0F172A),
+                                          fontFeatures: const [
+                                            FontFeature.tabularFigures(),
+                                          ],
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        textAlign: TextAlign.end,
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                              if (metadataText.isNotEmpty) ...[
+                                const SizedBox(height: 3),
+                                Text(
+                                  metadataText,
                                   style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: 15.5,
-                                    color: Color(0xFF0F172A),
-                                    letterSpacing: -0.2,
+                                    color: Color(0xFF64748B),
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w400,
                                   ),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                 ),
-                              ),
-                              if (dailyRateText != null) ...[
-                                const SizedBox(width: 8),
-                                Flexible(
-                                  child: Text(
-                                    dailyRateText,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 14,
-                                      color: Color(0xFF0F172A),
-                                      fontFeatures: [
-                                        FontFeature.tabularFigures(),
-                                      ],
-                                    ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    textAlign: TextAlign.end,
-                                  ),
-                                ),
                               ],
+                              const SizedBox(height: 8),
+                              if (isTabletLayout)
+                                Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Flexible(
+                                      child: _buildStockPill(
+                                        group.readyCount,
+                                        group.totalCount,
+                                      ),
+                                    ),
+                                    if (bizState.canRegisterUnits) ...[
+                                      const SizedBox(width: 8),
+                                      SizedBox(
+                                        height: 28,
+                                        child: OutlinedButton(
+                                          key: Key(
+                                            'add_unit_btn_${modelId ?? group.groupKey}',
+                                          ),
+                                          style: OutlinedButton.styleFrom(
+                                            backgroundColor: AppColors.canvas,
+                                            foregroundColor:
+                                                AppColors.inkPrimary,
+                                            side: const BorderSide(
+                                              color: AppColors.hairlineBorder,
+                                            ),
+                                            elevation: 0,
+                                            minimumSize: Size.zero,
+                                            tapTargetSize:
+                                                MaterialTapTargetSize
+                                                    .shrinkWrap,
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 10,
+                                            ),
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
+                                            ),
+                                          ),
+                                          onPressed: () => onAddUnit(modelId),
+                                          child: const Text(
+                                            '+ Unit',
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                )
+                              else
+                                _buildStockPill(
+                                  group.readyCount,
+                                  group.totalCount,
+                                ),
                             ],
                           ),
-                          if (metadataText.isNotEmpty) ...[
-                            const SizedBox(height: 3),
-                            Text(
-                              metadataText,
-                              style: const TextStyle(
-                                color: Color(0xFF64748B),
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w400,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ],
-                          const SizedBox(height: 8),
-                          _buildStockPill(group.readyCount, group.totalCount),
-                        ],
-                      ),
-                    ),
-                    if (canManageCatalog)
-                      PopupMenuButton<String>(
-                        key: Key('model_menu_btn_${modelId ?? group.groupKey}'),
-                        tooltip: 'Opsi Model',
-                        padding: EdgeInsets.zero,
-                        icon: const Icon(
-                          Icons.more_vert_rounded,
-                          size: 20,
-                          color: Color(0xFF64748B),
                         ),
-                        onSelected: (value) {
-                          if (value == 'edit') {
-                            onEditProduct(product);
-                          } else if (value == 'delete') {
-                            onDeleteProduct?.call(product);
-                          }
-                        },
-                        itemBuilder: (context) => [
-                          PopupMenuItem<String>(
+                        if (canManageCatalog)
+                          PopupMenuButton<String>(
                             key: Key(
-                              'edit_model_btn_${modelId ?? group.groupKey}',
+                              'model_menu_btn_${modelId ?? group.groupKey}',
                             ),
-                            value: 'edit',
-                            child: const Text('Edit Tarif'),
-                          ),
-                          if (canDeleteModel)
-                            PopupMenuItem<String>(
-                              key: Key('delete_model_btn_$modelId'),
-                              value: 'delete',
-                              child: const Text(
-                                'Hapus Model',
-                                style: TextStyle(color: Color(0xFFDC2626)),
+                            tooltip: 'Opsi Model',
+                            padding: EdgeInsets.zero,
+                            color: AppColors.canvas,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              side: const BorderSide(
+                                color: AppColors.hairlineBorder,
                               ),
                             ),
-                        ],
+                            icon: const Icon(
+                              Icons.more_vert_rounded,
+                              size: 20,
+                              color: Color(0xFF64748B),
+                            ),
+                            onSelected: (value) {
+                              if (value == 'edit') {
+                                onEditProduct(product);
+                              } else if (value == 'delete') {
+                                onDeleteProduct?.call(product);
+                              }
+                            },
+                            itemBuilder: (context) => [
+                              PopupMenuItem<String>(
+                                key: Key(
+                                  'edit_model_btn_${modelId ?? group.groupKey}',
+                                ),
+                                value: 'edit',
+                                child: const Row(
+                                  children: [
+                                    Icon(
+                                      Icons.edit_outlined,
+                                      size: 16,
+                                      color: AppColors.inkPrimary,
+                                    ),
+                                    SizedBox(width: 8),
+                                    Text('Edit Tarif'),
+                                  ],
+                                ),
+                              ),
+                              if (canDeleteModel)
+                                PopupMenuItem<String>(
+                                  key: Key('delete_model_btn_$modelId'),
+                                  value: 'delete',
+                                  child: const Row(
+                                    children: [
+                                      Icon(
+                                        Icons.delete_outline_rounded,
+                                        size: 16,
+                                        color: Color(0xFFDC2626),
+                                      ),
+                                      SizedBox(width: 8),
+                                      Text(
+                                        'Hapus Model',
+                                        style: TextStyle(
+                                          color: Color(0xFFDC2626),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                            ],
+                          ),
+                      ],
+                    ),
+                    if (!isTabletLayout && bizState.canRegisterUnits) ...[
+                      const SizedBox(height: 12),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: SizedBox(
+                          height: 34,
+                          child: ElevatedButton(
+                            key: Key(
+                              'add_unit_btn_${modelId ?? group.groupKey}',
+                            ),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF0F172A),
+                              foregroundColor: Colors.white,
+                              elevation: 0,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                              ),
+                            ),
+                            onPressed: () => onAddUnit(modelId),
+                            child: const Text(
+                              '+ Tambah Unit',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
+                    ],
                   ],
                 ),
-                if (bizState.canRegisterUnits) ...[
-                  const SizedBox(height: 12),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: SizedBox(
-                      height: 34,
-                      child: ElevatedButton(
-                        key: Key('add_unit_btn_${modelId ?? group.groupKey}'),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF0F172A),
-                          foregroundColor: Colors.white,
-                          elevation: 0,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          padding: const EdgeInsets.symmetric(horizontal: 14),
+              ),
+              const Divider(height: 1, thickness: 1, color: Color(0xFFF1F5F9)),
+              if (displayedUnits.isEmpty)
+                Container(
+                  color: const Color(0xFFF8FAFC),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        unloadedCount > 0
+                            ? '$unloadedCount unit terdaftar — belum dimuat'
+                            : 'Belum ada unit fisik terdaftar',
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          color: AppColors.inkSecondary,
                         ),
-                        onPressed: () => onAddUnit(modelId),
-                        child: const Text(
-                          '+ Tambah Unit',
+                      ),
+                      if (unloadedCount > 0 && modelId != null ||
+                          bizState.canRegisterUnits) ...[
+                        const SizedBox(height: 4),
+                        Wrap(
+                          spacing: 12,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            if (unloadedCount > 0 && modelId != null)
+                              InkWell(
+                                key: Key('load_units_btn_$modelId'),
+                                onTap: isLoadingUnits
+                                    ? null
+                                    : () => onLoadUnits?.call(modelId),
+                                borderRadius: BorderRadius.circular(6),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 4,
+                                    vertical: 2,
+                                  ),
+                                  child: isLoadingUnits
+                                      ? const SizedBox(
+                                          width: 14,
+                                          height: 14,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                          ),
+                                        )
+                                      : const Text(
+                                          'Muat unit',
+                                          style: TextStyle(
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w600,
+                                            color: AppColors.accent,
+                                          ),
+                                        ),
+                                ),
+                              ),
+                            if (bizState.canRegisterUnits)
+                              InkWell(
+                                onTap: () => onAddUnit(modelId),
+                                borderRadius: BorderRadius.circular(6),
+                                child: const Padding(
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: 4,
+                                    vertical: 2,
+                                  ),
+                                  child: Text(
+                                    '+ Tambah Unit',
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: Color(0xFF0F172A),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
+                )
+              else ...[
+                for (var i = 0; i < displayedUnits.length; i++) ...[
+                  if (i > 0)
+                    const Divider(
+                      height: 1,
+                      thickness: 1,
+                      color: Color(0xFFF1F5F9),
+                    ),
+                  _buildPhysicalUnitRow(displayedUnits[i]),
+                ],
+                if (hasCollapseToggle) ...[
+                  if (isTabletLayout) const Spacer(),
+                  const Divider(
+                    height: 1,
+                    thickness: 1,
+                    color: Color(0xFFF1F5F9),
+                  ),
+                  Material(
+                    color: isTabletLayout
+                        ? AppColors.surface
+                        : Colors.transparent,
+                    child: InkWell(
+                      key: Key('inventory_expand_units_${group.groupKey}'),
+                      onTap: onToggleExpand,
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: isTabletLayout ? 10 : 11,
+                        ),
+                        child: Text(
+                          effectiveExpanded
+                              ? 'Tampilkan lebih sedikit'
+                              : 'Lihat semua (${visibleUnits.length} unit)',
+                          textAlign: TextAlign.center,
                           style: TextStyle(
-                            fontSize: 12.5,
+                            fontSize: isTabletLayout ? 12 : 12.5,
                             fontWeight: FontWeight.w600,
+                            color: const Color(0xFF0F172A),
                           ),
                         ),
                       ),
@@ -579,125 +870,8 @@ class InventoryModelCard extends StatelessWidget {
                   ),
                 ],
               ],
-            ),
+            ],
           ),
-          const Divider(height: 1, thickness: 1, color: Color(0xFFF1F5F9)),
-          if (displayedUnits.isEmpty)
-            Container(
-              color: const Color(0xFFF8FAFC),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    unloadedCount > 0
-                        ? '$unloadedCount unit terdaftar — belum dimuat'
-                        : 'Belum ada unit fisik terdaftar',
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      color: AppColors.inkSecondary,
-                    ),
-                  ),
-                  if (unloadedCount > 0 && modelId != null ||
-                      bizState.canRegisterUnits) ...[
-                    const SizedBox(height: 4),
-                    Wrap(
-                      spacing: 12,
-                      runSpacing: 4,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        if (unloadedCount > 0 && modelId != null)
-                          InkWell(
-                            key: Key('load_units_btn_$modelId'),
-                            onTap: isLoadingUnits
-                                ? null
-                                : () => onLoadUnits?.call(modelId),
-                            borderRadius: BorderRadius.circular(6),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 4,
-                                vertical: 2,
-                              ),
-                              child: isLoadingUnits
-                                  ? const SizedBox(
-                                      width: 14,
-                                      height: 14,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                      ),
-                                    )
-                                  : const Text(
-                                      'Muat unit',
-                                      style: TextStyle(
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w600,
-                                        color: AppColors.accent,
-                                      ),
-                                    ),
-                            ),
-                          ),
-                        if (bizState.canRegisterUnits)
-                          InkWell(
-                            onTap: () => onAddUnit(modelId),
-                            borderRadius: BorderRadius.circular(6),
-                            child: const Padding(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: 4,
-                                vertical: 2,
-                              ),
-                              child: Text(
-                                '+ Tambah Unit',
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: Color(0xFF0F172A),
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ],
-                ],
-              ),
-            )
-          else ...[
-            for (var i = 0; i < displayedUnits.length; i++) ...[
-              if (i > 0)
-                const Divider(
-                  height: 1,
-                  thickness: 1,
-                  color: Color(0xFFF1F5F9),
-                ),
-              _buildPhysicalUnitRow(displayedUnits[i]),
-            ],
-            if (hasCollapseToggle) ...[
-              const Divider(height: 1, thickness: 1, color: Color(0xFFF1F5F9)),
-              InkWell(
-                key: Key('inventory_expand_units_${group.groupKey}'),
-                onTap: onToggleExpand,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 11,
-                  ),
-                  child: Text(
-                    effectiveExpanded
-                        ? 'Tampilkan lebih sedikit'
-                        : 'Lihat semua (${visibleUnits.length} unit)',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: Color(0xFF0F172A),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ],
-        ],
-      ),
     );
   }
 }

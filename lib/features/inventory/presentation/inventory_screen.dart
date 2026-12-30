@@ -611,6 +611,26 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
             ? formatReportBranchName(bizState.resolvedBranchName)
             : 'Pilih Cabang');
 
+    final isWide = context.isWide;
+    final deduplicatedAssets = hasBusiness
+        ? _deduplicateAssets([
+            ...(assetsAsync.hasError
+                ? const <Map<String, dynamic>>[]
+                : (assetsAsync.value ?? const <Map<String, dynamic>>[])),
+            ..._extraAssets,
+          ])
+        : const <Map<String, dynamic>>[];
+    final allGroups = hasBusiness
+        ? _buildModelAssetGroups(
+            productsAsync.hasError
+                ? const <Map<String, dynamic>>[]
+                : (productsAsync.value ?? const <Map<String, dynamic>>[]),
+            deduplicatedAssets,
+          )
+        : const <InventoryModelAssetGroup>[];
+    final showTabletSubtitle =
+        isWide && !isEmptyState && !isInitialLoading && allGroups.isNotEmpty;
+
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: hasBusiness
@@ -622,71 +642,94 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
               centerTitle: false,
               automaticallyImplyLeading: false,
               titleSpacing: isTablet ? 28 : 16,
-              toolbarHeight: 62,
+              toolbarHeight: showTabletSubtitle ? 74 : 62,
               title: Row(
                 children: [
                   Expanded(
-                    child: Row(
+                    child: Column(
                       mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Flexible(
-                          child: Text(
-                            'Daftar Aset',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 20,
-                              color: Color(0xFF0F172A),
-                              letterSpacing: -0.4,
-                            ),
-                          ),
-                        ),
-                        if (isTablet && showBranchChip) ...[
-                          const SizedBox(width: 10),
-                          Material(
-                            color: AppColors.surface,
-                            borderRadius: BorderRadius.circular(8),
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(8),
-                              onTap: () => BusinessSelectorSheet.show(context),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 5,
-                                ),
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(8),
-                                  border: Border.all(
-                                    color: AppColors.hairlineBorder,
-                                  ),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    const Icon(
-                                      Icons.storefront_outlined,
-                                      size: 14,
-                                      color: AppColors.inkSecondary,
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      tabletBranchLabel,
-                                      style: const TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w500,
-                                        color: AppColors.inkSecondary,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 3),
-                                    const Icon(
-                                      Icons.keyboard_arrow_down_rounded,
-                                      size: 15,
-                                      color: AppColors.inkMuted,
-                                    ),
-                                  ],
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                isWide ? 'Inventaris' : 'Daftar Aset',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontWeight: isWide
+                                      ? FontWeight.w600
+                                      : FontWeight.w700,
+                                  fontSize: 20,
+                                  color: const Color(0xFF0F172A),
+                                  letterSpacing: isWide ? -0.35 : -0.4,
                                 ),
                               ),
+                            ),
+                            if (isTablet && showBranchChip) ...[
+                              const SizedBox(width: 10),
+                              Material(
+                                color: AppColors.surface,
+                                borderRadius: BorderRadius.circular(8),
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(8),
+                                  onTap: () => BusinessSelectorSheet.show(context),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 5,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(
+                                        color: AppColors.hairlineBorder,
+                                      ),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const Icon(
+                                          Icons.storefront_outlined,
+                                          size: 14,
+                                          color: AppColors.inkSecondary,
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Text(
+                                          tabletBranchLabel,
+                                          style: const TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w500,
+                                            color: AppColors.inkSecondary,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 3),
+                                        const Icon(
+                                          Icons.keyboard_arrow_down_rounded,
+                                          size: 15,
+                                          color: AppColors.inkMuted,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                        if (showTabletSubtitle) ...[
+                          const SizedBox(height: 3),
+                          Text(
+                            '${allGroups.length} model katalog • ${deduplicatedAssets.length} unit fisik terdaftar',
+                            key: const Key('inventory_tablet_subtitle'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w400,
+                              color: AppColors.inkMuted,
+                              fontFeatures: [FontFeature.tabularFigures()],
                             ),
                           ),
                         ],
@@ -798,7 +841,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                             const SizedBox(width: 4),
                             SizedBox(
                               key: _populatedImportSpotlightKey,
-                              height: 36,
+                              height: isWide ? 38 : 36,
                               child: OutlinedButton.icon(
                                 key: const Key('inventory_import_button'),
                                 style: OutlinedButton.styleFrom(
@@ -809,8 +852,8 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                                     color: Color(0xFFE2E8F0),
                                     width: 1,
                                   ),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: isWide ? 14 : 10,
                                   ),
                                   minimumSize: Size.zero,
                                   tapTargetSize:
@@ -825,47 +868,87 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                                   size: 16,
                                   color: Color(0xFF0F172A),
                                 ),
-                                label: const Text(
-                                  'Impor',
+                                label: Text(
+                                  isWide ? 'Import Massal' : 'Impor',
                                   style: TextStyle(
                                     fontSize: 13,
-                                    fontWeight: FontWeight.w600,
+                                    fontWeight: isWide
+                                        ? FontWeight.w500
+                                        : FontWeight.w600,
                                   ),
                                 ),
                               ),
                             ),
                             if (canManageCatalog) ...[
-                              const SizedBox(width: 6),
+                              SizedBox(width: isWide ? 10 : 6),
                               SizedBox(
                                 key: _populatedAddModelSpotlightKey,
-                                height: 36,
-                                child: ElevatedButton(
-                                  key: const Key('inventory_add_model_button'),
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: AppColors.accent,
-                                    foregroundColor: Colors.white,
-                                    elevation: 0,
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                    ),
-                                    minimumSize: Size.zero,
-                                    tapTargetSize:
-                                        MaterialTapTargetSize.shrinkWrap,
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(
-                                        AppRadius.control,
+                                height: isWide ? 38 : 36,
+                                child: isWide
+                                    ? ElevatedButton.icon(
+                                        key: const Key(
+                                          'inventory_add_model_button',
+                                        ),
+                                        style: ElevatedButton.styleFrom(
+                                          backgroundColor: AppColors.accent,
+                                          foregroundColor: Colors.white,
+                                          elevation: 0,
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 15,
+                                          ),
+                                          minimumSize: Size.zero,
+                                          tapTargetSize:
+                                              MaterialTapTargetSize.shrinkWrap,
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius: BorderRadius.circular(
+                                              AppRadius.control,
+                                            ),
+                                          ),
+                                        ),
+                                        onPressed: () =>
+                                            _openAddProductSheet(context),
+                                        icon: const Icon(
+                                          Icons.add_rounded,
+                                          size: 16,
+                                        ),
+                                        label: const Text(
+                                          'Tambah Model',
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      )
+                                    : ElevatedButton(
+                                        key: const Key(
+                                          'inventory_add_model_button',
+                                        ),
+                                        style: ElevatedButton.styleFrom(
+                                          backgroundColor: AppColors.accent,
+                                          foregroundColor: Colors.white,
+                                          elevation: 0,
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                          ),
+                                          minimumSize: Size.zero,
+                                          tapTargetSize:
+                                              MaterialTapTargetSize.shrinkWrap,
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius: BorderRadius.circular(
+                                              AppRadius.control,
+                                            ),
+                                          ),
+                                        ),
+                                        onPressed: () =>
+                                            _openAddProductSheet(context),
+                                        child: const Text(
+                                          '+ Model Baru',
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
                                       ),
-                                    ),
-                                  ),
-                                  onPressed: () => _openAddProductSheet(context),
-                                  child: const Text(
-                                    '+ Model Baru',
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
                               ),
                             ],
                           ],
@@ -1310,12 +1393,16 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
             ? filteredGroups.where((g) => g.totalCount == 0).toList()
             : const <InventoryModelAssetGroup>[];
 
+    final isWide = context.isWide;
+    final isTablet = context.isTablet;
+
     Widget buildModelCard(InventoryModelAssetGroup group) {
       final isExpanded = _expandedModelKeys.contains(group.groupKey);
       final cardModelId = int.tryParse(group.model['id']?.toString() ?? '');
       return InventoryModelCard(
         bizState: bizState,
         group: group,
+        isTabletLayout: isWide,
         isExpanded: isExpanded,
         forceExpandAll: hasActiveStatusOrSearch,
         onLoadUnits: (modelId) {
@@ -1345,8 +1432,6 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
         separateZeroUnitCatalog && branchStockGroups.isEmpty;
     final bool showCatalogSection = zeroUnitCatalogGroups.isNotEmpty;
 
-    final isWide = context.isWide;
-    final isTablet = context.isTablet;
     final hasDock = ResponsiveNavigationScope.hasBottomDockOf(context);
     final int stockRowCount = isWide
         ? (branchStockGroups.length + 1) ~/ 2
@@ -1362,17 +1447,22 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
       if (!isWide) return buildModelCard(list[rowIdx]);
       final firstIdx = rowIdx * 2;
       final secondIdx = firstIdx + 1;
-      return Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(child: buildModelCard(list[firstIdx])),
-          const SizedBox(width: 16),
-          Expanded(
-            child: secondIdx < list.length
-                ? buildModelCard(list[secondIdx])
-                : const SizedBox.shrink(),
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 16),
+        child: IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: buildModelCard(list[firstIdx])),
+              const SizedBox(width: 16),
+              Expanded(
+                child: secondIdx < list.length
+                    ? buildModelCard(list[secondIdx])
+                    : const SizedBox.shrink(),
+              ),
+            ],
           ),
-        ],
+        ),
       );
     }
 
@@ -1776,6 +1866,14 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
   }
 
   void _openAddAssetSheet(BuildContext context, {int? initialModelId}) {
+    final sheet = AddAssetSheet(
+      initialModelId: initialModelId,
+      onSuccess: _refreshAll,
+    );
+    if (context.isWide) {
+      _showTabletUnitDialog(context, child: sheet);
+      return;
+    }
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -1783,14 +1881,16 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (ctx) => AddAssetSheet(
-        initialModelId: initialModelId,
-        onSuccess: _refreshAll,
-      ),
+      builder: (_) => sheet,
     );
   }
 
   void _openEditAssetSheet(BuildContext context, Map<String, dynamic> asset) {
+    final sheet = EditAssetSheet(asset: asset, onSuccess: _refreshAll);
+    if (context.isWide) {
+      _showTabletUnitDialog(context, child: sheet);
+      return;
+    }
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -1798,7 +1898,33 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (ctx) => EditAssetSheet(asset: asset, onSuccess: _refreshAll),
+      builder: (_) => sheet,
+    );
+  }
+
+  void _showTabletUnitDialog(BuildContext context, {required Widget child}) {
+    final size = MediaQuery.sizeOf(context);
+    final dialogWidth = (size.width - 40).clamp(320.0, 540.0);
+    final maxHeight = size.height * 0.9;
+    showDialog<void>(
+      context: context,
+      builder: (_) => Dialog(
+        backgroundColor: AppColors.canvas,
+        surfaceTintColor: Colors.transparent,
+        insetPadding: const EdgeInsets.all(20),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: const BorderSide(color: AppColors.hairlineBorder),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: SizedBox(
+          width: dialogWidth,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: maxHeight),
+            child: child,
+          ),
+        ),
+      ),
     );
   }
 

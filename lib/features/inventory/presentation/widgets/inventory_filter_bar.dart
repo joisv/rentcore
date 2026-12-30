@@ -463,7 +463,7 @@ class InventoryTabletFilterToolbar extends StatelessWidget {
     }
 
     final searchField = SizedBox(
-      height: 36,
+      height: 38,
       child: TextField(
         key: const Key('inventory_unified_search_field'),
         controller: searchController,
@@ -573,8 +573,8 @@ class InventoryTabletFilterToolbar extends StatelessWidget {
 
     return Container(
       key: const Key('inventory_tablet_filter_toolbar'),
-      margin: const EdgeInsets.fromLTRB(28, 4, 28, 12),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      margin: const EdgeInsets.fromLTRB(28, 6, 28, 16),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.circular(14),
@@ -605,7 +605,7 @@ class InventoryTabletFilterToolbar extends StatelessWidget {
             ],
           ),
           if (categories.isNotEmpty) ...[
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
             Wrap(
               spacing: 6,
               runSpacing: 6,

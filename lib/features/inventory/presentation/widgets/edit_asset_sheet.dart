@@ -112,6 +112,7 @@ class _EditAssetSheetState extends ConsumerState<EditAssetSheet> {
               const SizedBox(height: 6),
               DropdownButtonFormField<String>(
                 initialValue: _status,
+                isExpanded: true,
                 decoration: airyAssetInputDecoration(),
                 items: isLocked
                     ? [
@@ -123,17 +124,24 @@ class _EditAssetSheetState extends ConsumerState<EditAssetSheet> {
                                 : _status == 'in_transit'
                                     ? 'Dalam Mutasi / Transfer'
                                     : '$_status (Terkunci)',
+                            overflow: TextOverflow.ellipsis,
                           ),
                         ),
                       ]
                     : const [
                         DropdownMenuItem(
                           value: 'ready',
-                          child: Text('Siap Sewa (Ready)'),
+                          child: Text(
+                            'Siap Sewa (Ready)',
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
                         DropdownMenuItem(
                           value: 'maintenance',
-                          child: Text('Dalam Perawatan (Maintenance)'),
+                          child: Text(
+                            'Dalam Perawatan (Maintenance)',
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
                       ],
                 onChanged: isLocked

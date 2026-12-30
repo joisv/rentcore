@@ -235,6 +235,8 @@ void main() {
         find.byKey(const Key('settings_tablet_version_tag')),
         findsOneWidget,
       );
+      // Stitch tablet layout renders white bordered hub card in right detail pane
+      expect(find.byKey(const Key('settings_hub_list_card')), findsOneWidget);
       // Right detail pane suppresses redundant back buttons inside split view.
       expect(find.byType(RentCoreBackButton), findsNothing);
 
@@ -379,6 +381,20 @@ void main() {
           'model': fakeModels[0],
         },
         {
+          'id': 103,
+          'model_id': 1,
+          'asset_code': 'SN-A74-002',
+          'status': 'ready',
+          'model': fakeModels[0],
+        },
+        {
+          'id': 104,
+          'model_id': 1,
+          'asset_code': 'SN-A74-003',
+          'status': 'maintenance',
+          'model': fakeModels[0],
+        },
+        {
           'id': 102,
           'model_id': 2,
           'asset_code': 'SN-MV3-001',
@@ -407,6 +423,15 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      // Stitch InventoryTablet header: Inventaris + model/unit subtitle + Import Massal & Tambah Model
+      expect(find.text('Inventaris'), findsOneWidget);
+      expect(
+        find.text('2 model katalog • 4 unit fisik terdaftar'),
+        findsOneWidget,
+      );
+      expect(find.text('Import Massal'), findsOneWidget);
+      expect(find.text('Tambah Model'), findsOneWidget);
+
       expect(
         find.byKey(const Key('inventory_tablet_filter_toolbar')),
         findsOneWidget,
@@ -427,12 +452,35 @@ void main() {
       );
       expect((allChip.top - readyChip.top).abs(), lessThan(4));
       expect(readyChip.left, greaterThan(allChip.right));
-      expect(toolbarRect.height, lessThan(130));
+      expect(toolbarRect.height, lessThanOrEqualTo(135));
 
       final card1 = tester.getRect(find.text('Sony A7 IV Body'));
       final card2 = tester.getRect(find.text('DJI Mavic 3 Pro'));
       expect((card1.top - card2.top).abs(), lessThan(4));
       expect((card1.left - card2.left).abs(), greaterThan(400));
+
+      // Stitch model card: inline stock pill + compact + Unit button, 2 collapsed unit rows, chevron rows
+      expect(find.text('2 Tersedia / 3 Total'), findsOneWidget);
+      expect(find.text('+ Unit'), findsNWidgets(2));
+      expect(find.text('+ Tambah Unit'), findsNothing);
+      expect(find.text('Lihat semua (3 unit)'), findsOneWidget);
+      expect(find.byKey(const Key('edit_unit_btn_104')), findsNothing);
+      expect(find.byKey(const Key('delete_unit_btn_104')), findsNothing);
+      expect(find.byKey(const Key('inventory_unit_row_104')), findsOneWidget);
+      expect(find.byKey(const Key('inventory_unit_row_101')), findsNothing);
+
+      // Expanding reveals the 3rd unit row
+      await tester.tap(find.text('Lihat semua (3 unit)'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('inventory_unit_row_101')), findsOneWidget);
+
+      // Tapping a unit row opens Edit Unit in a centered Dialog on tablet
+      await tester.tap(find.byKey(const Key('inventory_unit_row_101')));
+      await tester.pumpAndSettle();
+      expect(find.byType(Dialog), findsOneWidget);
+      expect(find.text('Edit Unit Inventaris'), findsOneWidget);
+      Navigator.of(tester.element(find.byType(Dialog))).pop();
+      await tester.pumpAndSettle();
 
       // Header actions must be flush to the right edge (28px tablet titleSpacing)
       final addBtnRect = tester.getRect(
