@@ -479,18 +479,29 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        final guidesRow = find.byKey(const Key('menu_help_guides'));
+        final helpRow = find.byKey(const Key('menu_help_support'));
         await tester.scrollUntilVisible(
-          guidesRow,
+          helpRow,
           200,
-          scrollable: find.byType(Scrollable).first,
+          scrollable: find.descendant(
+            of: find.byKey(const Key('settings_screen_list')),
+            matching: find.byType(Scrollable),
+          ),
         );
-        await tester.ensureVisible(guidesRow);
-        await tester.pumpAndSettle();
-        await tester.tap(guidesRow);
+        await tester.tap(helpRow);
         await tester.pumpAndSettle();
 
         final resetAllFinder = find.byKey(const Key('menu_reset_all_screen_tours'));
+        await tester.scrollUntilVisible(
+          resetAllFinder,
+          200,
+          scrollable: find.descendant(
+            of: find.byKey(const Key('help_topics_list')),
+            matching: find.byType(Scrollable),
+          ),
+        );
+        await tester.ensureVisible(resetAllFinder);
+        await tester.pumpAndSettle();
         expect(find.text('Putar Ulang Semua Panduan Layar'), findsOneWidget);
 
         await tester.tap(resetAllFinder);

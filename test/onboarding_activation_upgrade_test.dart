@@ -287,19 +287,30 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        final guidesRow = find.byKey(const Key('menu_help_guides'));
+        final helpRow = find.byKey(const Key('menu_help_support'));
         await tester.scrollUntilVisible(
-          guidesRow,
-          300,
-          scrollable: find.byType(Scrollable).first,
+          helpRow,
+          200,
+          scrollable: find.descendant(
+            of: find.byKey(const Key('settings_screen_list')),
+            matching: find.byType(Scrollable),
+          ),
         );
-        expect(guidesRow, findsOneWidget);
-        expect(find.text('Panduan & Tur Aplikasi'), findsOneWidget);
-
-        await tester.tap(guidesRow);
+        expect(helpRow, findsOneWidget);
+        await tester.tap(helpRow);
         await tester.pumpAndSettle();
 
         final guideTile = find.byKey(const Key('menu_app_guide'));
+        await tester.scrollUntilVisible(
+          guideTile,
+          300,
+          scrollable: find.descendant(
+            of: find.byKey(const Key('help_topics_list')),
+            matching: find.byType(Scrollable),
+          ),
+        );
+        await tester.ensureVisible(guideTile);
+        await tester.pumpAndSettle();
         expect(guideTile, findsOneWidget);
         expect(find.text('Panduan Aplikasi'), findsOneWidget);
 
@@ -313,7 +324,7 @@ void main() {
 
         await tester.tap(find.text('Tutup'));
         await tester.pumpAndSettle();
-        expect(find.byType(StoreSettingsScreen), findsOneWidget);
+        expect(find.byKey(const Key('menu_app_guide')), findsOneWidget);
       },
     );
   });

@@ -6,14 +6,19 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/providers/app_config_provider.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/legal_links.dart';
+import '../../../core/widgets/spotlight_tour_overlay.dart';
 import '../../../shared/widgets/airy_settings_widgets.dart';
 import '../../../shared/widgets/rentcore_app_bar.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../auth/providers/business_provider.dart';
+import '../../onboarding/presentation/feature_walkthrough_screen.dart';
 import '../data/help_content.dart';
 
 class HelpSupportScreen extends ConsumerStatefulWidget {
-  const HelpSupportScreen({super.key});
+  final VoidCallback? onReplayHomeTour;
+
+  const HelpSupportScreen({super.key, this.onReplayHomeTour});
 
   @override
   ConsumerState<HelpSupportScreen> createState() => _HelpSupportScreenState();
@@ -236,8 +241,154 @@ class _HelpSupportScreenState extends ConsumerState<HelpSupportScreen> {
                       _buildCategorySection(category),
                       const SizedBox(height: 20),
                     ],
+                  if (!isSearching) ...[
+                    _buildGuidesAndLegalSection(),
+                    const SizedBox(height: 12),
+                  ],
                 ],
               ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildGuidesAndLegalSection() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text(
+          'TUR APLIKASI & LEGAL',
+          style: TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.5,
+            color: AppColors.inkMuted,
+          ),
+        ),
+        const SizedBox(height: 10),
+        Container(
+          decoration: BoxDecoration(
+            color: AppColors.canvas,
+            borderRadius: BorderRadius.circular(AppRadius.card),
+            border: Border.all(color: AppColors.hairlineBorder),
+          ),
+          child: Column(
+            children: [
+              _buildActionRow(
+                key: const Key('menu_home_spotlight_tour'),
+                icon: Icons.touch_app_outlined,
+                title: 'Panduan Interaktif Layar Utama',
+                subtitle: 'Putar ulang sorotan fitur utama di beranda',
+                onTap: () async {
+                  if (widget.onReplayHomeTour != null) {
+                    if (Navigator.canPop(context)) Navigator.pop(context);
+                    widget.onReplayHomeTour!();
+                    return;
+                  }
+                  await HomeSpotlightTour.resetCompletion();
+                  HomeSpotlightTour.onSwitchToHomeTab?.call(0);
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (mounted) HomeSpotlightTour.show(context);
+                  });
+                },
+              ),
+              const Divider(height: 1, color: AppColors.borderSubtle),
+              _buildActionRow(
+                key: const Key('menu_reset_all_screen_tours'),
+                icon: Icons.replay_rounded,
+                title: 'Putar Ulang Semua Panduan Layar',
+                subtitle: 'Reset sorotan Beranda, Daftar Aset, Antrean, & Kasir',
+                onTap: () async {
+                  final messenger = ScaffoldMessenger.of(context);
+                  await ScreenTourManager.resetAllTours();
+                  if (!mounted) return;
+                  messenger.showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        'Semua panduan layar berhasil direset dan siap ditampilkan kembali.',
+                      ),
+                      backgroundColor: AppColors.inkPrimary,
+                    ),
+                  );
+                },
+              ),
+              const Divider(height: 1, color: AppColors.borderSubtle),
+              _buildActionRow(
+                key: const Key('menu_app_guide'),
+                icon: Icons.help_outline_rounded,
+                title: 'Panduan Aplikasi',
+                subtitle: 'Lihat ulang alur operasional SewaKasir',
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) =>
+                        const FeatureWalkthroughScreen(replayMode: true),
+                  ),
+                ),
+              ),
+              const Divider(height: 1, color: AppColors.borderSubtle),
+              _buildActionRow(
+                key: const Key('menu_privacy_policy'),
+                icon: Icons.privacy_tip_outlined,
+                title: 'Kebijakan Privasi',
+                subtitle: 'Lihat kebijakan privasi SewaKasir',
+                onTap: () => LegalLinks.openExternal(
+                  context,
+                  LegalLinks.privacyPolicyUri,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildActionRow({
+    Key? key,
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      key: key,
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Row(
+          children: [
+            Icon(icon, size: 20, color: AppColors.inkPrimary),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.inkPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.inkMuted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(
+              Icons.chevron_right_rounded,
+              size: 18,
+              color: AppColors.inkMuted,
             ),
           ],
         ),

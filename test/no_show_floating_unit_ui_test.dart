@@ -250,7 +250,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Kebijakan Booking & No-Show'), findsOneWidget);
+    expect(find.text('Aturan Sewa'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('menu_rental_rules')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('menu_booking_policy')));
     await tester.pumpAndSettle();
 

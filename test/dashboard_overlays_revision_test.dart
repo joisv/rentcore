@@ -167,7 +167,8 @@ void main() {
         expect(find.text('Hadi Purwanto'), findsOneWidget);
         expect(find.text('Owner'), findsOneWidget);
         expect(find.text('Shift Aktif • SHF-09'), findsOneWidget);
-        expect(find.text('Ganti Usaha / Cabang'), findsOneWidget);
+        // Single-location store hides Ganti Usaha / Cabang in drawer
+        expect(find.text('Ganti Usaha / Cabang'), findsNothing);
         expect(find.text('Profil Pengguna'), findsOneWidget);
         expect(find.text('Keluar Akun'), findsOneWidget);
 

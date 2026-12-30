@@ -230,13 +230,10 @@ void main() {
           .loadInitialContext(preloadedBusinesses: bizState.businesses);
       await tester.pumpAndSettle();
 
-      // Default OFF entry row under OPERASIONAL KASIR
-      final menuFinder = find.byKey(const Key('menu_collateral_settings'));
-      await tester.drag(find.byType(ListView).first, const Offset(0, -350));
+      // Open Aturan Sewa hub -> Jaminan tab
+      await tester.tap(find.byKey(const Key('menu_rental_rules')));
       await tester.pumpAndSettle();
-      expect(find.text('Jaminan & Deposit'), findsOneWidget);
-      expect(find.text('Nonaktif'), findsOneWidget);
-
+      final menuFinder = find.byKey(const Key('menu_collateral_settings'));
       await tester.tap(menuFinder);
       await tester.pumpAndSettle();
       expect(find.byType(CollateralSettingsScreen), findsOneWidget);

@@ -6,20 +6,18 @@ import '../../../core/providers/app_config_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/catalog_helper.dart';
 import '../../../core/utils/currency_formatter.dart';
-import '../../../core/utils/legal_links.dart';
 import '../../../core/utils/string_formatter.dart';
 import '../../../core/widgets/spotlight_tour_overlay.dart';
 import '../../../shared/widgets/business_selector_sheet.dart';
+import '../../../shared/widgets/rentcore_app_bar.dart';
 import '../../../shared/widgets/responsive_layout.dart';
 import '../../auth/presentation/user_profile_screen.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../auth/providers/business_provider.dart';
 import '../../customers/presentation/customer_directory_screen.dart';
 import '../../help/presentation/help_support_screen.dart';
-import '../../onboarding/presentation/feature_walkthrough_screen.dart';
 import '../../printer/providers/printer_provider.dart';
 import '../../printer/presentation/printer_settings_screen.dart';
-import '../../transfers/presentation/transfers_screen.dart';
 import '../../trash/presentation/trash_screen.dart';
 import '../../vouchers/presentation/voucher_screen.dart';
 import 'booking_rules_settings_screen.dart';
@@ -30,9 +28,8 @@ import 'shift_schedule_screen.dart';
 import 'store_profile_screen.dart';
 import 'web_catalog_settings_screen.dart';
 
+part 'widgets/settings_hub_screens.dart';
 part 'widgets/store_policy_sheets.dart';
-
-enum _GuideAction { homeTour, resetAll, walkthrough }
 
 class StoreSettingsScreen extends ConsumerStatefulWidget {
   const StoreSettingsScreen({super.key});
@@ -65,6 +62,7 @@ class StoreSettingsScreen extends ConsumerStatefulWidget {
 
 class _StoreSettingsScreenState extends ConsumerState<StoreSettingsScreen> {
   String _selectedSplitPane = 'store_profile';
+  int _splitNavResetTick = 0;
 
   void _confirmLogout(BuildContext context, WidgetRef ref) {
     showDialog(
@@ -126,148 +124,18 @@ class _StoreSettingsScreenState extends ConsumerState<StoreSettingsScreen> {
     );
   }
 
-  void _showBookingPolicySheet(
-    BuildContext context, {
-    required int businessId,
-    required Map<String, dynamic>? business,
-    required bool isOwnerOrAdmin,
-  }) {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppColors.canvas,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.sheet)),
-      ),
-      builder: (ctx) => _BookingPolicyBottomSheet(
-        businessId: businessId,
-        business: business,
-        isOwnerOrAdmin: isOwnerOrAdmin,
-      ),
-    );
-  }
-
-  void _showLateFeePolicySheet(
-    BuildContext context, {
-    required int businessId,
-    required Map<String, dynamic>? business,
-    required bool isOwnerOrAdmin,
-  }) {
-    StoreSettingsScreen.showLateFeePolicySheet(
-      context,
-      businessId: businessId,
-      business: business,
-      isOwnerOrAdmin: isOwnerOrAdmin,
-    );
-  }
-
-  Future<void> _showGuidesSheet(BuildContext context) async {
-    final action = await showModalBottomSheet<_GuideAction>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppColors.canvas,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.sheet)),
-      ),
-      builder: (sheetContext) => SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.only(top: 8, bottom: 8),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: AppColors.hairlineBorder,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              const Padding(
-                padding: EdgeInsets.fromLTRB(20, 16, 20, 4),
-                child: Text(
-                  'Panduan & Tur Aplikasi',
-                  style: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.2,
-                    color: AppColors.inkPrimary,
-                  ),
-                ),
-              ),
-              const Padding(
-                padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
-                child: Text(
-                  'Panduan operasional & sorotan layar interaktif',
-                  style: TextStyle(fontSize: 12.5, color: AppColors.inkMuted),
-                ),
-              ),
-              _buildMenuRow(
-                key: const Key('menu_home_spotlight_tour'),
-                icon: Icons.touch_app_outlined,
-                title: 'Panduan Interaktif Layar Utama',
-                subtitle: 'Putar ulang sorotan fitur utama di beranda',
-                onTap: () =>
-                    Navigator.pop(sheetContext, _GuideAction.homeTour),
-              ),
-              _buildRowDivider(),
-              _buildMenuRow(
-                key: const Key('menu_reset_all_screen_tours'),
-                icon: Icons.replay_rounded,
-                title: 'Putar Ulang Semua Panduan Layar',
-                subtitle: 'Reset sorotan Beranda, Daftar Aset, Antrean, & Kasir',
-                onTap: () => Navigator.pop(sheetContext, _GuideAction.resetAll),
-              ),
-              _buildRowDivider(),
-              _buildMenuRow(
-                key: const Key('menu_app_guide'),
-                icon: Icons.help_outline_rounded,
-                title: 'Panduan Aplikasi',
-                subtitle: 'Lihat ulang alur operasional SewaKasir',
-                onTap: () =>
-                    Navigator.pop(sheetContext, _GuideAction.walkthrough),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    if (!context.mounted || action == null) return;
-
-    switch (action) {
-      case _GuideAction.homeTour:
-        await HomeSpotlightTour.resetCompletion();
-        HomeSpotlightTour.onSwitchToHomeTab?.call(0);
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (context.mounted) HomeSpotlightTour.show(context);
-        });
-        break;
-      case _GuideAction.resetAll:
-        final messenger = ScaffoldMessenger.of(context);
-        await ScreenTourManager.resetAllTours();
-        if (!context.mounted) return;
-        messenger.showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Semua panduan layar berhasil direset dan siap ditampilkan kembali.',
-            ),
-            backgroundColor: AppColors.inkPrimary,
-          ),
-        );
-        break;
-      case _GuideAction.walkthrough:
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => const FeatureWalkthroughScreen(replayMode: true),
-          ),
-        );
-        break;
+  Future<void> _replayHomeTour(
+    BuildContext hostContext, {
+    TransitionRoute<dynamic>? routeToWait,
+  }) async {
+    await HomeSpotlightTour.resetCompletion();
+    HomeSpotlightTour.onSwitchToHomeTab?.call(0);
+    if (routeToWait != null) {
+      await routeToWait.completed;
     }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (hostContext.mounted) HomeSpotlightTour.show(hostContext);
+    });
   }
 
   void _openSettingsDestination(
@@ -276,7 +144,13 @@ class _StoreSettingsScreenState extends ConsumerState<StoreSettingsScreen> {
     required WidgetBuilder pageBuilder,
   }) {
     if (context.isSplit) {
-      setState(() => _selectedSplitPane = paneId);
+      setState(() {
+        if (_selectedSplitPane == paneId) {
+          _splitNavResetTick++;
+        } else {
+          _selectedSplitPane = paneId;
+        }
+      });
     } else {
       Navigator.push(context, MaterialPageRoute(builder: pageBuilder));
     }
@@ -291,8 +165,10 @@ class _StoreSettingsScreenState extends ConsumerState<StoreSettingsScreen> {
     switch (_selectedSplitPane) {
       case 'user_profile':
         pane = const UserProfileScreen();
-      case 'web_catalog':
-        pane = const WebCatalogSettingsScreen();
+      case 'payment_methods':
+        pane = const PaymentMethodSettingsScreen();
+      case 'rental_rules':
+        pane = _RentalRulesHubScreen(isOwnerOrAdmin: isOwnerOrAdmin);
       case 'manage_org':
         final bizId = bState.activeBusinessId;
         pane = (bizId != null && isOwnerOrAdmin)
@@ -300,56 +176,18 @@ class _StoreSettingsScreenState extends ConsumerState<StoreSettingsScreen> {
                 businessId: bizId,
                 businessName: activeBusinessDisplayName,
               )
-            : const StoreProfileScreen();
-      case 'payment_methods':
-        pane = const PaymentMethodSettingsScreen();
-      case 'shift_schedule':
-        pane = const ShiftScheduleScreen();
-      case 'booking_policy':
-        final bizId = bState.activeBusinessId;
-        pane = bizId != null
-            ? _BookingPolicyBottomSheet(
-                businessId: bizId,
-                business: bState.currentBusiness,
-                isOwnerOrAdmin: isOwnerOrAdmin,
-                embedded: true,
-                onOpenBookingRules: () =>
-                    setState(() => _selectedSplitPane = 'booking_rules'),
-              )
-            : const BookingRulesSettingsScreen();
-      case 'late_fee_policy':
-        final bizId = bState.activeBusinessId;
-        pane = bizId != null
-            ? _LateFeePolicyBottomSheet(
-                businessId: bizId,
-                business: bState.currentBusiness,
-                isOwnerOrAdmin: isOwnerOrAdmin,
-                embedded: true,
-              )
-            : const StoreProfileScreen();
-      case 'booking_rules':
-        pane = const BookingRulesSettingsScreen();
-      case 'collateral':
-        pane = CollateralSettingsScreen(isReadOnly: !isOwnerOrAdmin);
-      case 'vouchers':
-        pane = const VoucherScreen();
+            : const _StoreProfileCatalogHubScreen();
       case 'printer':
         pane = const PrinterSettingsScreen();
-      case 'customers':
-        pane = const CustomerDirectoryScreen();
-      case 'transfers':
-        pane = bState.hasMultipleBranches
-            ? const TransfersScreen()
-            : const StoreProfileScreen();
-      case 'trash':
-        pane = isOwnerOrAdmin
-            ? const TrashScreen()
-            : const StoreProfileScreen();
+      case 'customers_promo_data':
+        pane = _CustomerPromoDataHubScreen(isOwnerOrAdmin: isOwnerOrAdmin);
       case 'help_support':
-        pane = const HelpSupportScreen();
+        pane = HelpSupportScreen(
+          onReplayHomeTour: () => _replayHomeTour(context),
+        );
       case 'store_profile':
       default:
-        pane = const StoreProfileScreen();
+        pane = const _StoreProfileCatalogHubScreen();
     }
     return KeyedSubtree(
       key: ValueKey('${_selectedSplitPane}_${bState.activeBusinessId}'),
@@ -374,10 +212,9 @@ class _StoreSettingsScreenState extends ConsumerState<StoreSettingsScreen> {
         '';
     final isOwnerOrAdmin =
         userRole == 'owner' || userRole == 'admin' || isSuperAdmin;
-    final canEditCatalog = bState.canEditCatalog(user: user);
     final catalogSubtitle = bState.isCatalogEnabled && bState.catalogUrl != null
-        ? 'Aktif • ${CatalogHelper.displayUrlWithoutScheme(bState.catalogUrl!)}'
-        : 'Nonaktif';
+        ? 'Katalog aktif • ${CatalogHelper.displayUrlWithoutScheme(bState.catalogUrl!)}'
+        : 'Profil usaha & katalog online';
 
     final userName = user?['name']?.toString() ?? 'Pengguna';
     final userEmail = user?['email']?.toString() ?? '-';
@@ -580,6 +417,34 @@ class _StoreSettingsScreenState extends ConsumerState<StoreSettingsScreen> {
                         ),
                 ),
                 const SizedBox(width: 8),
+                if (hasMultiBranches) ...[
+                  OutlinedButton(
+                    key: const Key('footer_switch_business_button'),
+                    onPressed: () => BusinessSelectorSheet.show(context),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.inkPrimary,
+                      backgroundColor: AppColors.canvas,
+                      side: const BorderSide(color: AppColors.hairlineBorder),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                    child: const Text(
+                      'Ganti',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                ],
                 Icon(
                   Icons.chevron_right_rounded,
                   size: isSplit ? 16 : 18,
@@ -591,39 +456,57 @@ class _StoreSettingsScreenState extends ConsumerState<StoreSettingsScreen> {
         ),
         if (!isSplit) _buildSectionDivider(),
 
-        // SECTION 1: TOKO & OPERASIONAL
+        // SECTION 1: TOKO & OPERASIONAL (4 items; 3 for staff)
         _buildGroupHeader('TOKO & OPERASIONAL', isSplit: isSplit),
         _buildMenuRow(
+          key: const Key('menu_store_profile_catalog'),
           icon: Icons.storefront_outlined,
-          title: 'Profil Usaha & Cabang',
-          subtitle: activeBranchLabel.isNotEmpty ? activeBranchLabel : null,
+          title: 'Profil Usaha & Katalog',
+          subtitle: catalogSubtitle,
           rightCaption: isOwnerOrAdmin ? null : 'Lihat saja',
           selected: isSplit && _selectedSplitPane == 'store_profile',
           isSplit: isSplit,
           onTap: () => _openSettingsDestination(
             context,
             paneId: 'store_profile',
-            pageBuilder: (_) => const StoreProfileScreen(),
+            pageBuilder: (_) => const _StoreProfileCatalogHubScreen(),
           ),
         ),
         if (!isSplit) _buildRowDivider(),
         _buildMenuRow(
-          key: const Key('menu_web_catalog'),
-          icon: Icons.public_outlined,
-          title: 'Katalog Web',
-          subtitle: catalogSubtitle,
-          rightCaption: canEditCatalog ? null : 'Lihat saja',
-          selected: isSplit && _selectedSplitPane == 'web_catalog',
+          key: const Key('menu_payment_methods'),
+          icon: Icons.payments_outlined,
+          title: 'Metode Pembayaran',
+          subtitle: 'QRIS, Tunai, Bank & E-Wallet',
+          rightCaption: isOwnerOrAdmin ? null : 'Lihat saja',
+          selected: isSplit && _selectedSplitPane == 'payment_methods',
           isSplit: isSplit,
           onTap: () => _openSettingsDestination(
             context,
-            paneId: 'web_catalog',
-            pageBuilder: (_) => const WebCatalogSettingsScreen(),
+            paneId: 'payment_methods',
+            pageBuilder: (_) => const PaymentMethodSettingsScreen(),
+          ),
+        ),
+        if (!isSplit) _buildRowDivider(),
+        _buildMenuRow(
+          key: const Key('menu_rental_rules'),
+          icon: Icons.tune_rounded,
+          title: 'Aturan Sewa',
+          subtitle: 'Booking, denda, jaminan & shift',
+          rightCaption: isOwnerOrAdmin ? null : 'Lihat saja',
+          selected: isSplit && _selectedSplitPane == 'rental_rules',
+          isSplit: isSplit,
+          onTap: () => _openSettingsDestination(
+            context,
+            paneId: 'rental_rules',
+            pageBuilder: (_) =>
+                _RentalRulesHubScreen(isOwnerOrAdmin: isOwnerOrAdmin),
           ),
         ),
         if (isOwnerOrAdmin) ...[
           if (!isSplit) _buildRowDivider(),
           _buildMenuRow(
+            key: const Key('menu_manage_org'),
             icon: Icons.group_outlined,
             title: 'Kelola Tim & Staf',
             selected: isSplit && _selectedSplitPane == 'manage_org',
@@ -650,137 +533,12 @@ class _StoreSettingsScreenState extends ConsumerState<StoreSettingsScreen> {
             },
           ),
         ],
-        if (!isSplit) _buildRowDivider(),
-        _buildMenuRow(
-          icon: Icons.payments_outlined,
-          title: 'Metode Pembayaran',
-          subtitle: 'QRIS, Tunai, Bank & E-Wallet',
-          rightCaption: isOwnerOrAdmin ? null : 'Lihat saja',
-          selected: isSplit && _selectedSplitPane == 'payment_methods',
-          isSplit: isSplit,
-          onTap: () => _openSettingsDestination(
-            context,
-            paneId: 'payment_methods',
-            pageBuilder: (_) => const PaymentMethodSettingsScreen(),
-          ),
-        ),
-        if (!isSplit) _buildRowDivider(),
-        _buildMenuRow(
-          icon: Icons.schedule_rounded,
-          title: 'Jam Operasional Shift',
-          subtitle: bState.shiftEnforcementEnabled
-              ? 'Aktif • Wajib buka/tutup shift'
-              : 'Opsional',
-          selected: isSplit && _selectedSplitPane == 'shift_schedule',
-          isSplit: isSplit,
-          onTap: () => _openSettingsDestination(
-            context,
-            paneId: 'shift_schedule',
-            pageBuilder: (_) => const ShiftScheduleScreen(),
-          ),
-        ),
-        if (!isSplit) _buildRowDivider(),
-        _buildMenuRow(
-          key: const Key('menu_booking_policy'),
-          icon: Icons.event_busy_outlined,
-          title: 'Kebijakan Booking & No-Show',
-          rightCaption: isOwnerOrAdmin ? null : 'Lihat saja',
-          selected:
-              isSplit &&
-              (_selectedSplitPane == 'booking_policy' ||
-                  _selectedSplitPane == 'booking_rules'),
-          isSplit: isSplit,
-          onTap: () {
-            final bizId = bState.activeBusinessId;
-            if (isSplit) {
-              setState(
-                () => _selectedSplitPane =
-                    bizId != null ? 'booking_policy' : 'booking_rules',
-              );
-              return;
-            }
-            if (bizId != null) {
-              _showBookingPolicySheet(
-                context,
-                businessId: bizId,
-                business: currentBiz,
-                isOwnerOrAdmin: isOwnerOrAdmin,
-              );
-            } else {
-              _openSettingsDestination(
-                context,
-                paneId: 'booking_rules',
-                pageBuilder: (_) => const BookingRulesSettingsScreen(),
-              );
-            }
-          },
-        ),
-        if (!isSplit) _buildRowDivider(),
-        _buildMenuRow(
-          key: const Key('menu_late_fee_policy'),
-          icon: Icons.calculate_outlined,
-          title: 'Aturan Denda Keterlambatan',
-          rightCaption: isOwnerOrAdmin ? null : 'Lihat saja',
-          selected: isSplit && _selectedSplitPane == 'late_fee_policy',
-          isSplit: isSplit,
-          onTap: () {
-            final bizId = bState.activeBusinessId;
-            if (bizId != null) {
-              if (isSplit) {
-                setState(() => _selectedSplitPane = 'late_fee_policy');
-                return;
-              }
-              _showLateFeePolicySheet(
-                context,
-                businessId: bizId,
-                business: currentBiz,
-                isOwnerOrAdmin: isOwnerOrAdmin,
-              );
-            } else {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Pilih bisnis rental terlebih dahulu.'),
-                  backgroundColor: AppColors.danger,
-                ),
-              );
-            }
-          },
-        ),
-        if (!isSplit) _buildRowDivider(),
-        _buildMenuRow(
-          key: const Key('menu_collateral_settings'),
-          icon: Icons.verified_user_outlined,
-          title: 'Jaminan & Deposit',
-          subtitle: bState.isCollateralEnabled
-              ? 'Aktif • ${bState.activeCollateralTypes.length} tipe'
-              : 'Nonaktif',
-          rightCaption: isOwnerOrAdmin ? null : 'Lihat saja',
-          selected: isSplit && _selectedSplitPane == 'collateral',
-          isSplit: isSplit,
-          onTap: () => _openSettingsDestination(
-            context,
-            paneId: 'collateral',
-            pageBuilder: (_) =>
-                CollateralSettingsScreen(isReadOnly: !isOwnerOrAdmin),
-          ),
-        ),
-        if (!isSplit) _buildRowDivider(),
-        _buildMenuRow(
-          icon: Icons.confirmation_number_outlined,
-          title: 'Voucher & Promo',
-          selected: isSplit && _selectedSplitPane == 'vouchers',
-          isSplit: isSplit,
-          onTap: () => _openSettingsDestination(
-            context,
-            paneId: 'vouchers',
-            pageBuilder: (_) => const VoucherScreen(),
-          ),
-        ),
         if (!isSplit) _buildSectionDivider(),
 
-        // SECTION 2: PERANGKAT & DATA
-        _buildGroupHeader('PERANGKAT & DATA', isSplit: isSplit),
+        // SECTION 2: PERANGKAT, DATA & AKUN (4 items)
+        _buildGroupHeader('PERANGKAT, DATA & AKUN', isSplit: isSplit),
         _buildMenuRow(
+          key: const Key('menu_printer_settings'),
           icon: Icons.print_outlined,
           title: 'Printer Thermal',
           subtitle: printerSubtitle,
@@ -794,92 +552,49 @@ class _StoreSettingsScreenState extends ConsumerState<StoreSettingsScreen> {
         ),
         if (!isSplit) _buildRowDivider(),
         _buildMenuRow(
+          key: const Key('menu_customers_promo_data'),
           icon: Icons.people_alt_outlined,
-          title: 'Direktori Pelanggan & Blacklist',
-          selected: isSplit && _selectedSplitPane == 'customers',
+          title: 'Pelanggan, Promo & Data',
+          subtitle: isOwnerOrAdmin
+              ? 'Pelanggan, voucher & sampah'
+              : 'Pelanggan & voucher',
+          selected: isSplit && _selectedSplitPane == 'customers_promo_data',
           isSplit: isSplit,
           onTap: () => _openSettingsDestination(
             context,
-            paneId: 'customers',
-            pageBuilder: (_) => const CustomerDirectoryScreen(),
+            paneId: 'customers_promo_data',
+            pageBuilder: (_) =>
+                _CustomerPromoDataHubScreen(isOwnerOrAdmin: isOwnerOrAdmin),
           ),
         ),
-        if (hasMultiBranches) ...[
-          if (!isSplit) _buildRowDivider(),
-          _buildMenuRow(
-            icon: Icons.swap_horiz_rounded,
-            title: 'Mutasi Unit',
-            selected: isSplit && _selectedSplitPane == 'transfers',
-            isSplit: isSplit,
-            onTap: () => _openSettingsDestination(
-              context,
-              paneId: 'transfers',
-              pageBuilder: (_) => const TransfersScreen(),
-            ),
-          ),
-        ],
-        if (isOwnerOrAdmin) ...[
-          if (!isSplit) _buildRowDivider(),
-          _buildMenuRow(
-            key: const Key('menu_trash_restore'),
-            icon: Icons.restore_from_trash_outlined,
-            title: 'Sampah & Pemulihan',
-            subtitle: 'Pulihkan unit, model, kategori & voucher yang dihapus',
-            selected: isSplit && _selectedSplitPane == 'trash',
-            isSplit: isSplit,
-            onTap: () => _openSettingsDestination(
-              context,
-              paneId: 'trash',
-              pageBuilder: (_) => const TrashScreen(),
-            ),
-          ),
-        ],
-        if (!isSplit) _buildSectionDivider(),
-
-        // SECTION 3: BANTUAN & LEGAL
-        _buildGroupHeader('BANTUAN & LEGAL', isSplit: isSplit),
+        if (!isSplit) _buildRowDivider(),
         _buildMenuRow(
           key: const Key('menu_help_support'),
           icon: Icons.support_agent_rounded,
           title: 'Bantuan & Panduan',
-          subtitle: 'FAQ operasional, diagnosa perangkat & kontak bantuan',
+          subtitle: 'FAQ, tur aplikasi & kebijakan privasi',
           selected: isSplit && _selectedSplitPane == 'help_support',
           isSplit: isSplit,
-          onTap: () => _openSettingsDestination(
-            context,
-            paneId: 'help_support',
-            pageBuilder: (_) => const HelpSupportScreen(),
-          ),
-        ),
-        if (!isSplit) _buildRowDivider(),
-        _buildMenuRow(
-          key: const Key('menu_help_guides'),
-          icon: Icons.explore_outlined,
-          title: 'Panduan & Tur Aplikasi',
-          subtitle: 'Panduan operasional & sorotan layar interaktif',
-          isSplit: isSplit,
-          onTap: () => _showGuidesSheet(context),
-        ),
-        if (!isSplit) _buildRowDivider(),
-        _buildMenuRow(
-          icon: Icons.privacy_tip_outlined,
-          title: 'Kebijakan Privasi',
-          isSplit: isSplit,
-          onTap: () => LegalLinks.openExternal(
-            context,
-            LegalLinks.privacyPolicyUri,
-          ),
-        ),
-        if (!isSplit) _buildSectionDivider(),
-
-        // SECTION 4: AKUN
-        _buildGroupHeader('AKUN', isSplit: isSplit),
-        _buildMenuRow(
-          key: const Key('footer_switch_business_button'),
-          icon: Icons.store_mall_directory_outlined,
-          title: 'Ganti Usaha / Cabang',
-          isSplit: isSplit,
-          onTap: () => BusinessSelectorSheet.show(context),
+          onTap: () {
+            if (isSplit) {
+              setState(() {
+                if (_selectedSplitPane == 'help_support') {
+                  _splitNavResetTick++;
+                } else {
+                  _selectedSplitPane = 'help_support';
+                }
+              });
+            } else {
+              late final MaterialPageRoute<void> route;
+              route = MaterialPageRoute<void>(
+                builder: (_) => HelpSupportScreen(
+                  onReplayHomeTour: () =>
+                      _replayHomeTour(context, routeToWait: route),
+                ),
+              );
+              Navigator.push(context, route);
+            }
+          },
         ),
         if (!isSplit) _buildRowDivider(),
         _buildMenuRow(
@@ -888,21 +603,9 @@ class _StoreSettingsScreenState extends ConsumerState<StoreSettingsScreen> {
           title: 'Keluar Akun',
           iconColor: AppColors.danger,
           titleColor: AppColors.danger,
+          showChevron: false,
           isSplit: isSplit,
           onTap: () => _confirmLogout(context, ref),
-        ),
-        if (!isSplit) _buildRowDivider(),
-        _buildMenuRow(
-          key: const Key('menu_delete_account'),
-          icon: Icons.delete_outline_rounded,
-          title: 'Hapus Akun',
-          iconColor: AppColors.danger,
-          titleColor: AppColors.danger,
-          isSplit: isSplit,
-          onTap: () => LegalLinks.openExternal(
-            context,
-            LegalLinks.accountDeletionUri,
-          ),
         ),
         if (!isSplit) ...[
           _buildSectionDivider(),
@@ -960,12 +663,18 @@ class _StoreSettingsScreenState extends ConsumerState<StoreSettingsScreen> {
                   child: ResponsiveNavigationScope(
                     hasBottomDock: false,
                     isSplitDetail: true,
-                    child: KeyedSubtree(
-                      key: ValueKey('settings_detail_$_selectedSplitPane'),
-                      child: _buildSplitDetailPane(
-                        bState: bState,
-                        isOwnerOrAdmin: isOwnerOrAdmin,
-                        activeBusinessDisplayName: activeBusinessDisplayName,
+                    // Dedicated right-pane Navigator keeps the left Settings rail
+                    // visible when pushing submenu destinations on tablet.
+                    child: Navigator(
+                      key: ValueKey(
+                        'settings_detail_nav_${_selectedSplitPane}_${bState.activeBusinessId}_$_splitNavResetTick',
+                      ),
+                      onGenerateRoute: (_) => MaterialPageRoute<void>(
+                        builder: (_) => _buildSplitDetailPane(
+                          bState: bState,
+                          isOwnerOrAdmin: isOwnerOrAdmin,
+                          activeBusinessDisplayName: activeBusinessDisplayName,
+                        ),
                       ),
                     ),
                   ),

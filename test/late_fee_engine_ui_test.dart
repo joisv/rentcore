@@ -154,9 +154,9 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        final lateFeeTile = find.text('Aturan Denda Keterlambatan');
-        await tester.ensureVisible(lateFeeTile);
-        await tester.tap(lateFeeTile);
+        await tester.tap(find.byKey(const Key('menu_rental_rules')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('menu_late_fee_policy')));
         await tester.pumpAndSettle();
 
         // Select 10 min grace, Forfeit mode, Exact minute rounding, % Tarif Harian, rate 10, disable cashier waiver

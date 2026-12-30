@@ -238,22 +238,46 @@ void main() {
       // Right detail pane suppresses redundant back buttons inside split view.
       expect(find.byType(RentCoreBackButton), findsNothing);
 
-      // Booking & Late-fee policies open inline in the right pane (no BottomSheet).
+      // Booking & Late-fee policies open inside the right pane while keeping the left menu visible.
+      await tester.tap(find.byKey(const Key('menu_rental_rules')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('menu_booking_policy')), findsOneWidget);
       await tester.tap(find.byKey(const Key('menu_booking_policy')));
       await tester.pumpAndSettle();
       expect(
         find.byKey(const Key('booking_policy_bottom_sheet')),
         findsOneWidget,
       );
+      expect(find.byKey(const Key('settings_screen_list')), findsOneWidget);
+      expect(
+        tester
+            .getRect(find.byKey(const Key('booking_policy_bottom_sheet')))
+            .left,
+        greaterThan(
+          tester.getRect(find.byKey(const Key('settings_screen_list'))).right -
+              1,
+        ),
+      );
       expect(find.byType(BottomSheet), findsNothing);
 
+      // Back button inside right pane returns to Aturan Sewa submenu list without closing Settings.
+      await tester.tap(find.byType(RentCoreBackButton));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('settings_screen_list')), findsOneWidget);
       await tester.tap(find.byKey(const Key('menu_late_fee_policy')));
       await tester.pumpAndSettle();
       expect(
         find.byKey(const Key('late_fee_policy_bottom_sheet')),
         findsOneWidget,
       );
+      expect(find.byKey(const Key('settings_screen_list')), findsOneWidget);
       expect(find.byType(BottomSheet), findsNothing);
+
+      // Tapping another left-pane menu item cleanly replaces the right pane.
+      await tester.tap(find.byKey(const Key('menu_store_profile_catalog')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('tab_store_profile')), findsOneWidget);
+      expect(find.byKey(const Key('settings_screen_list')), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 

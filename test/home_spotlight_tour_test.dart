@@ -283,18 +283,30 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Open the consolidated guides sheet in Settings
-        final guidesRow = find.byKey(const Key('menu_help_guides'));
+        // Open Bantuan & Panduan in Settings
+        final helpRow = find.byKey(const Key('menu_help_support'));
         await tester.scrollUntilVisible(
-          guidesRow,
+          helpRow,
           200,
-          scrollable: find.byType(Scrollable).first,
+          scrollable: find.descendant(
+            of: find.byKey(const Key('settings_screen_list')),
+            matching: find.byType(Scrollable),
+          ),
         );
-        await tester.pumpAndSettle();
-        await tester.tap(guidesRow);
+        await tester.tap(helpRow);
         await tester.pumpAndSettle();
 
         final replayRow = find.byKey(const Key('menu_home_spotlight_tour'));
+        await tester.scrollUntilVisible(
+          replayRow,
+          200,
+          scrollable: find.descendant(
+            of: find.byKey(const Key('help_topics_list')),
+            matching: find.byType(Scrollable),
+          ),
+        );
+        await tester.ensureVisible(replayRow);
+        await tester.pumpAndSettle();
         expect(replayRow, findsOneWidget);
         expect(find.text('Panduan Interaktif Layar Utama'), findsOneWidget);
 

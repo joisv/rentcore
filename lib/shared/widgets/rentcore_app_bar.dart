@@ -71,9 +71,15 @@ class RentCoreAppBar extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) {
     final ModalRoute<dynamic>? parentRoute = ModalRoute.of(context);
+    final bool isSplitDetail = ResponsiveNavigationScope.isSplitDetailOf(
+      context,
+    );
+    // In tablet split detail, root pane routes have isFirst == true (no back
+    // button), while pushed submenu routes inside the right-pane Navigator
+    // show the back button to return to their submenu list.
     final bool canPop =
         (parentRoute?.canPop ?? false) &&
-        !ResponsiveNavigationScope.isSplitDetailOf(context);
+        (!isSplitDetail || !(parentRoute?.isFirst ?? true));
 
     Widget? leadingWidget = leading;
     if (leadingWidget == null && automaticallyImplyLeading && canPop) {

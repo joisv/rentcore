@@ -298,6 +298,8 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        await tester.tap(find.byKey(const Key('menu_rental_rules')));
+        await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('menu_late_fee_policy')));
         await tester.pumpAndSettle();
 

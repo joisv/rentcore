@@ -194,7 +194,10 @@ void main() {
     );
 
     await tester.pumpAndSettle();
-    expect(find.text('Jam Operasional Shift'), findsOneWidget);
+    expect(find.text('Aturan Sewa'), findsOneWidget);
     expect(find.text('Kasir & Tutup Buku Shift'), findsNothing);
+    await tester.tap(find.byKey(const Key('menu_rental_rules')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('menu_shift_schedule')), findsOneWidget);
   });
 }

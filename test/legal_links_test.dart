@@ -73,9 +73,17 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('BANTUAN & LEGAL'), findsOneWidget);
+    // Privacy policy is consolidated inside Bantuan & Panduan; Hapus Akun stays inside Profil Akun
+    await tester.tap(find.byKey(const Key('menu_help_support')));
+    await tester.pumpAndSettle();
+    final privacyTile = find.byKey(const Key('menu_privacy_policy'));
+    await tester.scrollUntilVisible(
+      privacyTile,
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(privacyTile, findsOneWidget);
     expect(find.text('Kebijakan Privasi'), findsOneWidget);
-    expect(find.text('Hapus Akun'), findsOneWidget);
   });
 }
 

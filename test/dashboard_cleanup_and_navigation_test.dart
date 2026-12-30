@@ -268,11 +268,11 @@ void main() {
           findsOneWidget,
         );
 
-        // Tap left two-line menu button -> opens account drawer
+        // Tap left two-line menu button -> opens account drawer (single-location hides Ganti Usaha / Cabang)
         await tester.tap(find.byKey(const Key('home_header_menu_button')));
         await tester.pumpAndSettle();
         expect(find.text('Kasir'), findsNWidgets(2));
-        expect(find.text('Ganti Usaha / Cabang'), findsOneWidget);
+        expect(find.text('Ganti Usaha / Cabang'), findsNothing);
         expect(find.text('Profil Pengguna'), findsOneWidget);
         expect(find.text('Keluar Akun'), findsOneWidget);
 
@@ -302,29 +302,23 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Verify the 4 reorganized sections and their menu items
+        // Verify the simplified 2 sections and their menu items
         expect(find.text('TOKO & OPERASIONAL'), findsOneWidget);
         expect(find.text('Profil Pengguna'), findsNothing);
-        expect(find.text('Profil Usaha & Cabang'), findsOneWidget);
+        expect(find.text('Profil Usaha & Katalog'), findsOneWidget);
         expect(find.text('Metode Pembayaran'), findsOneWidget);
-        expect(find.text('Jam Operasional Shift'), findsOneWidget);
+        expect(find.text('Aturan Sewa'), findsOneWidget);
         expect(find.text('Kasir & Tutup Buku Shift'), findsNothing);
-        expect(find.text('Voucher & Promo'), findsOneWidget);
         expect(find.text('Kelola Tim & Staf'), findsNothing);
 
-        expect(find.text('PERANGKAT & DATA'), findsOneWidget);
+        expect(find.text('PERANGKAT, DATA & AKUN'), findsOneWidget);
         expect(find.text('Printer Thermal'), findsOneWidget);
-        expect(find.text('Direktori Pelanggan & Blacklist'), findsOneWidget);
-        expect(find.text('Mutasi Unit'), findsNothing);
-
-        expect(find.text('BANTUAN & LEGAL'), findsOneWidget);
-        expect(find.text('Panduan & Tur Aplikasi'), findsOneWidget);
-        expect(find.text('Kebijakan Privasi'), findsOneWidget);
-
-        expect(find.text('AKUN'), findsOneWidget);
-        expect(find.text('Ganti Usaha / Cabang'), findsOneWidget);
+        expect(find.text('Pelanggan, Promo & Data'), findsOneWidget);
+        expect(find.text('Bantuan & Panduan'), findsOneWidget);
         expect(find.text('Keluar Akun'), findsOneWidget);
-        expect(find.text('Hapus Akun'), findsOneWidget);
+        // Single-location hides Ganti button and Mutasi Unit
+        expect(find.byKey(const Key('footer_switch_business_button')), findsNothing);
+        expect(find.text('Mutasi Unit'), findsNothing);
 
         // Tap Keluar Akun and verify confirmation dialog appears
         await tester.tap(find.text('Keluar Akun'));

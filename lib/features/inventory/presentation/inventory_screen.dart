@@ -15,6 +15,7 @@ import '../../auth/providers/business_provider.dart';
 import '../../bookings/presentation/rental_queue_actions.dart';
 import '../../cashier/presentation/widgets/report_shared_widgets.dart';
 import '../../home/providers/dashboard_provider.dart';
+import '../../transfers/presentation/transfers_screen.dart';
 import '../../trash/presentation/trash_screen.dart';
 import '../providers/asset_provider.dart';
 import 'add_product_sheet.dart';
@@ -709,7 +710,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                             onPressed: () =>
                                 _startInventorySpotlightTour(force: true),
                           ),
-                          if (canManageCatalog)
+                          if (canManageCatalog || bizState.hasMultipleBranches)
                             PopupMenuButton<String>(
                               key: const Key('inventory_overflow_menu_button'),
                               tooltip: 'Menu Lainnya',
@@ -728,7 +729,14 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                                 ),
                               ),
                               onSelected: (value) {
-                                if (value == 'trash') {
+                                if (value == 'transfers') {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => const TransfersScreen(),
+                                    ),
+                                  );
+                                } else if (value == 'trash') {
                                   Navigator.push(
                                     context,
                                     MaterialPageRoute(
@@ -737,29 +745,53 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                                   );
                                 }
                               },
-                              itemBuilder: (_) => const [
-                                PopupMenuItem<String>(
-                                  value: 'trash',
-                                  key: Key('inventory_menu_trash'),
-                                  child: Row(
-                                    children: [
-                                      Icon(
-                                        Icons.restore_from_trash_outlined,
-                                        size: 18,
-                                        color: AppColors.inkPrimary,
-                                      ),
-                                      SizedBox(width: 10),
-                                      Text(
-                                        'Sampah & Pemulihan',
-                                        style: TextStyle(
-                                          fontSize: 13.5,
-                                          fontWeight: FontWeight.w600,
+                              itemBuilder: (_) => [
+                                if (bizState.hasMultipleBranches)
+                                  const PopupMenuItem<String>(
+                                    value: 'transfers',
+                                    key: Key('inventory_menu_transfers'),
+                                    child: Row(
+                                      children: [
+                                        Icon(
+                                          Icons.swap_horiz_rounded,
+                                          size: 18,
                                           color: AppColors.inkPrimary,
                                         ),
-                                      ),
-                                    ],
+                                        SizedBox(width: 10),
+                                        Text(
+                                          'Mutasi Unit',
+                                          style: TextStyle(
+                                            fontSize: 13.5,
+                                            fontWeight: FontWeight.w600,
+                                            color: AppColors.inkPrimary,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
-                                ),
+                                if (canManageCatalog)
+                                  const PopupMenuItem<String>(
+                                    value: 'trash',
+                                    key: Key('inventory_menu_trash'),
+                                    child: Row(
+                                      children: [
+                                        Icon(
+                                          Icons.restore_from_trash_outlined,
+                                          size: 18,
+                                          color: AppColors.inkPrimary,
+                                        ),
+                                        SizedBox(width: 10),
+                                        Text(
+                                          'Sampah & Pemulihan',
+                                          style: TextStyle(
+                                            fontSize: 13.5,
+                                            fontWeight: FontWeight.w600,
+                                            color: AppColors.inkPrimary,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
                               ],
                             ),
                           if (bizState.canRegisterUnits && !isEmptyState) ...[

@@ -194,45 +194,46 @@ class HomeAccountDrawer extends ConsumerWidget {
                     const SizedBox(height: 16),
                     const Divider(height: 1, color: Color(0xFFF1F5F9)),
                     const SizedBox(height: 8),
-                    ListTile(
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-                      leading: const Icon(
-                        Icons.storefront_outlined,
-                        size: 20,
-                        color: Color(0xFF0F172A),
-                      ),
-                      title: const Text(
-                        'Ganti Usaha / Cabang',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
+                    if (businessState.hasMultipleBranches)
+                      ListTile(
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                        leading: const Icon(
+                          Icons.storefront_outlined,
+                          size: 20,
                           color: Color(0xFF0F172A),
                         ),
+                        title: const Text(
+                          'Ganti Usaha / Cabang',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF0F172A),
+                          ),
+                        ),
+                        subtitle: branchSubtitle != null
+                            ? Text(
+                                branchSubtitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  color: Color(0xFF64748B),
+                                ),
+                              )
+                            : null,
+                        trailing: const Icon(
+                          Icons.chevron_right_rounded,
+                          size: 20,
+                          color: Color(0xFF94A3B8),
+                        ),
+                        onTap: () {
+                          final parentNavigatorContext = Navigator.of(
+                            context,
+                          ).context;
+                          Navigator.pop(context);
+                          BusinessSelectorSheet.show(parentNavigatorContext);
+                        },
                       ),
-                      subtitle: branchSubtitle != null
-                          ? Text(
-                              branchSubtitle,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 12.5,
-                                color: Color(0xFF64748B),
-                              ),
-                            )
-                          : null,
-                      trailing: const Icon(
-                        Icons.chevron_right_rounded,
-                        size: 20,
-                        color: Color(0xFF94A3B8),
-                      ),
-                      onTap: () {
-                        final parentNavigatorContext = Navigator.of(
-                          context,
-                        ).context;
-                        Navigator.pop(context);
-                        BusinessSelectorSheet.show(parentNavigatorContext);
-                      },
-                    ),
                     ListTile(
                       contentPadding: const EdgeInsets.symmetric(horizontal: 4),
                       leading: const Icon(
