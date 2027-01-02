@@ -340,7 +340,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const Key('delete_unit_btn_11')));
+      await tester.tap(find.byKey(const Key('inventory_unit_row_11')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Pindahkan ke Sampah'));
+      await tester.tap(find.text('Pindahkan ke Sampah'));
       await tester.pumpAndSettle();
 
       expect(find.text('Pindahkan Unit ke Sampah?'), findsOneWidget);
@@ -348,9 +351,9 @@ void main() {
         find.textContaining('Item dapat dipulihkan kapan saja dari menu Sampah'),
         findsOneWidget,
       );
-      expect(find.text('Pindahkan ke Sampah'), findsOneWidget);
+      expect(find.byKey(const Key('confirm_delete_unit_sheet_button')), findsOneWidget);
 
-      await tester.tap(find.byKey(const Key('confirm_delete_unit_button')));
+      await tester.tap(find.byKey(const Key('confirm_delete_unit_sheet_button')));
       await tester.pumpAndSettle();
 
       expect(invRepo.deleteAssetCalls, 1);

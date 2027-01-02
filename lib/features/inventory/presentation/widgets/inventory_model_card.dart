@@ -179,13 +179,16 @@ class InventoryModelCard extends StatelessWidget {
     final bgColor = hasReady ? const Color(0xFFECFDF5) : const Color(0xFFF1F5F9);
     final textColor =
         hasReady ? const Color(0xFF047857) : const Color(0xFF64748B);
+    final borderColor =
+        hasReady ? const Color(0xFFA7F3D0) : AppColors.hairlineBorder;
     final text = '$readyCount Siap Sewa • $totalCount Total';
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
         color: bgColor,
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(7),
+        border: Border.all(color: borderColor),
       ),
       child: Text(
         text,
@@ -249,11 +252,11 @@ class InventoryModelCard extends StatelessWidget {
     return Container(
       padding: EdgeInsets.symmetric(
         horizontal: isTabletLayout ? 9 : 8,
-        vertical: isTabletLayout ? 3 : 3.5,
+        vertical: 3,
       ),
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(isTabletLayout ? 7 : 6),
+        borderRadius: BorderRadius.circular(7),
         border: borderColor != null
             ? Border.all(color: borderColor, width: 1)
             : null,
@@ -261,7 +264,7 @@ class InventoryModelCard extends StatelessWidget {
       child: Text(
         label,
         style: TextStyle(
-          fontSize: isTabletLayout ? 11 : 11.5,
+          fontSize: 11,
           fontWeight: FontWeight.w600,
           color: text,
         ),
@@ -299,13 +302,13 @@ class InventoryModelCard extends StatelessWidget {
         isPendingApproval && bizState.isCurrentUserOwner;
 
     return InkWell(
-      key: isTabletLayout ? Key('inventory_unit_row_${unit['id']}') : null,
+      key: Key('inventory_unit_row_${unit['id']}'),
       onTap: () => onEditUnit(unit),
       hoverColor: AppColors.surface,
       child: Padding(
         padding: EdgeInsets.symmetric(
           horizontal: 16,
-          vertical: isTabletLayout ? 10 : 12,
+          vertical: isTabletLayout ? 10 : 11,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -345,50 +348,12 @@ class InventoryModelCard extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
                 _buildStatusPill(status),
-                if (isTabletLayout) ...[
-                  const SizedBox(width: 8),
-                  const Icon(
-                    Icons.chevron_right_rounded,
-                    size: 16,
-                    color: AppColors.inkMuted,
-                  ),
-                ] else ...[
-                  const SizedBox(width: 4),
-                  Tooltip(
-                    message: 'Edit Unit',
-                    child: InkWell(
-                      key: Key('edit_unit_btn_${unit['id']}'),
-                      onTap: () => onEditUnit(unit),
-                      borderRadius: BorderRadius.circular(8),
-                      child: const SizedBox(
-                        width: 32,
-                        height: 32,
-                        child: Icon(
-                          Icons.edit_outlined,
-                          size: 17,
-                          color: Color(0xFF64748B),
-                        ),
-                      ),
-                    ),
-                  ),
-                  Tooltip(
-                    message: 'Hapus Unit',
-                    child: InkWell(
-                      key: Key('delete_unit_btn_${unit['id']}'),
-                      onTap: () => onDeleteUnit(unit),
-                      borderRadius: BorderRadius.circular(8),
-                      child: const SizedBox(
-                        width: 32,
-                        height: 32,
-                        child: Icon(
-                          Icons.delete_outline_rounded,
-                          size: 17,
-                          color: Color(0xFFDC2626),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
+                const SizedBox(width: 8),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  size: 16,
+                  color: AppColors.inkMuted,
+                ),
               ],
             ),
             if (showOwnerApprovalActions) ...[
@@ -483,7 +448,7 @@ class InventoryModelCard extends StatelessWidget {
 
     final visibleUnits = group.visibleUnits;
     final bool effectiveExpanded = forceExpandAll || isExpanded;
-    final int maxCollapsedUnits = isTabletLayout ? 2 : 4;
+    final int maxCollapsedUnits = isTabletLayout ? 2 : 3;
     final bool hasCollapseToggle =
         !forceExpandAll && visibleUnits.length > maxCollapsedUnits;
     final displayedUnits = (!effectiveExpanded && hasCollapseToggle)
@@ -504,7 +469,7 @@ class InventoryModelCard extends StatelessWidget {
               Padding(
                 padding: isTabletLayout
                     ? const EdgeInsets.fromLTRB(16, 16, 16, 14)
-                    : const EdgeInsets.all(16),
+                    : const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -514,70 +479,129 @@ class InventoryModelCard extends StatelessWidget {
                         buildModelThumbnailWidget(
                           name,
                           imageUrl,
-                          size: isTabletLayout ? 48 : 44,
+                          size: isTabletLayout ? 48 : 46,
                         ),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Row(
-                                crossAxisAlignment: CrossAxisAlignment.baseline,
-                                textBaseline: TextBaseline.alphabetic,
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      name,
-                                      style: TextStyle(
-                                        fontWeight: isTabletLayout
-                                            ? FontWeight.w600
-                                            : FontWeight.w700,
-                                        fontSize: isTabletLayout ? 15 : 15.5,
-                                        color: const Color(0xFF0F172A),
-                                        letterSpacing: -0.2,
-                                      ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                  if (dailyRateText != null) ...[
-                                    const SizedBox(width: 8),
-                                    Flexible(
+                              if (isTabletLayout) ...[
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                                  textBaseline: TextBaseline.alphabetic,
+                                  children: [
+                                    Expanded(
                                       child: Text(
-                                        dailyRateText,
-                                        style: TextStyle(
-                                          fontWeight: isTabletLayout
-                                              ? FontWeight.w600
-                                              : FontWeight.w700,
-                                          fontSize: isTabletLayout ? 13.5 : 14,
-                                          color: const Color(0xFF0F172A),
-                                          fontFeatures: const [
-                                            FontFeature.tabularFigures(),
-                                          ],
+                                        name,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                          fontSize: 15,
+                                          color: Color(0xFF0F172A),
+                                          letterSpacing: -0.2,
                                         ),
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
-                                        textAlign: TextAlign.end,
                                       ),
                                     ),
+                                    if (dailyRateText != null) ...[
+                                      const SizedBox(width: 8),
+                                      ConstrainedBox(
+                                        constraints: const BoxConstraints(
+                                          maxWidth: 180,
+                                        ),
+                                        child: Text(
+                                          dailyRateText,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w600,
+                                            fontSize: 13.5,
+                                            color: Color(0xFF0F172A),
+                                            fontFeatures: [
+                                              FontFeature.tabularFigures(),
+                                            ],
+                                          ),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          textAlign: TextAlign.end,
+                                        ),
+                                      ),
+                                    ],
                                   ],
+                                ),
+                                if (metadataText.isNotEmpty) ...[
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    metadataText,
+                                    style: const TextStyle(
+                                      color: Color(0xFF64748B),
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w400,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
                                 ],
-                              ),
-                              if (metadataText.isNotEmpty) ...[
-                                const SizedBox(height: 3),
+                              ] else ...[
                                 Text(
-                                  metadataText,
+                                  name,
                                   style: const TextStyle(
-                                    color: Color(0xFF64748B),
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w400,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 15,
+                                    color: Color(0xFF0F172A),
+                                    letterSpacing: -0.2,
+                                    height: 1.3,
                                   ),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                 ),
+                                if (metadataText.isNotEmpty ||
+                                    dailyRateText != null) ...[
+                                  const SizedBox(height: 3),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          metadataText,
+                                          style: const TextStyle(
+                                            color: Color(0xFF64748B),
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w400,
+                                          ),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                      if (dailyRateText != null) ...[
+                                        const SizedBox(width: 8),
+                                        Flexible(
+                                          flex: 0,
+                                          child: ConstrainedBox(
+                                            constraints: const BoxConstraints(
+                                              maxWidth: 126,
+                                            ),
+                                            child: Text(
+                                              dailyRateText,
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.w700,
+                                                fontSize: 12.5,
+                                                color: Color(0xFF0F172A),
+                                                fontFeatures: [
+                                                  FontFeature.tabularFigures(),
+                                                ],
+                                              ),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              textAlign: TextAlign.end,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ],
                               ],
-                              const SizedBox(height: 8),
-                              if (isTabletLayout)
+                              if (isTabletLayout) ...[
+                                const SizedBox(height: 8),
                                 Row(
                                   mainAxisAlignment:
                                       MainAxisAlignment.spaceBetween,
@@ -628,12 +652,8 @@ class InventoryModelCard extends StatelessWidget {
                                       ),
                                     ],
                                   ],
-                                )
-                              else
-                                _buildStockPill(
-                                  group.readyCount,
-                                  group.totalCount,
                                 ),
+                              ],
                             ],
                           ),
                         ),
@@ -706,37 +726,54 @@ class InventoryModelCard extends StatelessWidget {
                           ),
                       ],
                     ),
-                    if (!isTabletLayout && bizState.canRegisterUnits) ...[
-                      const SizedBox(height: 12),
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: SizedBox(
-                          height: 34,
-                          child: ElevatedButton(
-                            key: Key(
-                              'add_unit_btn_${modelId ?? group.groupKey}',
-                            ),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFF0F172A),
-                              foregroundColor: Colors.white,
-                              elevation: 0,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                              ),
-                            ),
-                            onPressed: () => onAddUnit(modelId),
-                            child: const Text(
-                              '+ Tambah Unit',
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w600,
-                              ),
+                    if (!isTabletLayout) ...[
+                      const SizedBox(height: 10),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Flexible(
+                            child: _buildStockPill(
+                              group.readyCount,
+                              group.totalCount,
                             ),
                           ),
-                        ),
+                          if (bizState.canRegisterUnits) ...[
+                            const SizedBox(width: 8),
+                            SizedBox(
+                              height: 28,
+                              child: OutlinedButton(
+                                key: Key(
+                                  'add_unit_btn_${modelId ?? group.groupKey}',
+                                ),
+                                style: OutlinedButton.styleFrom(
+                                  backgroundColor: AppColors.canvas,
+                                  foregroundColor: AppColors.inkPrimary,
+                                  side: const BorderSide(
+                                    color: AppColors.hairlineBorder,
+                                  ),
+                                  elevation: 0,
+                                  minimumSize: Size.zero,
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                ),
+                                onPressed: () => onAddUnit(modelId),
+                                child: const Text(
+                                  '+ Unit',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                     ],
                   ],
@@ -843,26 +880,24 @@ class InventoryModelCard extends StatelessWidget {
                     color: Color(0xFFF1F5F9),
                   ),
                   Material(
-                    color: isTabletLayout
-                        ? AppColors.surface
-                        : Colors.transparent,
+                    color: AppColors.surface,
                     child: InkWell(
                       key: Key('inventory_expand_units_${group.groupKey}'),
                       onTap: onToggleExpand,
                       child: Padding(
-                        padding: EdgeInsets.symmetric(
+                        padding: const EdgeInsets.symmetric(
                           horizontal: 16,
-                          vertical: isTabletLayout ? 10 : 11,
+                          vertical: 10,
                         ),
                         child: Text(
                           effectiveExpanded
                               ? 'Tampilkan lebih sedikit'
                               : 'Lihat semua (${visibleUnits.length} unit)',
                           textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: isTabletLayout ? 12 : 12.5,
+                          style: const TextStyle(
+                            fontSize: 12,
                             fontWeight: FontWeight.w600,
-                            color: const Color(0xFF0F172A),
+                            color: Color(0xFF0F172A),
                           ),
                         ),
                       ),

@@ -438,6 +438,9 @@ class MainShellScreen extends ConsumerStatefulWidget {
 
 class _MainShellScreenState extends ConsumerState<MainShellScreen> {
   int _currentTabIndex = 0;
+  // Mount API-heavy offstage tabs (Cashier, Inventory) lazily on first visit to avoid cold-start storms.
+  // Tab 3 (StoreSettingsScreen) makes zero API calls at mount and initializes local printer state.
+  final Set<int> _visitedTabs = {0, 3};
 
   @override
   void initState() {
@@ -452,8 +455,11 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
 
   void _selectTab(int index) {
     ScreenTourManager.setActiveTabIndex(index);
-    if (_currentTabIndex != index && mounted) {
-      setState(() => _currentTabIndex = index);
+    if ((_currentTabIndex != index || !_visitedTabs.contains(index)) && mounted) {
+      setState(() {
+        _visitedTabs.add(index);
+        _currentTabIndex = index;
+      });
     }
   }
 
@@ -503,18 +509,24 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
           enabled: _currentTabIndex == 0,
           child: HomeScreen(onNavigateTab: _selectTab),
         ),
-        TickerMode(
-          enabled: _currentTabIndex == 1,
-          child: const FinancialHubScreen(),
-        ),
-        TickerMode(
-          enabled: _currentTabIndex == 2,
-          child: const InventoryScreen(),
-        ),
-        TickerMode(
-          enabled: _currentTabIndex == 3,
-          child: const StoreSettingsScreen(),
-        ),
+        _visitedTabs.contains(1)
+            ? TickerMode(
+                enabled: _currentTabIndex == 1,
+                child: const FinancialHubScreen(),
+              )
+            : const SizedBox.shrink(),
+        _visitedTabs.contains(2)
+            ? TickerMode(
+                enabled: _currentTabIndex == 2,
+                child: const InventoryScreen(),
+              )
+            : const SizedBox.shrink(),
+        _visitedTabs.contains(3)
+            ? TickerMode(
+                enabled: _currentTabIndex == 3,
+                child: const StoreSettingsScreen(),
+              )
+            : const SizedBox.shrink(),
       ],
     );
 

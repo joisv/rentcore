@@ -117,7 +117,7 @@ void main() {
 
   group('Katalog & Tarif Refactor & Polish Tests', () {
     testWidgets(
-      '1. Primary action button displays "+ Tambah Unit" with no duplicate plus and no icon clutter',
+      '1. Primary action button displays "+ Unit" with clean Stitch outlined style',
       (tester) async {
         tester.view.physicalSize = const Size(1080, 2400);
         tester.view.devicePixelRatio = 1.0;
@@ -126,14 +126,12 @@ void main() {
         await tester.pumpWidget(buildTestApp());
         await tester.pumpAndSettle();
 
-        // Verify primary button label is "+ Tambah Unit"
-        expect(find.widgetWithText(ElevatedButton, '+ Tambah Unit'), findsNWidgets(2));
+        // Verify compact Stitch "+ Unit" outlined button and mobile filter toolbar
+        expect(find.widgetWithText(OutlinedButton, '+ Unit'), findsNWidgets(2));
+        expect(find.byKey(const Key('inventory_mobile_subtitle')), findsOneWidget);
+        expect(find.byKey(const Key('inventory_mobile_filter_toolbar')), findsOneWidget);
         expect(find.text('+ + Unit Baru'), findsNothing);
         expect(find.text('+ Unit Baru'), findsNothing);
-
-        // Verify primary button is an ElevatedButton with text child only (no Icons.add icon widget inside action row)
-        final elevatedButtonFinder = find.widgetWithText(ElevatedButton, '+ Tambah Unit');
-        expect(elevatedButtonFinder, findsNWidgets(2));
       },
     );
 
@@ -193,7 +191,7 @@ void main() {
     );
 
     testWidgets(
-      '5. Header has "+ Model Baru" button without FAB, and unified ListView has bottom: 96.0 padding',
+      '5. Action row has "Tambah Model" and "Import Massal" without FAB, and unified ListView has bottom: 96.0 padding',
       (tester) async {
         tester.view.physicalSize = const Size(1080, 2400);
         tester.view.devicePixelRatio = 1.0;
@@ -202,9 +200,11 @@ void main() {
         await tester.pumpWidget(buildTestApp());
         await tester.pumpAndSettle();
 
-        // Verify Header "+ Model Baru" button and zero floating FAB
+        // Verify Stitch dedicated action row buttons and zero floating FAB
         expect(find.byKey(const Key('inventory_add_model_button')), findsOneWidget);
-        expect(find.text('+ Model Baru'), findsOneWidget);
+        expect(find.text('Tambah Model'), findsOneWidget);
+        expect(find.byKey(const Key('inventory_import_button')), findsOneWidget);
+        expect(find.text('Import Massal'), findsOneWidget);
         expect(find.byKey(const Key('inventory_expandable_main_fab')), findsNothing);
 
         // Verify ListView bottom padding clearance (96.0)

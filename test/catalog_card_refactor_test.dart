@@ -168,9 +168,9 @@ void main() {
         expect(find.text('Rp 35.000 / hari'), findsOneWidget);
         expect(find.text('Rp 300.000 / hari'), findsOneWidget);
 
-        // 2. Verify single compact + Tambah Unit action and no visible Edit Tarif button clutter
+        // 2. Verify single compact + Unit action and no visible Edit Tarif button clutter
         expect(find.byIcon(Icons.more_vert_rounded), findsNWidgets(4));
-        expect(find.widgetWithText(ElevatedButton, '+ Tambah Unit'), findsNWidgets(4));
+        expect(find.widgetWithText(OutlinedButton, '+ Unit'), findsNWidgets(4));
         expect(find.widgetWithText(OutlinedButton, 'Edit Tarif'), findsNothing);
         expect(find.text('Belum ada unit fisik terdaftar'), findsOneWidget);
         expect(find.text('5 unit terdaftar — belum dimuat'), findsOneWidget);
@@ -289,7 +289,7 @@ void main() {
         expect(find.text('Sony Alpha A7 IV'), findsOneWidget);
         expect(find.text('Rp 250.000 / hari'), findsOneWidget);
         expect(find.byIcon(Icons.more_vert_rounded), findsWidgets);
-        expect(find.text('+ Tambah Unit'), findsWidgets);
+        expect(find.text('+ Unit'), findsWidgets);
       },
     );
 
@@ -321,7 +321,7 @@ void main() {
         await tester.pumpWidget(buildCatalogScreen(products: sampleProducts));
         await tester.pumpAndSettle();
 
-        await tester.tap(find.widgetWithText(ElevatedButton, '+ Tambah Unit').first);
+        await tester.tap(find.widgetWithText(OutlinedButton, '+ Unit').first);
         await tester.pumpAndSettle();
 
         expect(find.text('Registrasi Unit Baru'), findsOneWidget);

@@ -768,9 +768,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.widgetWithText(ElevatedButton, '+ Tambah Unit'), findsOneWidget);
+      expect(find.widgetWithText(OutlinedButton, '+ Unit'), findsOneWidget);
       expect(find.byKey(const Key('inventory_add_model_button')), findsNothing);
-      expect(find.text('+ Model Baru'), findsNothing);
+      expect(find.text('Tambah Model'), findsNothing);
       expect(find.byKey(const Key('model_menu_btn_77')), findsNothing);
       expect(find.text('Edit Tarif'), findsNothing);
       expect(find.text('Hapus Model'), findsNothing);

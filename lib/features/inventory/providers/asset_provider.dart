@@ -93,8 +93,10 @@ final catalogSearchQueryProvider = NotifierProvider<CatalogSearchQueryNotifier, 
 );
 
 final categoriesProvider = FutureProvider.autoDispose<List<Map<String, dynamic>>>((ref) async {
-  final bizState = ref.watch(businessProvider);
-  if (bizState.activeBusinessId == null) {
+  final activeBusinessId = ref.watch(
+    businessProvider.select((s) => s.activeBusinessId),
+  );
+  if (activeBusinessId == null) {
     return [];
   }
   final repo = ref.watch(assetRepositoryProvider);
@@ -170,28 +172,36 @@ final inventoryListProvider = FutureProvider.autoDispose<List<Map<String, dynami
 });
 
 final catalogModelsProvider = FutureProvider.autoDispose<List<Map<String, dynamic>>>((ref) async {
-  final bizState = ref.watch(businessProvider);
-  if (bizState.activeBusinessId == null) {
+  final (activeBusinessId, activeBranchId, isConsolidated) = ref.watch(
+    businessProvider.select(
+      (s) => (s.activeBusinessId, s.activeBranchId, s.isConsolidated),
+    ),
+  );
+  if (activeBusinessId == null) {
     return [];
   }
   final repo = ref.watch(assetRepositoryProvider);
   final categoryId = ref.watch(selectedAssetCategoryFilterProvider);
   return repo.fetchModels(
     categoryId: categoryId,
-    branchId: bizState.activeBranchId,
-    allBranches: bizState.isConsolidated,
+    branchId: activeBranchId,
+    allBranches: isConsolidated,
   );
 });
 
 final allCatalogModelsProvider = FutureProvider.autoDispose<List<Map<String, dynamic>>>((ref) async {
-  final bizState = ref.watch(businessProvider);
-  if (bizState.activeBusinessId == null) {
+  final (activeBusinessId, activeBranchId, isConsolidated) = ref.watch(
+    businessProvider.select(
+      (s) => (s.activeBusinessId, s.activeBranchId, s.isConsolidated),
+    ),
+  );
+  if (activeBusinessId == null) {
     return [];
   }
   final repo = ref.watch(assetRepositoryProvider);
   return repo.fetchModels(
-    branchId: bizState.activeBranchId,
-    allBranches: bizState.isConsolidated,
+    branchId: activeBranchId,
+    allBranches: isConsolidated,
   );
 });
 

@@ -354,10 +354,11 @@ class InventoryCategoryQuickFilterStrip extends StatelessWidget {
   }
 }
 
-/// Unified Stitch tablet filter toolbar (`InventoryTablet.html`):
+/// Unified Stitch filter toolbar (`InventoryTablet.html` & `InventoryGithub.html`):
 /// `#F8FAFC` rounded card housing the search box, inline status filter chips,
 /// and inline category pills in one cohesive block.
 class InventoryTabletFilterToolbar extends StatelessWidget {
+  final bool isCompact;
   final TextEditingController searchController;
   final String? activeStatusFilter;
   final int? activeCategoryId;
@@ -374,6 +375,7 @@ class InventoryTabletFilterToolbar extends StatelessWidget {
 
   const InventoryTabletFilterToolbar({
     super.key,
+    this.isCompact = false,
     required this.searchController,
     required this.activeStatusFilter,
     required this.activeCategoryId,
@@ -396,18 +398,21 @@ class InventoryTabletFilterToolbar extends StatelessWidget {
 
     Widget buildStatusChip(String label, String? statusValue) {
       final active = activeStatusFilter == statusValue;
+      final radius = isCompact ? 8.0 : 9.0;
       return Material(
         color: active ? AppColors.inkPrimary : AppColors.canvas,
-        borderRadius: BorderRadius.circular(9),
+        borderRadius: BorderRadius.circular(radius),
         child: InkWell(
-          key: Key('inventory_tablet_status_${statusValue ?? 'all'}'),
-          borderRadius: BorderRadius.circular(9),
+          key: Key(
+            '${isCompact ? 'inventory_mobile_status_' : 'inventory_tablet_status_'}${statusValue ?? 'all'}',
+          ),
+          borderRadius: BorderRadius.circular(radius),
           onTap: () => onSelectStatus(statusValue),
           child: Container(
-            height: 32,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
+            height: isCompact ? 30 : 32,
+            padding: EdgeInsets.symmetric(horizontal: isCompact ? 11 : 12),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(9),
+              borderRadius: BorderRadius.circular(radius),
               border: Border.all(
                 color: active ? AppColors.inkPrimary : AppColors.hairlineBorder,
               ),
@@ -417,7 +422,7 @@ class InventoryTabletFilterToolbar extends StatelessWidget {
               child: Text(
                 label,
                 style: TextStyle(
-                  fontSize: 12.5,
+                  fontSize: isCompact ? 12 : 12.5,
                   fontWeight: active ? FontWeight.w600 : FontWeight.w500,
                   color: active ? Colors.white : AppColors.inkSecondary,
                   fontFeatures: const [FontFeature.tabularFigures()],
@@ -463,7 +468,7 @@ class InventoryTabletFilterToolbar extends StatelessWidget {
     }
 
     final searchField = SizedBox(
-      height: 38,
+      height: isCompact ? 40 : 38,
       child: TextField(
         key: const Key('inventory_unified_search_field'),
         controller: searchController,
@@ -472,7 +477,9 @@ class InventoryTabletFilterToolbar extends StatelessWidget {
           color: AppColors.inkPrimary,
         ),
         decoration: InputDecoration(
-          hintText: 'Cari model, kode SKU, atau nomor seri...',
+          hintText: isCompact
+              ? 'Cari model, kode unit, atau serial number...'
+              : 'Cari model, kode SKU, atau nomor seri...',
           hintStyle: const TextStyle(
             fontSize: 13,
             color: AppColors.inkMuted,
@@ -517,59 +524,127 @@ class InventoryTabletFilterToolbar extends StatelessWidget {
       ),
     );
 
-    final statusChipChildren = <Widget>[
-      buildStatusChip('Semua ($totalUnits)', null),
-      buildStatusChip('Tersedia ($readyUnits)', 'ready'),
-      buildStatusChip('Disewa ($rentedUnits)', 'rented'),
-      buildStatusChip('Perawatan ($maintenanceUnits)', 'maintenance'),
-      Material(
-        color: AppColors.canvas,
-        borderRadius: BorderRadius.circular(9),
-        child: InkWell(
-          key: const Key('inventory_filter_button'),
-          onTap: onOpenFilterModal,
-          borderRadius: BorderRadius.circular(9),
-          child: Container(
-            width: 32,
-            height: 32,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(9),
-              border: Border.all(
+    final filterButton = Material(
+      color: AppColors.canvas,
+      borderRadius: BorderRadius.circular(isCompact ? 8 : 9),
+      child: InkWell(
+        key: const Key('inventory_filter_button'),
+        onTap: onOpenFilterModal,
+        borderRadius: BorderRadius.circular(isCompact ? 8 : 9),
+        child: Container(
+          width: isCompact ? 30 : 32,
+          height: isCompact ? 30 : 32,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(isCompact ? 8 : 9),
+            border: Border.all(
+              color: hasAnyFilter
+                  ? AppColors.inkPrimary
+                  : AppColors.hairlineBorder,
+            ),
+          ),
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              Icon(
+                Icons.tune_rounded,
+                size: 16,
                 color: hasAnyFilter
                     ? AppColors.inkPrimary
-                    : AppColors.hairlineBorder,
+                    : AppColors.inkSecondary,
               ),
-            ),
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                Icon(
-                  Icons.tune_rounded,
-                  size: 16,
-                  color: hasAnyFilter
-                      ? AppColors.inkPrimary
-                      : AppColors.inkSecondary,
-                ),
-                if (hasAnyFilter)
-                  Positioned(
-                    top: 5,
-                    right: 5,
-                    child: Container(
-                      key: const Key('inventory_filter_active_dot'),
-                      width: 6,
-                      height: 6,
-                      decoration: const BoxDecoration(
-                        color: Color(0xFF10B981),
-                        shape: BoxShape.circle,
-                      ),
+              if (hasAnyFilter)
+                Positioned(
+                  top: 5,
+                  right: 5,
+                  child: Container(
+                    key: const Key('inventory_filter_active_dot'),
+                    width: 6,
+                    height: 6,
+                    decoration: const BoxDecoration(
+                      color: Color(0xFF10B981),
+                      shape: BoxShape.circle,
                     ),
                   ),
-              ],
-            ),
+                ),
+            ],
           ),
         ),
       ),
+    );
+
+    final statusOnlyChips = <Widget>[
+      buildStatusChip('Semua ($totalUnits)', null),
+      buildStatusChip(
+        '${isCompact ? 'Siap Sewa' : 'Tersedia'} ($readyUnits)',
+        'ready',
+      ),
+      buildStatusChip(
+        '${isCompact ? 'Sedang Sewa' : 'Disewa'} ($rentedUnits)',
+        'rented',
+      ),
+      buildStatusChip('Perawatan ($maintenanceUnits)', 'maintenance'),
     ];
+    final statusChipChildren = <Widget>[...statusOnlyChips, filterButton];
+
+    if (isCompact) {
+      return Container(
+        key: const Key('inventory_mobile_filter_toolbar'),
+        margin: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: AppColors.hairlineBorder),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            searchField,
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        for (var i = 0; i < statusOnlyChips.length; i++) ...[
+                          if (i > 0) const SizedBox(width: 6),
+                          statusOnlyChips[i],
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                filterButton,
+              ],
+            ),
+            if (categories.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    buildCatPill('Semua', null),
+                    for (final cat in categories)
+                      if (int.tryParse('${cat['id'] ?? ''}') != null &&
+                          (cat['name']?.toString().trim().isNotEmpty ?? false))
+                        Padding(
+                          padding: const EdgeInsets.only(left: 6),
+                          child: buildCatPill(
+                            cat['name'].toString().trim(),
+                            int.parse('${cat['id']}'),
+                          ),
+                        ),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        ),
+      );
+    }
 
     return Container(
       key: const Key('inventory_tablet_filter_toolbar'),

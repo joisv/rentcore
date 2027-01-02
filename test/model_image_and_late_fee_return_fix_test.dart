@@ -237,8 +237,8 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Tap "+ Tambah Unit" on Sony Alpha A7 IV (model override = Rp 25.000/jam)
-        await tester.tap(find.text('+ Tambah Unit').first);
+        // Tap "+ Unit" on Sony Alpha A7 IV (model override = Rp 25.000/jam)
+        await tester.tap(find.widgetWithText(OutlinedButton, '+ Unit').first);
         await tester.pumpAndSettle();
 
         expect(find.text('Registrasi Unit Baru'), findsOneWidget);

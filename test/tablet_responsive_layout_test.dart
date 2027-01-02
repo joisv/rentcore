@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sewakasir/features/auth/presentation/login_screen.dart';
@@ -1096,6 +1097,124 @@ void main() {
         expect(find.byType(AddProductSheet), findsOneWidget);
         expect(find.byType(BottomSheet), findsOneWidget);
         expect(find.byKey(const Key('add_product_tablet_header')), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'Physical QA fixes: dark status bar on RentCoreAppBar, no null Jam, no duplicate Pusat, and Back closes Home drawer',
+      (tester) async {
+        // 1. RentCoreAppBar emits SystemUiOverlayStyle.dark on light surfaces
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: Scaffold(
+              appBar: RentCoreAppBar(title: 'Aturan Sewa'),
+              body: SizedBox.shrink(),
+            ),
+          ),
+        );
+        final innerAppBar = tester.widget<AppBar>(find.byType(AppBar));
+        expect(innerAppBar.systemOverlayStyle, SystemUiOverlayStyle.dark);
+
+        // 2. DirectRentalScreen on tablet never displays literal "null Jam" before unit selection
+        _setLogicalSize(tester, const Size(1180, 1024));
+        await tester.pumpWidget(
+          ProviderScope(
+            key: UniqueKey(),
+            overrides: [
+              authProvider.overrideWith(_TestAuthNotifier.new),
+              businessProvider.overrideWith(_TestBusinessNotifier.new),
+              readyAssetsProvider.overrideWith((_) async => const []),
+              categoriesProvider.overrideWith((_) async => const []),
+            ],
+            child: const MaterialApp(home: DirectRentalScreen()),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 250));
+        expect(find.textContaining('null Jam'), findsNothing);
+        expect(find.text('Belum ada unit dipilih'), findsOneWidget);
+
+        // 3. PosTransactionDetailSheet avoids duplicate "Pusat" prefix when name already contains "Pusat"
+        _setLogicalSize(tester, const Size(384, 832));
+        final duplicatePusatBooking = <String, dynamic>{
+          'id': 88,
+          'booking_code': 'RC-QA-01',
+          'status': 'rented',
+          'payment_status': 'paid',
+          'total_bill': 100000,
+          'subtotal_amount': 100000,
+          'discount_amount': 0,
+          'affiliate': {'id': 10, 'name': 'jumroatus Pusat', 'is_central': true},
+          'customer': {'name': 'Test1', 'phone': '08123456789'},
+          'items': const [],
+          'payments': const [],
+        };
+        await tester.pumpWidget(
+          ProviderScope(
+            key: UniqueKey(),
+            overrides: [
+              authProvider.overrideWith(_TestAuthNotifier.new),
+              businessProvider.overrideWith(_TestBusinessNotifier.new),
+              bookingDetailProvider.overrideWith(
+                (_, _) async => duplicatePusatBooking,
+              ),
+              bookingDetailByBranchProvider.overrideWith(
+                (_, _) async => duplicatePusatBooking,
+              ),
+            ],
+            child: MaterialApp(
+              home: PosTransactionDetailSheet(
+                booking: duplicatePusatBooking,
+                isFullPage: true,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Pusat jumroatus Pusat'), findsNothing);
+        expect(find.textContaining('Pusat Jumroatus Pusat'), findsNothing);
+        expect(find.text('jumroatus Pusat'), findsOneWidget);
+
+        // 4. HomeScreen PopScope closes open Left Drawer on Back instead of popping route
+        await tester.pumpWidget(
+          ProviderScope(
+            key: UniqueKey(),
+            overrides: [
+              authProvider.overrideWith(_TestAuthNotifier.new),
+              businessProvider.overrideWith(_TestBusinessNotifier.new),
+              dashboardKpiProvider.overrideWith(
+                (_) async => {
+                  'kpi': {
+                    'total_revenue': 0,
+                    'active_rentals': 0,
+                    'overdue_rentals': 0,
+                    'units_total': 1,
+                    'models_total': 1,
+                  },
+                },
+              ),
+              dashboardQueueBookingsProvider.overrideWith((_) async => const []),
+            ],
+            child: MaterialApp(
+              home: HomeScreen(onNavigateTab: (_) {}),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final scaffoldState = tester.state<ScaffoldState>(
+          find.byType(Scaffold).first,
+        );
+        scaffoldState.openDrawer();
+        await tester.pumpAndSettle();
+        expect(scaffoldState.isDrawerOpen, isTrue);
+
+        // Simulate Android system Back press
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(scaffoldState.isDrawerOpen, isFalse);
+        expect(find.byType(HomeScreen), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );

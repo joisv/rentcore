@@ -511,6 +511,10 @@ class BusinessNotifier extends Notifier<BusinessState> {
 
     if (businessChanged || branchChanged) {
       ApiClient.bumpSessionEpoch();
+    }
+    // Only clear RAM image cache on business switch; branches share model photos
+    // and QRIS URLs already include branch_id in the query string.
+    if (businessChanged) {
       try {
         PaintingBinding.instance.imageCache.clear();
       } catch (_) {}

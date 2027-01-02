@@ -308,7 +308,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const Key('edit_unit_btn_101')));
+      await tester.tap(find.byKey(const Key('inventory_unit_row_101')));
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('edit_unit_hourly_late_fee_input')), findsNothing);

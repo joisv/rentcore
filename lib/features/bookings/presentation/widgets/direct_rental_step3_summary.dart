@@ -551,7 +551,20 @@ class DirectRentalStep3SummarySection extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '$durationLabel • ${isFloating ? 'Floating Unit' : unitCode}',
+                      () {
+                        final parts = <String>[
+                          if (durationLabel.trim().isNotEmpty)
+                            durationLabel.trim(),
+                          if (isFloating)
+                            'Floating Unit'
+                          else if (unitCode.trim().isNotEmpty &&
+                              unitCode.trim() != '-')
+                            unitCode.trim(),
+                        ];
+                        return parts.isEmpty
+                            ? 'Belum ada unit dipilih'
+                            : parts.join(' • ');
+                      }(),
                       style: const TextStyle(
                         fontSize: 12.5,
                         color: Color(0xFF64748B),

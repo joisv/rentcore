@@ -109,18 +109,20 @@ final cashierShiftSummaryProvider = FutureProvider.autoDispose
 
 final closingSummaryProvider = FutureProvider.autoDispose<Map<String, dynamic>>(
   (ref) async {
-    final bizState = ref.watch(businessProvider);
-    if (bizState.activeBusinessId == null) return const <String, dynamic>{};
+    final (activeBusinessId, activeBranchId) = ref.watch(
+      businessProvider.select((s) => (s.activeBusinessId, s.activeBranchId)),
+    );
+    if (activeBusinessId == null) return const <String, dynamic>{};
     final posBranchFilter = ref.watch(posFilterBranchIdProvider);
     final dateRange = ref.watch(posDateRangeProvider);
     final repo = ref.watch(cashierRepositoryProvider);
 
     final bool isConsolidated =
         posBranchFilter == -1 ||
-        (posBranchFilter == null && bizState.activeBranchId == null);
+        (posBranchFilter == null && activeBranchId == null);
     final int? effectiveBranchId = isConsolidated
         ? null
-        : (posBranchFilter ?? bizState.activeBranchId);
+        : (posBranchFilter ?? activeBranchId);
 
     return repo.fetchClosingSummary(
       branchId: effectiveBranchId,
@@ -133,13 +135,15 @@ final closingSummaryProvider = FutureProvider.autoDispose<Map<String, dynamic>>(
 
 final paymentMethodsProvider =
     FutureProvider.autoDispose<List<Map<String, dynamic>>>((ref) async {
-      final bizState = ref.watch(businessProvider);
-      if (bizState.activeBusinessId == null) return const <Map<String, dynamic>>[];
+      final (activeBusinessId, activeBranchId) = ref.watch(
+        businessProvider.select((s) => (s.activeBusinessId, s.activeBranchId)),
+      );
+      if (activeBusinessId == null) return const <Map<String, dynamic>>[];
       final repo = ref.watch(cashierRepositoryProvider);
       final posBranchFilter = ref.watch(posFilterBranchIdProvider);
       final branchId = posBranchFilter == -1
           ? null
-          : (posBranchFilter ?? bizState.activeBranchId);
+          : (posBranchFilter ?? activeBranchId);
       return repo.fetchPaymentMethods(branchId: branchId);
     });
 
@@ -175,18 +179,20 @@ final bookingDetailByBranchProvider = FutureProvider.autoDispose
 
 final cashierExpensesProvider =
     FutureProvider.autoDispose<Map<String, dynamic>>((ref) async {
-      final bizState = ref.watch(businessProvider);
-      if (bizState.activeBusinessId == null) return const <String, dynamic>{};
+      final (activeBusinessId, activeBranchId) = ref.watch(
+        businessProvider.select((s) => (s.activeBusinessId, s.activeBranchId)),
+      );
+      if (activeBusinessId == null) return const <String, dynamic>{};
       final posBranchFilter = ref.watch(posFilterBranchIdProvider);
       final dateRange = ref.watch(posDateRangeProvider);
       final repo = ref.watch(cashierRepositoryProvider);
 
       final bool isConsolidated =
           posBranchFilter == -1 ||
-          (posBranchFilter == null && bizState.activeBranchId == null);
+          (posBranchFilter == null && activeBranchId == null);
       final int? effectiveBranchId = isConsolidated
           ? null
-          : (posBranchFilter ?? bizState.activeBranchId);
+          : (posBranchFilter ?? activeBranchId);
 
       return repo.fetchExpenses(
         branchId: effectiveBranchId,
@@ -199,16 +205,19 @@ final cashierExpensesProvider =
 final currentShiftProvider = FutureProvider.autoDispose<Map<String, dynamic>>((
   ref,
 ) async {
-  final bizState = ref.watch(businessProvider);
-  if (bizState.activeBusinessId == null) return const <String, dynamic>{};
   final posBranchFilter = ref.watch(posFilterBranchIdProvider);
-  final repo = ref.watch(cashierRepositoryProvider);
-
-  final int? effectiveBranchId = resolveEffectiveCashierBranchId(
-    bizState,
-    posBranchFilter,
+  final (activeBusinessId, effectiveBranchId) = ref.watch(
+    businessProvider.select(
+      (s) => (
+        s.activeBusinessId,
+        resolveEffectiveCashierBranchId(s, posBranchFilter),
+      ),
+    ),
   );
-  if (effectiveBranchId == null) return const <String, dynamic>{};
+  if (activeBusinessId == null || effectiveBranchId == null) {
+    return const <String, dynamic>{};
+  }
+  final repo = ref.watch(cashierRepositoryProvider);
 
   return repo.fetchCurrentShift(branchId: effectiveBranchId);
 });
@@ -290,18 +299,20 @@ final shiftHistoryDateRangeProvider =
 
 final shiftHistoryProvider =
     FutureProvider.autoDispose<List<Map<String, dynamic>>>((ref) async {
-      final bizState = ref.watch(businessProvider);
-      if (bizState.activeBusinessId == null) return const <Map<String, dynamic>>[];
+      final (activeBusinessId, activeBranchId) = ref.watch(
+        businessProvider.select((s) => (s.activeBusinessId, s.activeBranchId)),
+      );
+      if (activeBusinessId == null) return const <Map<String, dynamic>>[];
       final posBranchFilter = ref.watch(posFilterBranchIdProvider);
       final dateRange = ref.watch(shiftHistoryDateRangeProvider);
       final repo = ref.watch(cashierRepositoryProvider);
 
       final bool isConsolidated =
           posBranchFilter == -1 ||
-          (posBranchFilter == null && bizState.activeBranchId == null);
+          (posBranchFilter == null && activeBranchId == null);
       final int? effectiveBranchId = isConsolidated
           ? null
-          : (posBranchFilter ?? bizState.activeBranchId);
+          : (posBranchFilter ?? activeBranchId);
 
       return repo.fetchShiftHistory(
         branchId: effectiveBranchId,

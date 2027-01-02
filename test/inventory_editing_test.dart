@@ -178,9 +178,9 @@ void main() {
         expect(find.byKey(const Key('inventory_add_model_button')), findsOneWidget);
         expect(find.text('Sony Alpha A7 IV'), findsOneWidget);
         expect(find.byIcon(Icons.more_vert_rounded), findsOneWidget);
-        expect(find.widgetWithText(ElevatedButton, '+ Tambah Unit'), findsOneWidget);
+        expect(find.widgetWithText(OutlinedButton, '+ Unit'), findsOneWidget);
         expect(find.text('CAM-001'), findsOneWidget);
-        expect(find.byKey(const Key('edit_unit_btn_101')), findsOneWidget);
+        expect(find.byKey(const Key('inventory_unit_row_101')), findsOneWidget);
       },
     );
 
@@ -267,8 +267,8 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Tap the unit edit icon button
-        await tester.tap(find.byKey(const Key('edit_unit_btn_101')));
+        // Tap the unit row to open EditAssetSheet
+        await tester.tap(find.byKey(const Key('inventory_unit_row_101')));
         await tester.pumpAndSettle();
 
         // Verify fields prefilled
@@ -320,7 +320,7 @@ void main() {
         expect(find.text('Sony Alpha A7 IV'), findsOneWidget);
         expect(find.text('3 Siap Sewa • 5 Total'), findsOneWidget);
         expect(find.byIcon(Icons.more_vert_rounded), findsOneWidget);
-        expect(find.widgetWithText(ElevatedButton, '+ Tambah Unit'), findsOneWidget);
+        expect(find.widgetWithText(OutlinedButton, '+ Unit'), findsOneWidget);
         expect(find.text('Rp 300.000 / hari'), findsOneWidget);
 
         // Tap Edit Tarif in the overflow menu to open prefilled AddProductSheet
@@ -380,7 +380,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        await tester.tap(find.byKey(const Key('edit_unit_btn_101')));
+        await tester.tap(find.byKey(const Key('inventory_unit_row_101')));
         await tester.pumpAndSettle();
 
         expect(find.text('Sedang Disewa (Terkunci)'), findsOneWidget);

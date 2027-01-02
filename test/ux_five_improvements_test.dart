@@ -217,8 +217,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Open Registrasi Unit sheet directly from model card "+ Tambah Unit"
-    await tester.tap(find.widgetWithText(ElevatedButton, '+ Tambah Unit').first);
+    // Open Registrasi Unit sheet directly from model card "+ Unit"
+    await tester.tap(find.widgetWithText(OutlinedButton, '+ Unit').first);
     await tester.pumpAndSettle();
 
     expect(find.text('Registrasi Unit Baru'), findsOneWidget);

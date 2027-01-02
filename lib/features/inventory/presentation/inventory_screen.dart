@@ -630,6 +630,94 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
         : const <InventoryModelAssetGroup>[];
     final showTabletSubtitle =
         isWide && !isEmptyState && !isInitialLoading && allGroups.isNotEmpty;
+    final showMobileSubtitle =
+        !isWide && !isEmptyState && !isInitialLoading && allGroups.isNotEmpty;
+    final Widget appBarUtilityActions = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ScreenTourManager.buildHelpActionButton(
+          key: const Key('inventory_tour_help_button'),
+          tooltip: 'Panduan Daftar Aset',
+          onPressed: () => _startInventorySpotlightTour(force: true),
+        ),
+        if (canManageCatalog || bizState.hasMultipleBranches)
+          PopupMenuButton<String>(
+            key: const Key('inventory_overflow_menu_button'),
+            tooltip: 'Menu Lainnya',
+            icon: const Icon(
+              Icons.more_horiz_rounded,
+              size: 20,
+              color: AppColors.inkPrimary,
+            ),
+            color: AppColors.canvas,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppRadius.card),
+              side: const BorderSide(color: AppColors.hairlineBorder),
+            ),
+            onSelected: (value) {
+              if (value == 'transfers') {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const TransfersScreen()),
+                );
+              } else if (value == 'trash') {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const TrashScreen()),
+                );
+              }
+            },
+            itemBuilder: (_) => [
+              if (bizState.hasMultipleBranches)
+                const PopupMenuItem<String>(
+                  value: 'transfers',
+                  key: Key('inventory_menu_transfers'),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.swap_horiz_rounded,
+                        size: 18,
+                        color: AppColors.inkPrimary,
+                      ),
+                      SizedBox(width: 10),
+                      Text(
+                        'Mutasi Unit',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.inkPrimary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              if (canManageCatalog)
+                const PopupMenuItem<String>(
+                  value: 'trash',
+                  key: Key('inventory_menu_trash'),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.restore_from_trash_outlined,
+                        size: 18,
+                        color: AppColors.inkPrimary,
+                      ),
+                      SizedBox(width: 10),
+                      Text(
+                        'Sampah & Pemulihan',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.inkPrimary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+      ],
+    );
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -642,7 +730,19 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
               centerTitle: false,
               automaticallyImplyLeading: false,
               titleSpacing: isTablet ? 28 : 16,
-              toolbarHeight: showTabletSubtitle ? 74 : 62,
+              toolbarHeight: showTabletSubtitle
+                  ? 74
+                  : (isWide ? 62 : (showMobileSubtitle ? 60 : 56)),
+              bottom: !isWide
+                  ? const PreferredSize(
+                      preferredSize: Size.fromHeight(1),
+                      child: Divider(
+                        height: 1,
+                        thickness: 1,
+                        color: Color(0xFFF1F5F9),
+                      ),
+                    )
+                  : null,
               title: Row(
                 children: [
                   Expanded(
@@ -662,7 +762,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                                   fontWeight: isWide
                                       ? FontWeight.w600
                                       : FontWeight.w700,
-                                  fontSize: 20,
+                                  fontSize: isWide ? 20 : 19,
                                   color: const Color(0xFF0F172A),
                                   letterSpacing: isWide ? -0.35 : -0.4,
                                 ),
@@ -732,231 +832,127 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                               fontFeatures: [FontFeature.tabularFigures()],
                             ),
                           ),
+                        ] else if (showMobileSubtitle) ...[
+                          const SizedBox(height: 1),
+                          Text(
+                            '${allGroups.length} model • ${deduplicatedAssets.length} unit fisik',
+                            key: const Key('inventory_mobile_subtitle'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w400,
+                              color: AppColors.inkMuted,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
+                          ),
                         ],
                       ],
                     ),
                   ),
                   const SizedBox(width: 8),
-                  Expanded(
-                    flex: isTablet ? 1 : 2,
-                    child: Align(
-                      alignment: Alignment.centerRight,
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
+                  if (isWide)
+                    Expanded(
+                      flex: 1,
+                      child: Align(
                         alignment: Alignment.centerRight,
-                        child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          ScreenTourManager.buildHelpActionButton(
-                            key: const Key('inventory_tour_help_button'),
-                            tooltip: 'Panduan Daftar Aset',
-                            onPressed: () =>
-                                _startInventorySpotlightTour(force: true),
-                          ),
-                          if (canManageCatalog || bizState.hasMultipleBranches)
-                            PopupMenuButton<String>(
-                              key: const Key('inventory_overflow_menu_button'),
-                              tooltip: 'Menu Lainnya',
-                              icon: const Icon(
-                                Icons.more_horiz_rounded,
-                                size: 20,
-                                color: AppColors.inkPrimary,
-                              ),
-                              color: AppColors.canvas,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(
-                                  AppRadius.card,
-                                ),
-                                side: const BorderSide(
-                                  color: AppColors.hairlineBorder,
-                                ),
-                              ),
-                              onSelected: (value) {
-                                if (value == 'transfers') {
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (_) => const TransfersScreen(),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerRight,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              appBarUtilityActions,
+                              if (bizState.canRegisterUnits && !isEmptyState) ...[
+                                const SizedBox(width: 4),
+                                SizedBox(
+                                  key: _populatedImportSpotlightKey,
+                                  height: 38,
+                                  child: OutlinedButton.icon(
+                                    key: const Key('inventory_import_button'),
+                                    style: OutlinedButton.styleFrom(
+                                      backgroundColor: Colors.white,
+                                      foregroundColor: const Color(0xFF0F172A),
+                                      elevation: 0,
+                                      side: const BorderSide(
+                                        color: Color(0xFFE2E8F0),
+                                        width: 1,
+                                      ),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 14,
+                                      ),
+                                      minimumSize: Size.zero,
+                                      tapTargetSize:
+                                          MaterialTapTargetSize.shrinkWrap,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
                                     ),
-                                  );
-                                } else if (value == 'trash') {
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (_) => const TrashScreen(),
+                                    onPressed: () =>
+                                        _openBulkImportScreen(context),
+                                    icon: const Icon(
+                                      Icons.upload_file_outlined,
+                                      size: 16,
+                                      color: Color(0xFF0F172A),
                                     ),
-                                  );
-                                }
-                              },
-                              itemBuilder: (_) => [
-                                if (bizState.hasMultipleBranches)
-                                  const PopupMenuItem<String>(
-                                    value: 'transfers',
-                                    key: Key('inventory_menu_transfers'),
-                                    child: Row(
-                                      children: [
-                                        Icon(
-                                          Icons.swap_horiz_rounded,
-                                          size: 18,
-                                          color: AppColors.inkPrimary,
-                                        ),
-                                        SizedBox(width: 10),
-                                        Text(
-                                          'Mutasi Unit',
-                                          style: TextStyle(
-                                            fontSize: 13.5,
-                                            fontWeight: FontWeight.w600,
-                                            color: AppColors.inkPrimary,
-                                          ),
-                                        ),
-                                      ],
+                                    label: const Text(
+                                      'Import Massal',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w500,
+                                      ),
                                     ),
                                   ),
-                                if (canManageCatalog)
-                                  const PopupMenuItem<String>(
-                                    value: 'trash',
-                                    key: Key('inventory_menu_trash'),
-                                    child: Row(
-                                      children: [
-                                        Icon(
-                                          Icons.restore_from_trash_outlined,
-                                          size: 18,
-                                          color: AppColors.inkPrimary,
-                                        ),
-                                        SizedBox(width: 10),
-                                        Text(
-                                          'Sampah & Pemulihan',
-                                          style: TextStyle(
-                                            fontSize: 13.5,
-                                            fontWeight: FontWeight.w600,
-                                            color: AppColors.inkPrimary,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          if (bizState.canRegisterUnits && !isEmptyState) ...[
-                            const SizedBox(width: 4),
-                            SizedBox(
-                              key: _populatedImportSpotlightKey,
-                              height: isWide ? 38 : 36,
-                              child: OutlinedButton.icon(
-                                key: const Key('inventory_import_button'),
-                                style: OutlinedButton.styleFrom(
-                                  backgroundColor: Colors.white,
-                                  foregroundColor: const Color(0xFF0F172A),
-                                  elevation: 0,
-                                  side: const BorderSide(
-                                    color: Color(0xFFE2E8F0),
-                                    width: 1,
-                                  ),
-                                  padding: EdgeInsets.symmetric(
-                                    horizontal: isWide ? 14 : 10,
-                                  ),
-                                  minimumSize: Size.zero,
-                                  tapTargetSize:
-                                      MaterialTapTargetSize.shrinkWrap,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
                                 ),
-                                onPressed: () => _openBulkImportScreen(context),
-                                icon: const Icon(
-                                  Icons.upload_file_outlined,
-                                  size: 16,
-                                  color: Color(0xFF0F172A),
-                                ),
-                                label: Text(
-                                  isWide ? 'Import Massal' : 'Impor',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: isWide
-                                        ? FontWeight.w500
-                                        : FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            if (canManageCatalog) ...[
-                              SizedBox(width: isWide ? 10 : 6),
-                              SizedBox(
-                                key: _populatedAddModelSpotlightKey,
-                                height: isWide ? 38 : 36,
-                                child: isWide
-                                    ? ElevatedButton.icon(
-                                        key: const Key(
-                                          'inventory_add_model_button',
+                                if (canManageCatalog) ...[
+                                  const SizedBox(width: 10),
+                                  SizedBox(
+                                    key: _populatedAddModelSpotlightKey,
+                                    height: 38,
+                                    child: ElevatedButton.icon(
+                                      key: const Key(
+                                        'inventory_add_model_button',
+                                      ),
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: AppColors.accent,
+                                        foregroundColor: Colors.white,
+                                        elevation: 0,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 15,
                                         ),
-                                        style: ElevatedButton.styleFrom(
-                                          backgroundColor: AppColors.accent,
-                                          foregroundColor: Colors.white,
-                                          elevation: 0,
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 15,
-                                          ),
-                                          minimumSize: Size.zero,
-                                          tapTargetSize:
-                                              MaterialTapTargetSize.shrinkWrap,
-                                          shape: RoundedRectangleBorder(
-                                            borderRadius: BorderRadius.circular(
-                                              AppRadius.control,
-                                            ),
-                                          ),
-                                        ),
-                                        onPressed: () =>
-                                            _openAddProductSheet(context),
-                                        icon: const Icon(
-                                          Icons.add_rounded,
-                                          size: 16,
-                                        ),
-                                        label: const Text(
-                                          'Tambah Model',
-                                          style: TextStyle(
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                      )
-                                    : ElevatedButton(
-                                        key: const Key(
-                                          'inventory_add_model_button',
-                                        ),
-                                        style: ElevatedButton.styleFrom(
-                                          backgroundColor: AppColors.accent,
-                                          foregroundColor: Colors.white,
-                                          elevation: 0,
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 12,
-                                          ),
-                                          minimumSize: Size.zero,
-                                          tapTargetSize:
-                                              MaterialTapTargetSize.shrinkWrap,
-                                          shape: RoundedRectangleBorder(
-                                            borderRadius: BorderRadius.circular(
-                                              AppRadius.control,
-                                            ),
-                                          ),
-                                        ),
-                                        onPressed: () =>
-                                            _openAddProductSheet(context),
-                                        child: const Text(
-                                          '+ Model Baru',
-                                          style: TextStyle(
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.w600,
+                                        minimumSize: Size.zero,
+                                        tapTargetSize:
+                                            MaterialTapTargetSize.shrinkWrap,
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(
+                                            AppRadius.control,
                                           ),
                                         ),
                                       ),
-                              ),
+                                      onPressed: () =>
+                                          _openAddProductSheet(context),
+                                      icon: const Icon(
+                                        Icons.add_rounded,
+                                        size: 16,
+                                      ),
+                                      label: const Text(
+                                        'Tambah Model',
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
                             ],
-                          ],
-                        ],
+                          ),
+                        ),
                       ),
-                    ),
-                    ),
-                  ),
+                    )
+                  else
+                    appBarUtilityActions,
                 ],
               ),
             )
@@ -967,6 +963,92 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
               children: [
                 if (!isTablet && showBranchChip)
                   InventoryBranchBar(bizState: bizState),
+                if (!isWide && bizState.canRegisterUnits && !isEmptyState)
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      20,
+                      (!isTablet && showBranchChip) ? 2 : 10,
+                      20,
+                      10,
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: SizedBox(
+                            key: _populatedImportSpotlightKey,
+                            height: 40,
+                            child: OutlinedButton.icon(
+                              key: const Key('inventory_import_button'),
+                              style: OutlinedButton.styleFrom(
+                                backgroundColor: Colors.white,
+                                foregroundColor: const Color(0xFF0F172A),
+                                elevation: 0,
+                                side: const BorderSide(
+                                  color: Color(0xFFE2E8F0),
+                                  width: 1,
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                              ),
+                              onPressed: () => _openBulkImportScreen(context),
+                              icon: const Icon(
+                                Icons.upload_file_outlined,
+                                size: 15,
+                                color: Color(0xFF0F172A),
+                              ),
+                              label: const Text(
+                                'Import Massal',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (canManageCatalog) ...[
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: SizedBox(
+                              key: _populatedAddModelSpotlightKey,
+                              height: 40,
+                              child: ElevatedButton.icon(
+                                key: const Key('inventory_add_model_button'),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: AppColors.accent,
+                                  foregroundColor: Colors.white,
+                                  elevation: 0,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                ),
+                                onPressed: () => _openAddProductSheet(context),
+                                icon: const Icon(Icons.add_rounded, size: 16),
+                                label: const Text(
+                                  'Tambah Model',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
                 if (!bizState.canRegisterUnits)
                   const InventoryOwnerOnlyPolicyBanner(),
                 Expanded(
@@ -1098,49 +1180,29 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
 
     return Column(
       children: [
-        if (useTabletToolbar)
-          KeyedSubtree(
-            key: _populatedModelConceptSpotlightKey,
-            child: InventoryTabletFilterToolbar(
-              searchController: _searchController,
-              activeStatusFilter: statusFilter,
-              activeCategoryId: categoryFilter,
-              categories: categories,
-              totalUnits: totalUnitsCount,
-              readyUnits: readyUnitsCount,
-              rentedUnits: rentedUnitsCount,
-              maintenanceUnits: maintenanceUnitsCount,
-              onSearchChanged: _onSearchChanged,
-              onClearSearch: _clearSearch,
-              onSelectStatus: (st) => ref
-                  .read(selectedAssetStatusFilterProvider.notifier)
-                  .setFilter(st),
-              onSelectCategory: (catId) => ref
-                  .read(selectedAssetCategoryFilterProvider.notifier)
-                  .setFilter(catId),
-              onOpenFilterModal: () => _openFilterModal(context),
-            ),
-          )
-        else ...[
-          KeyedSubtree(
-            key: _populatedModelConceptSpotlightKey,
-            child: InventorySearchAndFilterBar(
-              searchController: _searchController,
-              hasActiveFilter: statusFilter != null || categoryFilter != null,
-              onSearchChanged: _onSearchChanged,
-              onClearSearch: _clearSearch,
-              onOpenFilterModal: () => _openFilterModal(context),
-            ),
+        KeyedSubtree(
+          key: _populatedModelConceptSpotlightKey,
+          child: InventoryTabletFilterToolbar(
+            isCompact: !useTabletToolbar,
+            searchController: _searchController,
+            activeStatusFilter: statusFilter,
+            activeCategoryId: categoryFilter,
+            categories: categories,
+            totalUnits: totalUnitsCount,
+            readyUnits: readyUnitsCount,
+            rentedUnits: rentedUnitsCount,
+            maintenanceUnits: maintenanceUnitsCount,
+            onSearchChanged: _onSearchChanged,
+            onClearSearch: _clearSearch,
+            onSelectStatus: (st) => ref
+                .read(selectedAssetStatusFilterProvider.notifier)
+                .setFilter(st),
+            onSelectCategory: (catId) => ref
+                .read(selectedAssetCategoryFilterProvider.notifier)
+                .setFilter(catId),
+            onOpenFilterModal: () => _openFilterModal(context),
           ),
-          if (categories.isNotEmpty)
-            InventoryCategoryQuickFilterStrip(
-              categories: categories,
-              activeCategoryId: categoryFilter,
-              onSelectCategory: (catId) => ref
-                  .read(selectedAssetCategoryFilterProvider.notifier)
-                  .setFilter(catId),
-            ),
-        ],
+        ),
         Expanded(
           child: _buildGroupsContent(
             context: context,

@@ -313,7 +313,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byKey(const Key('inventory_add_model_button')), findsNothing);
-        expect(find.widgetWithText(ElevatedButton, '+ Tambah Unit'), findsNothing);
+        expect(find.widgetWithText(OutlinedButton, '+ Unit'), findsNothing);
         expect(find.byKey(const Key('inventory_owner_only_notice')), findsOneWidget);
       },
     );
@@ -495,8 +495,8 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Open Registrasi Unit Baru via '+ Tambah Unit'
-        await tester.tap(find.widgetWithText(ElevatedButton, '+ Tambah Unit').first);
+        // Open Registrasi Unit Baru via '+ Unit'
+        await tester.tap(find.widgetWithText(OutlinedButton, '+ Unit').first);
         await tester.pumpAndSettle();
 
         expect(find.text('Registrasi Unit Baru'), findsOneWidget);

@@ -372,10 +372,10 @@ void main() {
         expect(find.text('PlayStation 5 Slim'), findsOneWidget);
         expect(find.text('0 Siap Sewa • 0 Total'), findsOneWidget);
         expect(find.text('Belum ada unit fisik terdaftar'), findsOneWidget);
-        expect(find.widgetWithText(ElevatedButton, '+ Tambah Unit'), findsOneWidget);
+        expect(find.widgetWithText(OutlinedButton, '+ Unit'), findsOneWidget);
 
-        // Tapping + Tambah Unit opens registration sheet with preselected model
-        await tester.tap(find.widgetWithText(ElevatedButton, '+ Tambah Unit'));
+        // Tapping + Unit opens registration sheet with preselected model
+        await tester.tap(find.widgetWithText(OutlinedButton, '+ Unit'));
         await tester.pumpAndSettle();
 
         expect(find.text('Registrasi Unit Baru'), findsOneWidget);

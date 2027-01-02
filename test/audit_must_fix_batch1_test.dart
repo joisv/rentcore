@@ -852,8 +852,10 @@ void main() {
               packageVersionLoaderProvider.overrideWithValue(() async => '1.0.0'),
             ],
             child: MaterialApp(
-              builder: (context, child) =>
-                  AppConfigGateObserver(child: child ?? const SizedBox.shrink()),
+              builder: (context, child) => AppConfigGateObserver(
+                resumeCooldown: Duration.zero,
+                child: child ?? const SizedBox.shrink(),
+              ),
               home: Builder(
                 builder: (context) => Scaffold(
                   body: ElevatedButton(

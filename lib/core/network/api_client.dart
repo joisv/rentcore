@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:dio/dio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -223,15 +224,20 @@ class IdempotentGetRetryInterceptor extends Interceptor {
   final int maxRetries;
   final Duration baseDelay;
   final Duration maxRetryAfterDelay;
+  final int maxJitterMs;
+  final math.Random _random;
   final Future<void> Function(Duration delay) sleep;
 
   IdempotentGetRetryInterceptor({
     required this.dio,
-    this.maxRetries = 2,
+    this.maxRetries = 1,
     this.baseDelay = const Duration(seconds: 1),
-    this.maxRetryAfterDelay = const Duration(seconds: 10),
+    this.maxRetryAfterDelay = const Duration(seconds: 60),
+    this.maxJitterMs = 500,
+    math.Random? random,
     Future<void> Function(Duration delay)? sleep,
-  }) : sleep = sleep ?? Future<void>.delayed;
+  }) : _random = random ?? math.Random(),
+       sleep = sleep ?? Future<void>.delayed;
 
   bool shouldRetry(DioException err) {
     final options = err.requestOptions;
@@ -278,9 +284,10 @@ class IdempotentGetRetryInterceptor extends Interceptor {
       }
     }
 
-    // Exponential backoff: attempt 0 -> 1s (baseDelay * 1), attempt 1 -> 2s (baseDelay * 2)
+    // Exponential backoff with jitter so slow shared-hosting pools aren't retried in lockstep.
     final multiplier = 1 << attemptIndex;
-    return Duration(milliseconds: baseDelay.inMilliseconds * multiplier);
+    final jitterMs = maxJitterMs > 0 ? _random.nextInt(maxJitterMs + 1) : 0;
+    return Duration(milliseconds: baseDelay.inMilliseconds * multiplier + jitterMs);
   }
 
   Duration? _parseRetryAfter(String headerValue) {
@@ -364,6 +371,7 @@ class ApiClient {
       BaseOptions(
         baseUrl: _baseUrl,
         connectTimeout: const Duration(seconds: 10),
+        sendTimeout: const Duration(seconds: 15),
         receiveTimeout: const Duration(seconds: 10),
         headers: {
           'Accept': 'application/json',
@@ -514,6 +522,7 @@ class ApiClient {
         dio: testDio,
         maxRetries: maxRetries,
         baseDelay: baseDelay,
+        maxJitterMs: 0,
         sleep: sleep,
       ),
     );

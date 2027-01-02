@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
@@ -124,6 +125,7 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
   int? _immediateWindowBranchId;
   int? _immediateWindowDurationHours;
   int _immediateAvailabilitySeq = 0;
+  Timer? _durationAvailabilityDebounceTimer;
 
   // Paginated & server-searchable unit list state (Immediate & Scheduled physical unit modes)
   List<Map<String, dynamic>> _serverUnits = [];
@@ -332,7 +334,9 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
     _dpAmountController.addListener(_syncUnsavedInputState);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && !_isScheduledBooking) {
-        _loadImmediateWindowAvailability();
+        if (!ref.read(bookingRepositoryProvider).supportsPaginatedReadyAssets) {
+          _loadImmediateWindowAvailability();
+        }
         _loadServerUnitsPage(reset: true);
       }
     });
@@ -391,6 +395,7 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
     _unitSearchDebouncer.dispose();
     _addonSearchDebouncer.dispose();
     _customerLookupDebouncer.dispose();
+    _durationAvailabilityDebounceTimer?.cancel();
     if (_modelAvailabilityCancelToken != null &&
         !_modelAvailabilityCancelToken!.isCancelled) {
       _modelAvailabilityCancelToken!.cancel('Disposed');
@@ -771,7 +776,9 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
       _loadModelAvailability(branchIdOverride: picked);
       _loadServerUnitsPage(reset: true, branchIdOverride: picked);
     } else {
-      _loadImmediateWindowAvailability(branchIdOverride: picked, force: true);
+      if (!ref.read(bookingRepositoryProvider).supportsPaginatedReadyAssets) {
+        _loadImmediateWindowAvailability(branchIdOverride: picked, force: true);
+      }
       _loadServerUnitsPage(reset: true, branchIdOverride: picked);
     }
     _syncUnsavedInputState();
@@ -1411,6 +1418,28 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
     }
   }
 
+  void _scheduleDurationAvailabilityRefresh() {
+    _durationAvailabilityDebounceTimer?.cancel();
+    _durationAvailabilityDebounceTimer = Timer(
+      const Duration(milliseconds: 350),
+      () {
+        if (!mounted) return;
+        if (_isScheduledBooking) {
+          _loadModelAvailability();
+          if (_pinSpecificUnit ||
+              !_isFloatingAllowedForActiveBranch(ref.read(businessProvider))) {
+            _loadServerUnitsPage(reset: true);
+          }
+        } else {
+          if (!ref.read(bookingRepositoryProvider).supportsPaginatedReadyAssets) {
+            _loadImmediateWindowAvailability(force: true);
+          }
+          _loadServerUnitsPage(reset: true);
+        }
+      },
+    );
+  }
+
   void _onTierSelected(RentalTierOption tier) {
     setState(() {
       _selectedTierId = tier.id;
@@ -1424,16 +1453,7 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
       _recalculateAddons();
     });
 
-    if (_isScheduledBooking) {
-      _loadModelAvailability();
-      if (_pinSpecificUnit ||
-          !_isFloatingAllowedForActiveBranch(ref.read(businessProvider))) {
-        _loadServerUnitsPage(reset: true);
-      }
-    } else {
-      _loadImmediateWindowAvailability(force: true);
-      _loadServerUnitsPage(reset: true);
-    }
+    _scheduleDurationAvailabilityRefresh();
   }
 
   void _onMultiplierChanged(int nextMultiplier) {
@@ -1444,16 +1464,7 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
       _clearVoucherDiscount();
       _recalculateAddons();
     });
-    if (_isScheduledBooking) {
-      _loadModelAvailability();
-      if (_pinSpecificUnit ||
-          !_isFloatingAllowedForActiveBranch(ref.read(businessProvider))) {
-        _loadServerUnitsPage(reset: true);
-      }
-    } else {
-      _loadImmediateWindowAvailability(force: true);
-      _loadServerUnitsPage(reset: true);
-    }
+    _scheduleDurationAvailabilityRefresh();
   }
 
   double _computeAddonPrice(Map<String, dynamic> addonAsset) {
@@ -2540,6 +2551,9 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
         if (!v) {
           _loadModelAvailability();
         } else {
+          if (!ref.read(bookingRepositoryProvider).supportsPaginatedReadyAssets) {
+            _loadImmediateWindowAvailability(force: true);
+          }
           _loadServerUnitsPage(reset: true);
         }
       },
@@ -2756,8 +2770,9 @@ class _DirectRentalScreenState extends ConsumerState<DirectRentalScreen> {
         !_pinSpecificUnit &&
         _selectedAsset == null;
     final unitCode = _selectedAsset?['asset_code']?.toString() ?? '-';
-    final durationLabel =
-        '$_selectedDuration Jam${_durationMultiplier > 1 ? ' (${_durationMultiplier}x)' : ''}';
+    final durationLabel = _selectedDuration == null
+        ? ''
+        : '$_selectedDuration Jam${_durationMultiplier > 1 ? ' (${_durationMultiplier}x)' : ''}';
     final graceMinutes = _graceMinutesForActiveBranch(bizState);
     final graceDeadline = (_scheduledStartAt ?? DateTime.now()).add(
       Duration(minutes: graceMinutes),

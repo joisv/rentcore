@@ -7,11 +7,13 @@ import '../../core/providers/app_config_provider.dart';
 class AppConfigGateObserver extends ConsumerStatefulWidget {
   final Widget child;
   final Future<bool> Function(Uri uri)? onLaunchStoreUrl;
+  final Duration resumeCooldown;
 
   const AppConfigGateObserver({
     super.key,
     required this.child,
     this.onLaunchStoreUrl,
+    this.resumeCooldown = const Duration(minutes: 5),
   });
 
   @override
@@ -21,12 +23,15 @@ class AppConfigGateObserver extends ConsumerStatefulWidget {
 
 class _AppConfigGateObserverState extends ConsumerState<AppConfigGateObserver>
     with WidgetsBindingObserver {
+  DateTime? _lastGateCheckAt;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     Future.microtask(() {
       if (mounted) {
+        _lastGateCheckAt = DateTime.now();
         ref.read(appConfigProvider.notifier).checkGate();
       }
     });
@@ -41,6 +46,16 @@ class _AppConfigGateObserverState extends ConsumerState<AppConfigGateObserver>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && mounted) {
+      final gateStatus = ref.read(appConfigProvider).gateStatus;
+      final now = DateTime.now();
+      // Always re-check immediately if a blocking gate is active; throttle healthy resumes.
+      if (gateStatus == AppGateStatus.ok &&
+          widget.resumeCooldown > Duration.zero &&
+          _lastGateCheckAt != null &&
+          now.difference(_lastGateCheckAt!) < widget.resumeCooldown) {
+        return;
+      }
+      _lastGateCheckAt = now;
       ref.read(appConfigProvider.notifier).checkGate();
     }
   }

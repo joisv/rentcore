@@ -50,6 +50,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   final _todaySummarySpotlightKey = HomeSpotlightTour.todaySummaryKey;
   Timer? _spotlightSettleTimer;
   bool _spotlightCheckScheduled = false;
+  bool _isDrawerOpen = false;
   String _searchQuery = '';
   String _selectedQueueFilter = 'Semua';
   int _queueLimit = 10;
@@ -159,9 +160,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     });
   }
 
+  static const Duration _resumeNotifCooldown = Duration(seconds: 60);
+  DateTime? _lastResumeNotifCheckAt;
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && mounted) {
+      final now = DateTime.now();
+      if (_lastResumeNotifCheckAt != null &&
+          now.difference(_lastResumeNotifCheckAt!) < _resumeNotifCooldown) {
+        return;
+      }
+      _lastResumeNotifCheckAt = now;
       ref.read(notificationProvider.notifier).fetchUnreadCountOnly();
     }
   }
@@ -392,15 +402,25 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     final businessState = ref.watch(businessProvider);
     final kpiAsync = ref.watch(dashboardKpiProvider);
 
-    return Scaffold(
-      key: _scaffoldKey,
-      backgroundColor: const Color(0xFFFFFFFF),
-      onDrawerChanged: (isOpened) {
-        if (isOpened) {
-          _spotlightSettleTimer?.cancel();
-          ScreenTourManager.dismissActiveTour();
+    return PopScope(
+      canPop: !_isDrawerOpen,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && (_scaffoldKey.currentState?.isDrawerOpen ?? false)) {
+          _scaffoldKey.currentState?.closeDrawer();
         }
       },
+      child: Scaffold(
+        key: _scaffoldKey,
+        backgroundColor: const Color(0xFFFFFFFF),
+        onDrawerChanged: (isOpened) {
+          if (_isDrawerOpen != isOpened && mounted) {
+            setState(() => _isDrawerOpen = isOpened);
+          }
+          if (isOpened) {
+            _spotlightSettleTimer?.cancel();
+            ScreenTourManager.dismissActiveTour();
+          }
+        },
       drawer: HomeAccountDrawer(
         user: user,
         businessState: businessState,
@@ -502,6 +522,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         ),
         ],
       ),
+    ),
     );
   }
 

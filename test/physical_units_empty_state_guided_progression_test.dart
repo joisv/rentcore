@@ -188,11 +188,11 @@ void main() {
         expect(find.byKey(const Key('inventory_unified_search_field')), findsOneWidget);
         expect(find.text('Sony Alpha A7 IV'), findsOneWidget);
         expect(find.text('Belum ada unit fisik terdaftar'), findsOneWidget);
-        expect(find.widgetWithText(ElevatedButton, '+ Tambah Unit'), findsOneWidget);
+        expect(find.widgetWithText(OutlinedButton, '+ Unit'), findsOneWidget);
         expect(find.byKey(const Key('inventory_expandable_main_fab')), findsNothing);
 
-        // 2. Tapping + Tambah Unit opens unit registration sheet with Sony Alpha A7 IV pre-selected
-        await tester.tap(find.widgetWithText(ElevatedButton, '+ Tambah Unit'));
+        // 2. Tapping + Unit opens unit registration sheet with Sony Alpha A7 IV pre-selected
+        await tester.tap(find.widgetWithText(OutlinedButton, '+ Unit'));
         await tester.pumpAndSettle();
 
         expect(find.text('Registrasi Unit Baru'), findsOneWidget);

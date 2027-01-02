@@ -526,7 +526,7 @@ Ready Stok Hari Ini!
         await tester.pumpAndSettle();
 
         expect(find.byKey(const Key('inventory_import_button')), findsOneWidget);
-        expect(find.text('Impor'), findsOneWidget);
+        expect(find.text('Import Massal'), findsOneWidget);
 
         // Now render as staff under owner_only policy -> Impor button must be hidden
         final staffOwnerOnlyBiz = BusinessState(

@@ -372,7 +372,7 @@ class PosTransactionDetailSheet extends ConsumerWidget {
     final formattedBranch = formatTitleCase(rawBranchName);
     final branchLower = formattedBranch.toLowerCase();
     final branchMetaLabel =
-        branchLower.startsWith('cabang') || branchLower.startsWith('pusat')
+        branchLower.contains('cabang') || branchLower.contains('pusat')
         ? formattedBranch
         : '${isCentral ? 'Pusat' : 'Cabang'} $formattedBranch';
 

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
 import 'responsive_layout.dart';
@@ -111,6 +112,14 @@ class RentCoreAppBar extends StatelessWidget implements PreferredSizeWidget {
         title: effectiveTitleWidget,
         centerTitle: centerTitle,
         backgroundColor: Colors.transparent,
+        // Inner AppBar is transparent over Container(color: backgroundColor);
+        // without an explicit overlay style Flutter infers Brightness.dark and
+        // paints invisible white status-bar icons on light headers.
+        systemOverlayStyle:
+            ThemeData.estimateBrightnessForColor(backgroundColor) ==
+                    Brightness.dark
+                ? SystemUiOverlayStyle.light
+                : SystemUiOverlayStyle.dark,
         elevation: 0,
         scrolledUnderElevation: 0,
         surfaceTintColor: Colors.transparent,

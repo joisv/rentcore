@@ -107,6 +107,7 @@ Widget buildModelThumbnailWidget(
         resolvedUrl,
         width: size,
         height: size,
+        cacheWidth: (size * 3).round(),
         fit: BoxFit.cover,
         loadingBuilder: (_, child, loadingProgress) {
           if (loadingProgress == null) return child;

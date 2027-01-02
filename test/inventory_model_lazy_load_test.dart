@@ -215,9 +215,12 @@ void main() {
     expect(find.text('AST-014059'), findsOneWidget);
     expect(find.text('1 unit terdaftar — belum dimuat'), findsNothing);
 
-    await tester.tap(find.byKey(const Key('delete_unit_btn_11')));
+    await tester.tap(find.byKey(const Key('inventory_unit_row_11')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('confirm_delete_unit_button')));
+    await tester.ensureVisible(find.text('Pindahkan ke Sampah'));
+    await tester.tap(find.text('Pindahkan ke Sampah'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('confirm_delete_unit_sheet_button')));
     await tester.pumpAndSettle();
     expect(repo.deleteAssetCalls, 1);
     expect(find.text('AST-014059'), findsNothing);
@@ -227,6 +230,13 @@ void main() {
     await tester.tap(find.byKey(const Key('inventory_zero_unit_catalog_toggle')));
     await tester.pumpAndSettle();
 
+    // Dismiss the undo SnackBar before tapping the card menu near the bottom of the 600px viewport.
+    ScaffoldMessenger.of(
+      tester.element(find.byType(Scaffold).first),
+    ).clearSnackBars();
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.byKey(const Key('model_menu_btn_2')));
     await tester.tap(find.byKey(const Key('model_menu_btn_2')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Hapus Model'));
