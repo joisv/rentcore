@@ -67,6 +67,30 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   bool _isGoogleSigningIn = false;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _showLogoutNoticeIfPresent(ref.read(authProvider).logoutNotice);
+    });
+  }
+
+  void _showLogoutNoticeIfPresent(String? notice) {
+    final trimmed = notice?.trim() ?? '';
+    if (trimmed.isEmpty || !mounted) return;
+    ref.read(authProvider.notifier).clearLogoutNotice();
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(trimmed),
+          backgroundColor: AppColors.inkPrimary,
+          duration: const Duration(seconds: 5),
+        ),
+      );
+  }
+
+  @override
   void dispose() {
     _emailController.dispose();
     _passwordController.dispose();

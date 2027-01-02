@@ -21,6 +21,7 @@ class ReturnLateFeeResult {
   final double waivedAmount;
   final double penaltyAmount;
   final String breakdownFormulaText;
+  final bool isLateFeeRateUnconfigured;
 
   const ReturnLateFeeResult({
     required this.lateMinutes,
@@ -38,6 +39,7 @@ class ReturnLateFeeResult {
     required this.waivedAmount,
     required this.penaltyAmount,
     required this.breakdownFormulaText,
+    this.isLateFeeRateUnconfigured = false,
   });
 
   bool get isLateBeyondGrace => lateMinutes > gracePeriodMinutes;
@@ -188,16 +190,20 @@ class ReturnLateFeeCalculator {
         : null;
     final String defaultRateType =
         activeBusiness?['late_fee_default_type']?.toString() ?? 'fixed';
+    bool hasConfiguredRate = false;
 
     if (parsedAppliedRate != null && parsedAppliedRate > 0) {
       hourlyLateRate = parsedAppliedRate;
       rateSourceLabel = 'Kontrak Sewa';
+      hasConfiguredRate = true;
     } else if (parsedAssetRate != null && parsedAssetRate > 0) {
       hourlyLateRate = parsedAssetRate;
       rateSourceLabel = 'Tarif Unit';
+      hasConfiguredRate = true;
     } else if (parsedModelRate != null && parsedModelRate > 0) {
       hourlyLateRate = parsedModelRate;
       rateSourceLabel = 'Tarif Model';
+      hasConfiguredRate = true;
     } else if (parsedBusinessDefault != null && parsedBusinessDefault > 0) {
       if (defaultRateType == 'percent_daily' && modelDailyPrice != null) {
         final percentRate = calculatePercentDailyRate(
@@ -206,9 +212,11 @@ class ReturnLateFeeCalculator {
         );
         hourlyLateRate = percentRate ?? 0.0;
         rateSourceLabel = '% Tarif Harian (Default Toko)';
+        hasConfiguredRate = hourlyLateRate > 0;
       } else if (defaultRateType != 'percent_daily') {
         hourlyLateRate = parsedBusinessDefault;
         rateSourceLabel = 'Tarif Default Toko';
+        hasConfiguredRate = true;
       } else {
         hourlyLateRate = 0.0;
         rateSourceLabel = '% Tarif Harian (Default Toko)';
@@ -219,6 +227,7 @@ class ReturnLateFeeCalculator {
       if (extRate > 0) {
         hourlyLateRate = extRate;
         rateSourceLabel = 'Tarif Ekstensi';
+        hasConfiguredRate = true;
       } else if (rawBusinessDefaultRate != null) {
         // Explicit 0 business default + 0 extension rate means no late fee policy.
         hourlyLateRate = 0.0;
@@ -234,6 +243,7 @@ class ReturnLateFeeCalculator {
       if (extRate > 0) {
         hourlyLateRate = extRate;
         rateSourceLabel = 'Tarif Ekstensi';
+        hasConfiguredRate = true;
       } else if (rawBusinessDefaultRate != null) {
         hourlyLateRate = 0.0;
         rateSourceLabel = 'Tarif Default Toko';
@@ -334,6 +344,10 @@ class ReturnLateFeeCalculator {
                 (billableMinutes / 60.0);
         if (serverRate != null && (serverRate > 0 || isExplicitZeroPolicy)) {
           hourlyLateRate = serverRate;
+          hasConfiguredRate = serverRate > 0 && previewSource != 'none';
+        } else if (isExplicitZeroPolicy) {
+          hourlyLateRate = 0.0;
+          hasConfiguredRate = false;
         }
         calculatedPenalty = serverFee;
         wasCapped =
@@ -406,6 +420,7 @@ class ReturnLateFeeCalculator {
       waivedAmount: waivedAmount,
       penaltyAmount: penaltyAmount,
       breakdownFormulaText: breakdownFormulaText,
+      isLateFeeRateUnconfigured: !hasConfiguredRate || hourlyLateRate <= 0,
     );
   }
 }

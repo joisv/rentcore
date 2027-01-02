@@ -26,6 +26,7 @@ class AuthState {
   final bool isAuthenticated;
   final Map<String, dynamic>? user;
   final String? errorMessage;
+  final String? logoutNotice;
 
   const AuthState({
     this.isLoading = false,
@@ -33,6 +34,7 @@ class AuthState {
     this.isAuthenticated = false,
     this.user,
     this.errorMessage,
+    this.logoutNotice,
   });
 
   AuthState copyWith({
@@ -41,6 +43,8 @@ class AuthState {
     bool? isAuthenticated,
     Map<String, dynamic>? user,
     String? errorMessage,
+    String? logoutNotice,
+    bool clearLogoutNotice = false,
   }) {
     return AuthState(
       isLoading: isLoading ?? this.isLoading,
@@ -48,6 +52,9 @@ class AuthState {
       isAuthenticated: isAuthenticated ?? this.isAuthenticated,
       user: user ?? this.user,
       errorMessage: errorMessage,
+      logoutNotice: clearLogoutNotice
+          ? null
+          : (logoutNotice ?? this.logoutNotice),
     );
   }
 }
@@ -55,6 +62,7 @@ class AuthState {
 class AuthNotifier extends Notifier<AuthState> {
   AuthRepository get _repository => ref.read(authRepositoryProvider);
   bool _isLoggingOut = false;
+  String? _pendingLogoutNotice;
 
   @override
   AuthState build() {
@@ -134,6 +142,7 @@ class AuthNotifier extends Notifier<AuthState> {
       isLoading: true,
       isCheckingSession: false,
       errorMessage: null,
+      clearLogoutNotice: true,
     );
     try {
       _invalidateTenantAndUserData();
@@ -278,6 +287,18 @@ class AuthNotifier extends Notifier<AuthState> {
     }
   }
 
+  void clearLogoutNotice() {
+    _pendingLogoutNotice = null;
+    if (state.logoutNotice != null) {
+      state = state.copyWith(clearLogoutNotice: true);
+    }
+  }
+
+  Future<void> logoutWithNotice(String noticeMessage) {
+    _pendingLogoutNotice = noticeMessage;
+    return logout();
+  }
+
   Future<void> logout() async {
     if (_isLoggingOut) return;
     _isLoggingOut = true;
@@ -299,11 +320,14 @@ class AuthNotifier extends Notifier<AuthState> {
           // Transition to clean unauthenticated state BEFORE invalidating tenant providers
           // so AuthRoutingGate immediately shows LoginScreen instead of letting mounted widgets
           // re-fetch data or trap isLoading == true if a provider invalidation throws.
-          state = const AuthState(
+          final notice = _pendingLogoutNotice;
+          _pendingLogoutNotice = null;
+          state = AuthState(
             isAuthenticated: false,
             isLoading: false,
             user: null,
             errorMessage: null,
+            logoutNotice: notice,
           );
           try {
             _invalidateTenantAndUserData();

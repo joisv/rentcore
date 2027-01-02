@@ -21,23 +21,15 @@ void showShiftDetailModal(BuildContext context, WidgetRef ref, Map<String, dynam
     final openedAt = DateFormatter.parseLocal(openedAtStr);
     final closedAt = DateFormatter.parseLocal(closedAtStr);
 
-    final openingFloat = CurrencyFormatter.parse(shift['opening_cash_float']);
-    final totalSales = CurrencyFormatter.parse(
-      shift['total_sales'] ?? shift['cash_inflow'] ?? shift['total_revenue'],
-    );
-    final expenses = CurrencyFormatter.parse(
-      shift['cash_expenses'] ?? shift['cash_drawer_expenses'],
-    );
-    final cashOutflow = CurrencyFormatter.parse(shift['cash_outflow']);
-    final actual = CurrencyFormatter.parse(shift['actual_cash_counted']);
-    final expected = CurrencyFormatter.parse(
-      shift['expected_cash_total'] ??
-          shift['expected_cash_at_close'] ??
-          shift['expected_cash'],
-    );
-    final diff = CurrencyFormatter.parse(
-      shift['cash_difference'] ?? shift['variance'] ?? (actual - expected),
-    );
+    final metrics = parseClosingShiftMetrics(shift);
+    final openingFloat = metrics.openingFloat;
+    final totalRevenue = metrics.totalRevenue;
+    final cashInflow = metrics.cashInflow;
+    final expenses = metrics.cashExpenses;
+    final cashOutflow = metrics.cashOutflow;
+    final actual = metrics.actual;
+    final expected = metrics.expected;
+    final diff = metrics.diff;
     final reason = shift['difference_reason']?.toString();
     final notes = shift['closing_notes']?.toString();
 
@@ -130,13 +122,31 @@ void showShiftDetailModal(BuildContext context, WidgetRef ref, Map<String, dynam
                     ),
                     const Divider(height: 20),
                     _buildDetailRow(
+                      'Total Pendapatan Shift',
+                      CurrencyFormatter.format(totalRevenue),
+                      isBold: true,
+                      valueColor: AppColors.success,
+                    ),
+                    if (metrics.paymentBreakdown.isNotEmpty) ...[
+                      for (final method in metrics.paymentBreakdown) ...[
+                        const SizedBox(height: 6),
+                        _buildDetailRow(
+                          method.transactionCount > 0
+                              ? '  ${method.label} (${method.transactionCount}x)'
+                              : '  ${method.label}',
+                          CurrencyFormatter.format(method.net),
+                        ),
+                      ],
+                    ],
+                    const Divider(height: 20),
+                    _buildDetailRow(
                       'Modal Awal Kas Laci',
                       CurrencyFormatter.format(openingFloat),
                     ),
                     const SizedBox(height: 8),
                     _buildDetailRow(
-                      'Kas Masuk Penjualan',
-                      CurrencyFormatter.format(totalSales),
+                      'Kas Masuk Tunai',
+                      CurrencyFormatter.format(cashInflow),
                       valueColor: AppColors.success,
                     ),
                     if (cashOutflow > 0) ...[
@@ -336,15 +346,10 @@ void reprintShiftClosingReceipt(
             ? DateFormatter.formatFull(openedAt)
             : DateTime.now().toString().substring(0, 16));
 
-    final actual = CurrencyFormatter.parse(shift['actual_cash_counted']);
-    final expected = CurrencyFormatter.parse(
-      shift['expected_cash_total'] ??
-          shift['expected_cash_at_close'] ??
-          shift['expected_cash'],
-    );
-    final diff = CurrencyFormatter.parse(
-      shift['cash_difference'] ?? shift['variance'] ?? (actual - expected),
-    );
+    final metrics = parseClosingShiftMetrics(shift);
+    final actual = metrics.actual;
+    final expected = metrics.expected;
+    final diff = metrics.diff;
 
     final authUser = ref.read(authProvider.exists) ? ref.read(authProvider).user : null;
     final printerSettings = ref.read(printerProvider).settings;
@@ -386,6 +391,60 @@ void reprintShiftClosingReceipt(
               style: const TextStyle(fontSize: 10, color: AppColors.textMuted),
             ),
             const Divider(height: 16),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Total Pendapatan:',
+                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    CurrencyFormatter.format(metrics.totalRevenue),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 11,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            for (final method in metrics.paymentBreakdown) ...[
+              const SizedBox(height: 4),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Text(
+                      method.transactionCount > 0
+                          ? '  ${method.label} (${method.transactionCount}x):'
+                          : '  ${method.label}:',
+                      style: const TextStyle(fontSize: 11),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      CurrencyFormatter.format(method.net),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+            const Divider(height: 14),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -452,12 +511,10 @@ void reprintShiftClosingReceipt(
                   fit: BoxFit.scaleDown,
                   child: Text(
                     CurrencyFormatter.format(diff),
-                    style: TextStyle(
+                    style: const TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 12,
-                      color: diff == 0
-                          ? AppColors.success
-                          : (diff < 0 ? AppColors.danger : Colors.deepOrange),
+                      color: AppColors.inkPrimary,
                     ),
                   ),
                 ),

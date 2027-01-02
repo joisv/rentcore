@@ -17,27 +17,174 @@ import '../../../printer/providers/printer_provider.dart';
 import '../../data/cashier_repository.dart';
 import '../../providers/cashier_provider.dart';
 
-({
-  double openingFloat,
-  double cashInflow,
-  double cashOutflow,
-  double nonCashInflow,
-  double cashExpenses,
-  double totalCashOut,
-  double actual,
-  double expected,
-  double diff,
-}) _parseClosingShiftMetrics(Map<String, dynamic> shiftData) {
+class ShiftPaymentMethodSummary {
+  final String code;
+  final String label;
+  final bool isCash;
+  final double inflow;
+  final double outflow;
+  final double net;
+  final int transactionCount;
+
+  const ShiftPaymentMethodSummary({
+    required this.code,
+    required this.label,
+    required this.isCash,
+    required this.inflow,
+    required this.outflow,
+    required this.net,
+    required this.transactionCount,
+  });
+}
+
+class ClosingShiftMetrics {
+  final double openingFloat;
+  final int totalTransactions;
+  final double totalRevenue;
+  final double cashInflow;
+  final double cashOutflow;
+  final double nonCashInflow;
+  final double nonCashOutflow;
+  final double cashExpenses;
+  final double totalCashOut;
+  final double actual;
+  final double expected;
+  final double diff;
+  final List<ShiftPaymentMethodSummary> paymentBreakdown;
+
+  const ClosingShiftMetrics({
+    required this.openingFloat,
+    required this.totalTransactions,
+    required this.totalRevenue,
+    required this.cashInflow,
+    required this.cashOutflow,
+    required this.nonCashInflow,
+    required this.nonCashOutflow,
+    required this.cashExpenses,
+    required this.totalCashOut,
+    required this.actual,
+    required this.expected,
+    required this.diff,
+    required this.paymentBreakdown,
+  });
+}
+
+bool _isCashMethodLabelOrCode(String code, String label) {
+  final upperCode = code.trim().toUpperCase();
+  if (upperCode == 'CASH' || upperCode == 'TUNAI') return true;
+  if (upperCode.isNotEmpty) return false;
+  final lowerLabel = label.trim().toLowerCase();
+  return lowerLabel.contains('tunai') || lowerLabel.contains('cash');
+}
+
+List<ShiftPaymentMethodSummary> _parseShiftPaymentBreakdown(
+  Map<String, dynamic> shiftData, {
+  required double cashInflow,
+  required double cashOutflow,
+  required double nonCashInflow,
+  required double nonCashOutflow,
+}) {
+  final rawList = shiftData['payment_breakdown'];
+  if (rawList is List && rawList.isNotEmpty) {
+    final parsed = <ShiftPaymentMethodSummary>[];
+    for (final item in rawList) {
+      if (item is! Map) continue;
+      final code = (item['code'] ?? '').toString().trim();
+      final label = (item['label'] ?? item['name'] ?? code).toString().trim();
+      if (label.isEmpty) continue;
+      final inflow = CurrencyFormatter.parse(item['inflow'] ?? item['amount']);
+      final outflow = CurrencyFormatter.parse(item['outflow']);
+      final net = item['net'] != null
+          ? CurrencyFormatter.parse(item['net'])
+          : (inflow - outflow);
+      final txCount =
+          int.tryParse((item['transaction_count'] ?? item['count'] ?? '').toString()) ??
+          0;
+      final isCash = item['is_cash'] is bool
+          ? item['is_cash'] as bool
+          : _isCashMethodLabelOrCode(code, label);
+      parsed.add(
+        ShiftPaymentMethodSummary(
+          code: code,
+          label: label,
+          isCash: isCash,
+          inflow: inflow,
+          outflow: outflow,
+          net: net,
+          transactionCount: txCount,
+        ),
+      );
+    }
+    if (parsed.isNotEmpty) return parsed;
+  }
+
+  final rawMap = shiftData['breakdown_by_method'];
+  if (rawMap is Map && rawMap.isNotEmpty) {
+    final parsed = <ShiftPaymentMethodSummary>[];
+    rawMap.forEach((key, value) {
+      final label = key.toString().trim();
+      if (label.isEmpty) return;
+      final net = CurrencyFormatter.parse(value);
+      final isCash = _isCashMethodLabelOrCode('', label);
+      parsed.add(
+        ShiftPaymentMethodSummary(
+          code: isCash ? 'CASH' : '',
+          label: label,
+          isCash: isCash,
+          inflow: net > 0 ? net : 0.0,
+          outflow: net < 0 ? net.abs() : 0.0,
+          net: net,
+          transactionCount: 0,
+        ),
+      );
+    });
+    if (parsed.isNotEmpty) return parsed;
+  }
+
+  final fallback = <ShiftPaymentMethodSummary>[];
+  final netCash = cashInflow - cashOutflow;
+  final netNonCash = nonCashInflow - nonCashOutflow;
+  if (cashInflow > 0) {
+    fallback.add(
+      ShiftPaymentMethodSummary(
+        code: 'CASH',
+        label: 'Tunai',
+        isCash: true,
+        inflow: cashInflow,
+        outflow: cashOutflow,
+        net: netCash,
+        transactionCount: 0,
+      ),
+    );
+  }
+  if (nonCashInflow > 0) {
+    fallback.add(
+      ShiftPaymentMethodSummary(
+        code: 'NON_CASH',
+        label: 'Non-Tunai',
+        isCash: false,
+        inflow: nonCashInflow,
+        outflow: nonCashOutflow,
+        net: netNonCash,
+        transactionCount: 0,
+      ),
+    );
+  }
+  return fallback;
+}
+
+ClosingShiftMetrics parseClosingShiftMetrics(Map<String, dynamic> shiftData) {
   final openingFloat = CurrencyFormatter.parse(shiftData['opening_cash_float']);
+  final totalTransactions =
+      int.tryParse(shiftData['total_transactions']?.toString() ?? '') ?? 0;
   final cashInflow = CurrencyFormatter.parse(
-    shiftData['cash_inflow'] ??
-        shiftData['net_cash_revenue'] ??
-        shiftData['total_sales'],
+    shiftData['cash_inflow'] ?? shiftData['net_cash_revenue'],
   );
   final cashOutflow = CurrencyFormatter.parse(
     shiftData['cash_outflow'] ?? shiftData['cash_refund'],
   );
   final nonCashInflow = CurrencyFormatter.parse(shiftData['non_cash_inflow']);
+  final nonCashOutflow = CurrencyFormatter.parse(shiftData['non_cash_outflow']);
   final cashExpenses = CurrencyFormatter.parse(
     shiftData['cash_expenses'] ?? shiftData['cash_drawer_expenses'],
   );
@@ -53,16 +200,37 @@ import '../../providers/cashier_provider.dart';
         shiftData['variance'] ??
         (actual - expected),
   );
-  return (
-    openingFloat: openingFloat,
+  final paymentBreakdown = _parseShiftPaymentBreakdown(
+    shiftData,
     cashInflow: cashInflow,
     cashOutflow: cashOutflow,
     nonCashInflow: nonCashInflow,
+    nonCashOutflow: nonCashOutflow,
+  );
+  final double totalRevenue;
+  if (shiftData['total_revenue'] != null) {
+    totalRevenue = CurrencyFormatter.parse(shiftData['total_revenue']);
+  } else if (shiftData['total_sales'] != null) {
+    totalRevenue = CurrencyFormatter.parse(shiftData['total_sales']);
+  } else if (paymentBreakdown.isNotEmpty) {
+    totalRevenue = paymentBreakdown.fold<double>(0.0, (sum, m) => sum + m.net);
+  } else {
+    totalRevenue = (cashInflow - cashOutflow) + (nonCashInflow - nonCashOutflow);
+  }
+  return ClosingShiftMetrics(
+    openingFloat: openingFloat,
+    totalTransactions: totalTransactions,
+    totalRevenue: totalRevenue,
+    cashInflow: cashInflow,
+    cashOutflow: cashOutflow,
+    nonCashInflow: nonCashInflow,
+    nonCashOutflow: nonCashOutflow,
     cashExpenses: cashExpenses,
     totalCashOut: totalCashOut,
     actual: actual,
     expected: expected,
     diff: diff,
+    paymentBreakdown: paymentBreakdown,
   );
 }
 
@@ -83,7 +251,7 @@ Uint8List buildUnifiedClosingShiftSlipBytes({
                   ? 'SHF-${shiftData['id']}'
                   : 'SHF-CLOSING'))
           .toString();
-  final metrics = _parseClosingShiftMetrics(shiftData);
+  final metrics = parseClosingShiftMetrics(shiftData);
   final openingFloat = metrics.openingFloat;
   final cashInflow = metrics.cashInflow;
   final nonCashInflow = metrics.nonCashInflow;
@@ -91,8 +259,7 @@ Uint8List buildUnifiedClosingShiftSlipBytes({
   final actual = metrics.actual;
   final expected = metrics.expected;
   final diff = metrics.diff;
-  final totalTx =
-      int.tryParse(shiftData['total_transactions']?.toString() ?? '') ?? 0;
+  final totalTx = metrics.totalTransactions;
 
   final resolvedBranchName =
       (shiftData['branch_name'] ??
@@ -150,8 +317,12 @@ Uint8List buildUnifiedClosingShiftSlipBytes({
     shiftData['closed_at'] ?? shiftData['updated_at'],
   );
   final breakdown = <String, double>{
-    'Tunai (Net)': cashInflow,
-    if (nonCashInflow > 0) 'Non-Tunai': nonCashInflow,
+    if (metrics.paymentBreakdown.isNotEmpty)
+      for (final m in metrics.paymentBreakdown) m.label: m.net
+    else ...{
+      'Tunai': cashInflow - metrics.cashOutflow,
+      if (nonCashInflow > 0) 'Non-Tunai': nonCashInflow,
+    },
   };
 
   return ThermalPrinterService().buildClosingShiftSlipBytes(
@@ -159,7 +330,7 @@ Uint8List buildUnifiedClosingShiftSlipBytes({
     cashierName: resolvedCashierName,
     date: dateOverride ?? DateTime.now().toLocal().toString().substring(0, 16),
     totalTransactions: totalTx,
-    totalRevenue: cashInflow + nonCashInflow,
+    totalRevenue: metrics.totalRevenue,
     paymentBreakdown: breakdown,
     paperWidth: printerSettings.paperWidth,
     openedAt: openedAtFormatted,
@@ -666,7 +837,7 @@ class _CashDrawerShiftModalState extends ConsumerState<CashDrawerShiftModal> {
                 widget.activeShift?['shift_number'] ??
                 'SHF-CLOSING')
             .toString();
-    final metrics = _parseClosingShiftMetrics(shiftData);
+    final metrics = parseClosingShiftMetrics(shiftData);
     final openingFloat = metrics.openingFloat;
     final cashInflow = metrics.cashInflow;
     final totalCashOut = metrics.totalCashOut;
@@ -713,6 +884,21 @@ class _CashDrawerShiftModalState extends ConsumerState<CashDrawerShiftModal> {
             ),
             Text('No: $shiftNum', style: const TextStyle(fontSize: 11)),
             const Divider(height: 16),
+            _buildPostCloseComparisonRow(
+              'Total Pendapatan:',
+              metrics.totalRevenue,
+              isBold: true,
+            ),
+            for (final method in metrics.paymentBreakdown) ...[
+              const SizedBox(height: 4),
+              _buildPostCloseComparisonRow(
+                method.transactionCount > 0
+                    ? '  ${method.label} (${method.transactionCount}x):'
+                    : '  ${method.label}:',
+                method.net,
+              ),
+            ],
+            const Divider(height: 14),
             _buildPostCloseComparisonRow('Modal Awal Laci:', openingFloat),
             const SizedBox(height: 4),
             _buildPostCloseComparisonRow('Penerimaan Tunai:', cashInflow),
@@ -720,7 +906,6 @@ class _CashDrawerShiftModalState extends ConsumerState<CashDrawerShiftModal> {
             _buildPostCloseComparisonRow(
               'Pengeluaran/Refund Tunai:',
               totalCashOut > 0 ? -totalCashOut : 0.0,
-              valueColor: totalCashOut > 0 ? AppColors.danger : null,
             ),
             const Divider(height: 12),
             _buildPostCloseComparisonRow(
@@ -754,12 +939,10 @@ class _CashDrawerShiftModalState extends ConsumerState<CashDrawerShiftModal> {
                   fit: BoxFit.scaleDown,
                   child: Text(
                     CurrencyFormatter.format(diff),
-                    style: TextStyle(
+                    style: const TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 11,
-                      color: diff < 0
-                          ? AppColors.danger
-                          : (diff > 0 ? AppColors.info : AppColors.success),
+                      color: AppColors.inkPrimary,
                     ),
                   ),
                 ),

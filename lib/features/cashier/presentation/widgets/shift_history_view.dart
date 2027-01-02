@@ -11,6 +11,7 @@ import '../../../../shared/widgets/dock_aware_scaffold.dart';
 import '../../../../shared/widgets/responsive_layout.dart';
 import '../../../auth/providers/business_provider.dart';
 import '../../providers/cashier_provider.dart';
+import 'cash_drawer_shift_modal.dart';
 import 'shift_detail_modal.dart';
 
 /// Top-level Shift Audit History view (`Riwayat Shift` tab).
@@ -301,19 +302,11 @@ class _ShiftHistoryViewState extends ConsumerState<ShiftHistoryView> {
       openedDateTimeStr = '-';
     }
 
-    final openingFloat = CurrencyFormatter.parse(shift['opening_cash_float']);
-    final totalSales = CurrencyFormatter.parse(
-      shift['total_sales'] ?? shift['cash_inflow'] ?? shift['total_revenue'],
-    );
-    final actual = CurrencyFormatter.parse(shift['actual_cash_counted']);
-    final expected = CurrencyFormatter.parse(
-      shift['expected_cash_total'] ??
-          shift['expected_cash_at_close'] ??
-          shift['expected_cash'],
-    );
-    final diff = CurrencyFormatter.parse(
-      shift['cash_difference'] ?? shift['variance'] ?? (actual - expected),
-    );
+    final metrics = parseClosingShiftMetrics(shift);
+    final openingFloat = metrics.openingFloat;
+    final totalRevenue = metrics.totalRevenue;
+    final actual = metrics.actual;
+    final diff = metrics.diff;
 
     final isSesuai = diff.abs() < 1;
     final isKurang = diff < -1;
@@ -422,8 +415,8 @@ class _ShiftHistoryViewState extends ConsumerState<ShiftHistoryView> {
                     const SizedBox(width: 12),
                     Expanded(
                       child: _buildMetricCell(
-                        label: 'Penjualan',
-                        value: CurrencyFormatter.format(totalSales),
+                        label: 'Total Pendapatan',
+                        value: CurrencyFormatter.format(totalRevenue),
                       ),
                     ),
                   ],
@@ -453,6 +446,63 @@ class _ShiftHistoryViewState extends ConsumerState<ShiftHistoryView> {
                     ),
                   ],
                 ),
+                if (metrics.paymentBreakdown.isNotEmpty) ...[
+                  const Divider(
+                    height: 18,
+                    thickness: 1,
+                    color: Color(0xFFE2E8F0),
+                  ),
+                  Column(
+                    key: Key('shift_history_payment_breakdown_${shift['id'] ?? shiftNum}'),
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Text(
+                        'RINCIAN PEMBAYARAN',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.4,
+                          color: Color(0xFF64748B),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      for (var i = 0; i < metrics.paymentBreakdown.length; i++) ...[
+                        if (i > 0) const SizedBox(height: 4),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                metrics.paymentBreakdown[i].transactionCount > 0
+                                    ? '${metrics.paymentBreakdown[i].label} (${metrics.paymentBreakdown[i].transactionCount}x)'
+                                    : metrics.paymentBreakdown[i].label,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: Color(0xFF475569),
+                                  fontWeight: FontWeight.w500,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              CurrencyFormatter.format(
+                                metrics.paymentBreakdown[i].net,
+                              ),
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF0F172A),
+                                fontFeatures: [FontFeature.tabularFigures()],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
               ],
             ),
           ),

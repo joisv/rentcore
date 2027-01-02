@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sewakasir/features/auth/providers/auth_provider.dart';
@@ -147,33 +146,18 @@ void main() {
   );
 
   testWidgets(
-    'Salin Info Diagnostik copies business, branch, and role to the clipboard',
+    'Info Diagnostik card is not rendered on HelpSupportScreen',
     (tester) async {
       _useLargeViewport(tester);
-
-      String? captured;
-      final messenger =
-          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
-        if (call.method == 'Clipboard.setData') {
-          captured = (call.arguments as Map)['text'] as String?;
-        }
-        return null;
-      });
-      addTearDown(
-        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
-      );
 
       await tester.pumpWidget(_buildApp());
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const Key('help_copy_diagnostics_button')));
-      await tester.pumpAndSettle();
-
-      expect(captured, isNotNull);
-      expect(captured, contains('RentCore Pusat'));
-      expect(captured, contains('Cabang Utama'));
-      expect(captured, contains('Owner'));
+      expect(find.byKey(const Key('help_diagnostics_card')), findsNothing);
+      expect(find.byKey(const Key('help_copy_diagnostics_button')), findsNothing);
+      expect(find.text('Info Diagnostik'), findsNothing);
+      expect(find.text('Salin Info Diagnostik'), findsNothing);
+      expect(find.byKey(const Key('help_contact_support_button')), findsOneWidget);
     },
   );
 }

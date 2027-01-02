@@ -14,10 +14,29 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class _TestAuthNotifier extends AuthNotifier {
   final AuthState _state;
+  int logoutCalls = 0;
+  String? lastLogoutNotice;
   _TestAuthNotifier(this._state);
 
   @override
   AuthState build() => _state;
+
+  @override
+  Future<void> logoutWithNotice(String noticeMessage) {
+    lastLogoutNotice = noticeMessage;
+    return super.logoutWithNotice(noticeMessage);
+  }
+
+  @override
+  Future<void> logout() async {
+    logoutCalls++;
+    state = AuthState(
+      isAuthenticated: false,
+      isLoading: false,
+      user: null,
+      logoutNotice: lastLogoutNotice,
+    );
+  }
 }
 
 class _TestBusinessNotifier extends BusinessNotifier {
@@ -514,11 +533,23 @@ void main() {
     );
 
     testWidgets(
-      'Tapping resign_approved refreshes BusinessProvider safely and navigates Staff to UserProfileScreen',
+      'Tapping resign_approved refreshes BusinessProvider and logs out when 0 businesses remain',
       (tester) async {
         tester.view.physicalSize = const Size(1080, 2400);
         tester.view.devicePixelRatio = 2.0;
         addTearDown(tester.view.resetPhysicalSize);
+
+        final authNotifier = _TestAuthNotifier(
+          const AuthState(
+            isAuthenticated: true,
+            user: {
+              'id': 'staff-1',
+              'name': 'Agus',
+              'email': 'agus@rentcore.id',
+              'role': 'staff',
+            },
+          ),
+        );
 
         final bizNotifier = _TestBusinessNotifier(
           const BusinessState(
@@ -561,19 +592,7 @@ void main() {
             overrides: [
               notificationProvider.overrideWith(() => notifNotifier),
               businessProvider.overrideWith(() => bizNotifier),
-              authProvider.overrideWith(
-                () => _TestAuthNotifier(
-                  const AuthState(
-                    isAuthenticated: true,
-                    user: {
-                      'id': 'staff-1',
-                      'name': 'Agus',
-                      'email': 'agus@rentcore.id',
-                      'role': 'staff',
-                    },
-                  ),
-                ),
-              ),
+              authProvider.overrideWith(() => authNotifier),
             ],
             child: const MaterialApp(home: NotificationCenterScreen()),
           ),
@@ -586,7 +605,9 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(bizNotifier.refreshCalls, greaterThanOrEqualTo(1));
-        expect(find.byType(UserProfileScreen), findsOneWidget);
+        expect(authNotifier.logoutCalls, 1);
+        expect(authNotifier.lastLogoutNotice, contains('resign'));
+        expect(find.byType(UserProfileScreen), findsNothing);
         expect(tester.takeException(), isNull);
       },
     );

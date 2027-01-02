@@ -4,6 +4,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/skeleton_loading.dart';
 import '../../auth/presentation/user_profile_screen.dart';
+import '../../auth/providers/auth_provider.dart';
 import '../../auth/providers/business_provider.dart';
 import '../../bookings/presentation/bookings_screen.dart';
 import '../../bookings/providers/booking_provider.dart';
@@ -880,8 +881,16 @@ class _NotificationCenterScreenState extends ConsumerState<NotificationCenterScr
         targetRoute == 'user_profile' ||
         item.actionRoute == '/profile') {
       if (_isResignApproved(item)) {
-        ref.read(businessProvider.notifier).refreshSilently().catchError((_) {});
+        await ref.read(businessProvider.notifier).refreshSilently().catchError((_) {});
+        if (!mounted) return;
+        if (ref.read(businessProvider).businesses.isEmpty) {
+          await ref.read(authProvider.notifier).logoutWithNotice(
+                'Pengajuan resign Anda telah disetujui. Sesi login telah diakhiri.',
+              );
+          return;
+        }
       }
+      if (!mounted) return;
       Navigator.push(
         context,
         MaterialPageRoute(builder: (_) => const UserProfileScreen()),

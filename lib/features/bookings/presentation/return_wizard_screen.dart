@@ -803,6 +803,63 @@ class _ReturnWizardScreenState extends ConsumerState<ReturnWizardScreen> {
                       ],
                     ),
                   ],
+                  if (lateFee.isLateFeeRateUnconfigured) ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      key: const Key('return_unconfigured_late_fee_warning'),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.warningLight,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: const Color(0xFFFDE68A)),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Padding(
+                            padding: EdgeInsets.only(top: 1),
+                            child: Icon(
+                              Icons.warning_amber_rounded,
+                              size: 18,
+                              color: AppColors.warning,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  isLateBeyondGrace
+                                      ? 'Tarif Denda Belum Diatur (Rp 0/jam)'
+                                      : 'Tarif Denda Keterlambatan Belum Diatur',
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: Color(0xFF92400E),
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  isLateBeyondGrace
+                                      ? 'Keterlambatan ini tidak akan dikenakan denda karena tarif masih Rp 0. Atur tarif di Pengaturan → Aturan Sewa atau pada detail model unit.'
+                                      : 'Nominal denda keterlambatan untuk unit ini belum diatur atau masih Rp 0/jam. Atur di Pengaturan → Aturan Sewa atau pada detail model unit.',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    height: 1.35,
+                                    color: Color(0xFF92400E),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),

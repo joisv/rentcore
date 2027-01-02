@@ -248,6 +248,7 @@ class _AuthRoutingGateState extends ConsumerState<AuthRoutingGate>
   bool _didShowSplash = false;
   bool _isCompletingTo100 = false;
   bool _splashCompleted = false;
+  bool _didTriggerRevokedLogout = false;
 
   @override
   void initState() {
@@ -418,6 +419,24 @@ class _AuthRoutingGateState extends ConsumerState<AuthRoutingGate>
         () => ref.read(introOnboardingProvider.notifier).markSeen(),
       );
     }
+
+    // Resigned/revoked staff with 0 remaining businesses: clear old session and return
+    // to LoginScreen instead of sending them into new-owner Business Setup onboarding.
+    if (resolvedBusinessState.membershipRevoked && !isPlatformAdmin) {
+      if (!_didTriggerRevokedLogout) {
+        _didTriggerRevokedLogout = true;
+        Future.microtask(
+          () => ref.read(authProvider.notifier).logoutWithNotice(
+                'Akses usaha Anda telah berakhir. Sesi login telah diakhiri, silakan masuk kembali.',
+              ),
+        );
+      }
+      return const Scaffold(
+        backgroundColor: AppColors.canvas,
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+    _didTriggerRevokedLogout = false;
 
     // Tenant Owner setup gate: 0 businesses registered
     if (resolvedBusinessState.businesses.isEmpty && !isPlatformAdmin) {

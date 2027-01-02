@@ -383,7 +383,7 @@ void main() {
 
         // Verify Financial Breakdown items
         expect(find.text('Modal Awal'), findsNWidgets(3));
-        expect(find.text('Penjualan'), findsNWidgets(3));
+        expect(find.text('Total Pendapatan'), findsNWidgets(3));
         expect(find.text('Kas Terhitung'), findsNWidgets(3));
         expect(find.text('Selisih'), findsNWidgets(3));
 

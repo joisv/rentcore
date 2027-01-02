@@ -55,6 +55,7 @@ class BusinessState {
   final int? activeBranchId;
   final String? activeBranchName;
   final List<dynamic> businesses;
+  final bool membershipRevoked;
   final String? error;
   final Map<String, dynamic>? validationErrors;
 
@@ -65,6 +66,7 @@ class BusinessState {
     this.activeBranchId,
     this.activeBranchName,
     this.businesses = const [],
+    this.membershipRevoked = false,
     this.error,
     this.validationErrors,
   });
@@ -313,6 +315,7 @@ class BusinessState {
     bool clearBranch = false,
     bool clearError = false,
     List<dynamic>? businesses,
+    bool? membershipRevoked,
     String? error,
     Map<String, dynamic>? validationErrors,
   }) {
@@ -323,6 +326,7 @@ class BusinessState {
       activeBranchId: clearBranch ? null : (activeBranchId ?? this.activeBranchId),
       activeBranchName: clearBranch ? null : (activeBranchName ?? this.activeBranchName),
       businesses: businesses ?? this.businesses,
+      membershipRevoked: membershipRevoked ?? this.membershipRevoked,
       error: clearError ? null : (error ?? this.error),
       validationErrors:
           clearError ? null : (validationErrors ?? this.validationErrors),
@@ -362,7 +366,8 @@ class BusinessNotifier extends Notifier<BusinessState> {
       String? effectiveBranchName;
 
       if (list.isEmpty) {
-        // User has no business membership yet
+        final hadPriorBusiness = previousBusinessId != null || bizId != null;
+        // User has no business membership yet (or previous membership was revoked)
         await prefs.remove('active_business_id');
         await prefs.remove('active_business_name');
         await prefs.remove('active_branch_id');
@@ -370,16 +375,17 @@ class BusinessNotifier extends Notifier<BusinessState> {
         await prefs.remove('branch_code');
 
         if (!ref.mounted) return;
-        state = const BusinessState(
+        state = BusinessState(
           isLoading: false,
           activeBusinessId: null,
           activeBusinessName: null,
           activeBranchId: null,
           activeBranchName: null,
-          businesses: [],
+          businesses: const [],
+          membershipRevoked: hadPriorBusiness,
           error: null,
         );
-        if (previousBusinessId != null || bizId != null) {
+        if (hadPriorBusiness) {
           _invalidateTenantScopedProviders();
         }
         return;
@@ -446,6 +452,7 @@ class BusinessNotifier extends Notifier<BusinessState> {
         activeBranchName: effectiveBranchName,
         clearBranch: effectiveBranchId == null,
         businesses: list,
+        membershipRevoked: false,
         clearError: true,
       );
 

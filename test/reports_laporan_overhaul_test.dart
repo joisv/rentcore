@@ -507,9 +507,9 @@ void main() {
         expect(find.text('Sesuai'), findsOneWidget);
 
         // Verify 2x2 metric grid geometry on the first card:
-        // Row 1: Modal Awal & Penjualan share same Y; Row 2: Kas Terhitung & Selisih share same Y below Row 1
+        // Row 1: Modal Awal & Total Pendapatan share same Y; Row 2: Kas Terhitung & Selisih share same Y below Row 1
         final modalAwalPos = tester.getTopLeft(find.text('Modal Awal').first);
-        final penjualanPos = tester.getTopLeft(find.text('Penjualan').first);
+        final penjualanPos = tester.getTopLeft(find.text('Total Pendapatan').first);
         final kasTerhitungPos =
             tester.getTopLeft(find.text('Kas Terhitung').first);
         final selisihPos = tester.getTopLeft(find.text('Selisih').first);

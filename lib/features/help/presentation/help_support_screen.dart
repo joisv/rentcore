@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/constants/app_colors.dart';
-import '../../../core/providers/app_config_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/legal_links.dart';
 import '../../../core/widgets/spotlight_tour_overlay.dart';
@@ -51,38 +49,6 @@ class _HelpSupportScreenState extends ConsumerState<HelpSupportScreen> {
     }
   }
 
-  String _businessLabel(BusinessState business) {
-    final name = business.resolvedStoreName.isEmpty
-        ? '-'
-        : business.resolvedStoreName;
-    final id = business.activeBusinessId;
-    return id == null ? name : '$name (ID: $id)';
-  }
-
-  String _branchLabel(BusinessState business) {
-    if (business.activeBusinessId != null && business.activeBranchId == null) {
-      return 'Semua Cabang';
-    }
-    final name = business.resolvedBranchName.isEmpty
-        ? '-'
-        : business.resolvedBranchName;
-    final id = business.activeBranchId;
-    return id == null ? name : '$name (ID: $id)';
-  }
-
-  String _diagnosticText({
-    required String businessLabel,
-    required String branchLabel,
-    required String role,
-    required String version,
-  }) {
-    return 'Info Diagnostik SewaKasir\n'
-        'Usaha: $businessLabel\n'
-        'Cabang: $branchLabel\n'
-        'Peran: $role\n'
-        'Versi Aplikasi: ${version.isEmpty ? '-' : version}';
-  }
-
   String _roleHint(String role) {
     switch (role) {
       case 'Owner':
@@ -96,23 +62,10 @@ class _HelpSupportScreenState extends ConsumerState<HelpSupportScreen> {
     }
   }
 
-  Future<void> _copyDiagnostics(String text) async {
-    await Clipboard.setData(ClipboardData(text: text));
-    if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(
-          content: Text('Info diagnostik disalin ke clipboard.'),
-          backgroundColor: AppColors.inkPrimary,
-        ),
-      );
-  }
-
-  Future<void> _contactSupport(String diagnostics) async {
+  Future<void> _contactSupport() async {
     final uri = Uri.parse(
       'https://wa.me/$supportWhatsAppNumber'
-      '?text=${Uri.encodeComponent('Halo SewaKasir, saya butuh bantuan.\n\n$diagnostics')}',
+      '?text=${Uri.encodeComponent('Halo SewaKasir, saya butuh bantuan.')}',
     );
     var launched = false;
     try {
@@ -122,15 +75,11 @@ class _HelpSupportScreenState extends ConsumerState<HelpSupportScreen> {
     }
     if (!mounted || launched) return;
 
-    await Clipboard.setData(ClipboardData(text: diagnostics));
-    if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
         const SnackBar(
-          content: Text(
-            'WhatsApp tidak tersedia. Info diagnostik sudah disalin, silakan kirim ke tim bantuan.',
-          ),
+          content: Text('WhatsApp tidak tersedia di perangkat ini.'),
           backgroundColor: AppColors.inkPrimary,
         ),
       );
@@ -154,20 +103,7 @@ class _HelpSupportScreenState extends ConsumerState<HelpSupportScreen> {
   Widget build(BuildContext context) {
     final business = ref.watch(businessProvider);
     final user = ref.watch(authProvider).user;
-    final version = ref.watch(appConfigProvider).installedVersion;
     final role = _roleLabel(business, user);
-    final diagnosticRows = <(String, String)>[
-      ('Usaha', _businessLabel(business)),
-      ('Cabang', _branchLabel(business)),
-      ('Peran', role),
-      ('Versi Aplikasi', version.isEmpty ? '-' : version),
-    ];
-    final diagnostics = _diagnosticText(
-      businessLabel: diagnosticRows[0].$2,
-      branchLabel: diagnosticRows[1].$2,
-      role: role,
-      version: version,
-    );
     final isSearching = _query.trim().isNotEmpty;
     final results = searchHelpCategories(_query);
 
@@ -179,7 +115,7 @@ class _HelpSupportScreenState extends ConsumerState<HelpSupportScreen> {
           buttonKey: const Key('help_contact_support_button'),
           label: 'Hubungi Bantuan',
           icon: Icons.chat_bubble_outline_rounded,
-          onPressed: () => _contactSupport(diagnostics),
+          onPressed: _contactSupport,
         ),
       ),
       body: SafeArea(
@@ -228,12 +164,10 @@ class _HelpSupportScreenState extends ConsumerState<HelpSupportScreen> {
                 key: const Key('help_topics_list'),
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
                 children: [
-                  _buildDiagnosticCard(diagnosticRows, diagnostics),
                   if (!isSearching) ...[
-                    const SizedBox(height: 14),
                     _buildRoleHint(role),
+                    const SizedBox(height: 20),
                   ],
-                  const SizedBox(height: 20),
                   if (results.isEmpty)
                     _buildEmptyState()
                   else
@@ -396,65 +330,6 @@ class _HelpSupportScreenState extends ConsumerState<HelpSupportScreen> {
     );
   }
 
-  Widget _buildDiagnosticCard(List<(String, String)> rows, String diagnostics) {
-    return Container(
-      key: const Key('help_diagnostics_card'),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        border: Border.all(color: AppColors.hairlineBorder),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const Row(
-            children: [
-              Icon(
-                Icons.troubleshoot_rounded,
-                size: 18,
-                color: AppColors.accent,
-              ),
-              SizedBox(width: 8),
-              Text(
-                'Info Diagnostik',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.inkPrimary,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          for (final row in rows) _DiagnosticRow(label: row.$1, value: row.$2),
-          const SizedBox(height: 12),
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton.icon(
-              key: const Key('help_copy_diagnostics_button'),
-              style: OutlinedButton.styleFrom(
-                backgroundColor: AppColors.canvas,
-                foregroundColor: AppColors.inkPrimary,
-                elevation: 0,
-                side: const BorderSide(color: AppColors.hairlineBorder),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(AppRadius.control),
-                ),
-              ),
-              onPressed: () => _copyDiagnostics(diagnostics),
-              icon: const Icon(Icons.copy_all_rounded, size: 16),
-              label: const Text(
-                'Salin Info Diagnostik',
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildRoleHint(String role) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -606,42 +481,6 @@ class _HelpSupportScreenState extends ConsumerState<HelpSupportScreen> {
             'Coba kata kunci lain seperti "QRIS", "denda", atau "import".',
             textAlign: TextAlign.center,
             style: const TextStyle(fontSize: 12.5, color: AppColors.inkMuted),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _DiagnosticRow extends StatelessWidget {
-  final String label;
-  final String value;
-
-  const _DiagnosticRow({required this.label, required this.value});
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 104,
-            child: Text(
-              label,
-              style: const TextStyle(fontSize: 12.5, color: AppColors.inkMuted),
-            ),
-          ),
-          Expanded(
-            child: Text(
-              value,
-              style: const TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w600,
-                color: AppColors.inkPrimary,
-              ),
-            ),
           ),
         ],
       ),
